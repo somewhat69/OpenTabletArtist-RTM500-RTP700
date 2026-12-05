@@ -46,8 +46,9 @@ public class PipePeerTests
     }
 
     [Fact]
-    public void TheLookupIsSupportedOnWindowsAndMacOS_AndNotYetOnLinux() =>
-        Assert.Equal(OperatingSystem.IsWindows() || OperatingSystem.IsMacOS(), PipePeer.IsSupported);
+    public void TheLookupIsSupportedOnWindowsMacOSAndLinux() =>
+        Assert.Equal(OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() || OperatingSystem.IsLinux(),
+            PipePeer.IsSupported);
 
     /// <summary>
     /// The pid reported is the process on the <em>other</em> end, not the caller.
@@ -91,6 +92,42 @@ public class PipePeerTests
         finally
         {
             if (!nc.HasExited) nc.Kill();
+            File.Delete(socket);
+        }
+    }
+
+    [Fact]
+    public async Task OnLinux_ThePidIsTheServerProcess_NotTheCaller()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "SO_PEERCRED child-process Unix socket test; Linux only.");
+
+        var socket = Path.Combine("/tmp", $"ota-{Guid.NewGuid():N}"[..16]);
+        using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        const string script = "import socket,sys,time; s=socket.socket(socket.AF_UNIX); "
+            + "s.bind(sys.argv[1]); s.listen(1); c,_=s.accept(); time.sleep(5)";
+        using var py = Process.Start(new ProcessStartInfo("/usr/bin/python3", ["-c", script, socket])
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        })!;
+        try
+        {
+            while (!File.Exists(socket))
+            {
+                if (py.HasExited) throw new InvalidOperationException($"python3 exited early ({py.ExitCode})");
+                await Task.Delay(20, cancel.Token);
+            }
+
+            using var client = new NamedPipeClientStream(".", socket, PipeDirection.InOut, PipeOptions.Asynchronous);
+            await client.ConnectAsync(cancel.Token);
+
+            Assert.True(PipePeer.TryGetServerProcessId(client.SafePipeHandle, out int pid));
+            Assert.Equal(py.Id, pid);
+            Assert.NotEqual(Environment.ProcessId, pid);
+        }
+        finally
+        {
+            if (!py.HasExited) py.Kill();
             File.Delete(socket);
         }
     }

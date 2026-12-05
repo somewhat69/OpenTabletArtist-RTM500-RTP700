@@ -21,19 +21,20 @@ namespace OtdInterop;
 /// that process, which OTD does not do.
 /// </para>
 /// <para>
-/// Linux has the same shape through <c>SO_PEERCRED</c>; it is not wired up yet, so it reports
-/// unsupported and callers keep their existing fallback.
+/// Linux has the same shape through <c>SO_PEERCRED</c> on the Unix-domain socket behind .NET's
+/// named pipe.
 /// </para>
 /// </remarks>
 internal static class PipePeer
 {
     /// <summary>Whether this OS can name the peer at all. Where it can't, callers fall back.</summary>
-    internal static bool IsSupported => OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
+    internal static bool IsSupported =>
+        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() || OperatingSystem.IsLinux();
 
     /// <summary>
-    /// The server's process ID. False when the OS can't say; on Windows and macOS the error is then in
-    /// <see cref="Marshal.GetLastPInvokeError"/> (a Win32 code or an errno), and false with no error set
-    /// where the platform is unsupported.
+    /// The server's process ID. False when the OS can't say; on Windows, macOS, and Linux the error
+    /// is then in <see cref="Marshal.GetLastPInvokeError"/> (a Win32 code or an errno), and false
+    /// with no error set where the platform is unsupported.
     /// </summary>
     internal static bool TryGetServerProcessId(SafePipeHandle handle, out int pid)
     {
@@ -45,10 +46,27 @@ internal static class PipePeer
             return true;
         }
         if (OperatingSystem.IsMacOS()) return TryGetPeerPidMacOS(handle, out pid);
+        if (OperatingSystem.IsLinux()) return TryGetPeerPidLinux(handle, out pid);
         return false;
     }
 
-    private static bool TryGetPeerPidMacOS(SafePipeHandle handle, out int pid)
+    private static bool TryGetPeerPidMacOS(SafePipeHandle handle, out int pid) =>
+        TryGetPeerPid(handle, static fd =>
+        {
+            int value = 0;
+            uint size = sizeof(int);
+            return getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, ref value, ref size) == 0 ? value : 0;
+        }, out pid);
+
+    private static bool TryGetPeerPidLinux(SafePipeHandle handle, out int pid) =>
+        TryGetPeerPid(handle, static fd =>
+        {
+            LinuxUcred cred = default;
+            uint size = (uint)Marshal.SizeOf<LinuxUcred>();
+            return getsockoptUcred(fd, SOL_SOCKET, SO_PEERCRED, ref cred, ref size) == 0 ? cred.Pid : 0;
+        }, out pid);
+
+    private static bool TryGetPeerPid(SafePipeHandle handle, Func<int, int> readPid, out int pid)
     {
         pid = 0;
         bool added = false;
@@ -57,10 +75,7 @@ internal static class PipePeer
             // Held across the call so the descriptor can't be closed and reused underneath us.
             handle.DangerousAddRef(ref added);
             int fd = checked((int)handle.DangerousGetHandle());
-            int value = 0;
-            uint size = sizeof(int);
-            if (getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, ref value, ref size) != 0) return false;
-            pid = value;
+            pid = readPid(fd);
             return pid > 0;
         }
         finally
@@ -69,12 +84,28 @@ internal static class PipePeer
         }
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LinuxUcred
+    {
+        public int Pid;
+        public uint Uid;
+        public uint Gid;
+    }
+
     // <sys/un.h>: SOL_LOCAL is the socket level for Unix-domain options, LOCAL_PEERPID returns a pid_t.
     private const int SOL_LOCAL = 0;
     private const int LOCAL_PEERPID = 0x002;
 
+    // <asm-generic/socket.h>: SOL_SOCKET and SO_PEERCRED for Linux Unix-domain peer credentials.
+    private const int SOL_SOCKET = 1;
+    private const int SO_PEERCRED = 17;
+
     [DllImport("libc", SetLastError = true)]
     private static extern int getsockopt(int socket, int level, int optionName, ref int optionValue, ref uint optionLen);
+
+    [DllImport("libc", EntryPoint = "getsockopt", SetLastError = true)]
+    private static extern int getsockoptUcred(
+        int socket, int level, int optionName, ref LinuxUcred optionValue, ref uint optionLen);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

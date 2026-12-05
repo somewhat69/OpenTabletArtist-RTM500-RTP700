@@ -55,13 +55,13 @@ public class DiagnosticsTests
     }
 
     /// <summary>
-    /// The live version probe asks the pipe who serves it on Windows and macOS, and stays
-    /// <c>Unsupported</c> only where that lookup does not exist (Linux).
+    /// The live version probe asks the pipe who serves it on Windows, macOS, and Linux, and stays
+    /// <c>Unsupported</c> only where that lookup does not exist.
     /// </summary>
     /// <remarks>
-    /// The server here is this test host, not a daemon, so on macOS the probe gets as far as the host's
-    /// executable and then finds no OTD version beside it: <c>Unavailable</c> for that reason, not
-    /// <c>Unsupported</c>, is what shows the executable was identified.
+    /// The server here is this test host, not a daemon, so on macOS and Linux the probe gets as far as
+    /// the host's executable and then finds no OTD version beside it: <c>Unavailable</c> for that reason,
+    /// not <c>Unsupported</c>, is what shows the executable was identified.
     /// </remarks>
     [Fact]
     public async Task LiveVersionProbeIdentifiesTheServer_WhereThePlatformCan()
@@ -80,9 +80,9 @@ public class DiagnosticsTests
         var report = await reportTask;
 
         var version = Assert.Single(report.Probes, p => p.Id == ProbeId.DaemonVersion);
-        bool canIdentify = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
+        bool canIdentify = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() || OperatingSystem.IsLinux();
         Assert.Equal(!canIdentify, version.Outcome == ProbeOutcome.Unsupported);
-        if (OperatingSystem.IsMacOS())
+        if (OperatingSystem.IsMacOS() || OperatingSystem.IsLinux())
         {
             Assert.Equal(ProbeOutcome.Unavailable, version.Outcome);
             Assert.Equal("No daemon version resource is available.", version.Failure!.Message);

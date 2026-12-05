@@ -55,8 +55,8 @@ public sealed class DiagnosticsConnection : IDisposable
     /// <summary>Reads existing daemon log messages; does not trigger detection.</summary>
     public Task<List<LogMessage>> GetCurrentLogAsync(CancellationToken ct) => ReadAsync<List<LogMessage>>("GetCurrentLog", ct);
 
-    /// <summary>The executable serving this pipe, on Windows and macOS. Other platforms cannot establish
-    /// the server identity through this API and return null rather than guessing from process names.</summary>
+    /// <summary>The executable serving this pipe, on Windows, macOS, and Linux. Other platforms cannot
+    /// establish the server identity through this API and return null rather than guessing from names.</summary>
     public string? ServerExecutablePath() =>
         ServerProcessId() is { } pid ? ExecutableOf(pid) : null;
 
@@ -73,7 +73,7 @@ public sealed class DiagnosticsConnection : IDisposable
     private static string? ExecutableOf(int pid)
     {
         using var process = Process.GetProcessById(pid);
-        return process.MainModule?.FileName;
+        return DaemonProcessPath.ResolveExecutablePath(process);
     }
 
     /// <summary>Closes this diagnostic client, leaving the daemon untouched.</summary>

@@ -89,15 +89,28 @@ public class DaemonLifecycleService : IDaemonLifecycleService
         if (expected != null) return expected;
 
         // Fallback: if a daemon is already running, use its path.
-        foreach (var proc in Process.GetProcessesByName(ProcessName))
+        var procs = FindDaemonProcesses();
+        try
         {
-            try { var p = proc.MainModule?.FileName; if (p != null) return p; }
-            catch (Exception ex) { AppLog.Debug($"Couldn't read a running daemon's exe path (pid {proc.Id}).", ex); }
+            foreach (var proc in procs)
+            {
+                try { var p = DaemonProcessPath.ResolveExecutablePath(proc); if (p != null) return p; }
+                catch (Exception ex)
+                {
+                    AppLog.Debug($"Couldn't read a running daemon's exe path (pid {proc.Id}).", ex);
+                }
+            }
+            return null;
         }
-        return null;
+        finally { foreach (var p in procs) p.Dispose(); }
     }
 
-    public bool IsRunning() => Process.GetProcessesByName(ProcessName).Length > 0;
+    public bool IsRunning()
+    {
+        var procs = FindDaemonProcesses();
+        try { return procs.Count > 0; }
+        finally { foreach (var p in procs) p.Dispose(); }
+    }
 
     public bool HasBundledDaemon() => File.Exists(DaemonExePaths.BundledPath(AppContext.BaseDirectory));
 
@@ -114,12 +127,16 @@ public class DaemonLifecycleService : IDaemonLifecycleService
         Process? proc;
         try
         {
-            proc = Process.Start(new ProcessStartInfo(daemonPath)
-            {
-                CreateNoWindow = true,
-                UseShellExecute = false,
-                WorkingDirectory = Path.GetDirectoryName(daemonPath) ?? "",
-            });
+            ProcessStartInfo startInfo = daemonPath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
+                ? new("dotnet")
+                : new(daemonPath);
+            startInfo.CreateNoWindow = true;
+            startInfo.UseShellExecute = false;
+            startInfo.WorkingDirectory = Path.GetDirectoryName(daemonPath) ?? "";
+            if (daemonPath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                startInfo.ArgumentList.Add(daemonPath);
+
+            proc = Process.Start(startInfo);
         }
         catch (Exception ex)
         {
@@ -173,7 +190,7 @@ public class DaemonLifecycleService : IDaemonLifecycleService
             // exited and something else inherited its number, so confirm what we are about to kill really
             // is a daemon. Without this, a stale pid turns "Stop the daemon" into "kill an arbitrary
             // process", which is worse than the kill-by-name behaviour this replaces.
-            if (!string.Equals(proc.ProcessName, ProcessName, StringComparison.OrdinalIgnoreCase))
+            if (!DaemonProcessPath.IsDaemonProcess(proc, ProcessName))
             {
                 AppLog.Warn($"Not stopping pid {processId}: it is \"{proc.ProcessName}\", not {ProcessName}.");
                 return false;
@@ -196,12 +213,17 @@ public class DaemonLifecycleService : IDaemonLifecycleService
 
     public void StopAll()
     {
-        foreach (var proc in Process.GetProcessesByName(ProcessName))
+        var procs = FindDaemonProcesses();
+        try
         {
-            // A failed Kill means the Stop didn't fully take — worth a Warn, not a silent no-op (#21).
-            try { proc.Kill(); }
-            catch (Exception ex) { AppLog.Warn($"Couldn't stop daemon process (pid {proc.Id}).", ex); }
+            foreach (var proc in procs)
+            {
+                // A failed Kill means the Stop didn't fully take — worth a Warn, not a silent no-op (#21).
+                try { proc.Kill(); }
+                catch (Exception ex) { AppLog.Warn($"Couldn't stop daemon process (pid {proc.Id}).", ex); }
+            }
         }
+        finally { foreach (var p in procs) p.Dispose(); }
     }
 
     public string? PathOf(int processId)
@@ -209,7 +231,7 @@ public class DaemonLifecycleService : IDaemonLifecycleService
         try
         {
             using var proc = Process.GetProcessById(processId);
-            return proc.MainModule?.FileName;
+            return DaemonProcessPath.ResolveExecutablePath(proc);
         }
         catch (Exception ex)
         {
@@ -221,11 +243,11 @@ public class DaemonLifecycleService : IDaemonLifecycleService
 
     public string? SingleRunningDaemonPath()
     {
-        var procs = Process.GetProcessesByName(ProcessName);
+        var procs = FindDaemonProcesses();
         try
         {
             // Only when unambiguous — with multiple daemons we can't tell which the pipe connects to.
-            return procs.Length == 1 ? procs[0].MainModule?.FileName : null;
+            return procs.Count == 1 ? DaemonProcessPath.ResolveExecutablePath(procs[0]) : null;
         }
         catch (Exception ex)
         {
@@ -233,5 +255,21 @@ public class DaemonLifecycleService : IDaemonLifecycleService
             return null;
         }
         finally { foreach (var p in procs) p.Dispose(); }
+    }
+
+    private static List<Process> FindDaemonProcesses()
+    {
+        if (!OperatingSystem.IsLinux())
+            return Process.GetProcessesByName(ProcessName).ToList();
+
+        var matches = new List<Process>();
+        foreach (var proc in Process.GetProcesses())
+        {
+            if (DaemonProcessPath.IsDaemonProcess(proc, ProcessName))
+                matches.Add(proc);
+            else
+                proc.Dispose();
+        }
+        return matches;
     }
 }
