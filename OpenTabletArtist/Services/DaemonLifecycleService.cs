@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using OpenTabletArtist.Domain;
 using OtdInterop;
 
@@ -164,6 +165,35 @@ public class DaemonLifecycleService : IDaemonLifecycleService
         finally { proc.Dispose(); }
     }
 
+    private const int SigTerm = 15;
+    private const int Esrch = 3;
+    private const int GracefulStopTimeoutMs = 1500;
+
+    [DllImport("libc", EntryPoint = "kill", SetLastError = true)]
+    private static extern int PosixKill(int pid, int sig);
+
+    private static void StopProcess(Process proc)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            int pid = proc.Id;
+            // Guard pid > 0: kill(0) signals our process group and kill(-1) signals every user process.
+            if (pid > 0)
+            {
+                if (PosixKill(pid, SigTerm) == 0)
+                {
+                    if (proc.WaitForExit(GracefulStopTimeoutMs)) return;
+                }
+                else if (Marshal.GetLastPInvokeError() == Esrch)
+                {
+                    return;
+                }
+            }
+        }
+
+        proc.Kill();
+    }
+
     public bool Stop(int processId)
     {
         try
@@ -178,7 +208,7 @@ public class DaemonLifecycleService : IDaemonLifecycleService
                 AppLog.Warn($"Not stopping pid {processId}: it is \"{proc.ProcessName}\", not {ProcessName}.");
                 return false;
             }
-            proc.Kill();
+            StopProcess(proc);
             return true;
         }
         catch (ArgumentException)
@@ -198,9 +228,12 @@ public class DaemonLifecycleService : IDaemonLifecycleService
     {
         foreach (var proc in Process.GetProcessesByName(ProcessName))
         {
-            // A failed Kill means the Stop didn't fully take — worth a Warn, not a silent no-op (#21).
-            try { proc.Kill(); }
-            catch (Exception ex) { AppLog.Warn($"Couldn't stop daemon process (pid {proc.Id}).", ex); }
+            using (proc)
+            {
+                // A failed Kill means the Stop didn't fully take — worth a Warn, not a silent no-op (#21).
+                try { StopProcess(proc); }
+                catch (Exception ex) { AppLog.Warn($"Couldn't stop daemon process (pid {proc.Id}).", ex); }
+            }
         }
     }
 

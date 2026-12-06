@@ -35,10 +35,16 @@ public class BundleVerificationTests : IDisposable
         File.WriteAllText(path, content);
     }
 
+    private static void WriteValidDaemon(string path)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.Copy(typeof(OpenTabletDriver.Desktop.AppInfo).Assembly.Location, path, overwrite: true);
+    }
+
     /// <summary>A layout with every component present and consistent, built the way a release is.</summary>
     private void WriteCompleteBundle()
     {
-        Write(Path.Combine("Daemon", DaemonExePaths.DaemonExeName), "daemon");
+        WriteValidDaemon(Path.Combine(_dir, "Daemon", DaemonExePaths.DaemonExeName));
         Write(Path.Combine("BundledPlugins", "OpenTabletArtistDynamics", "OpenTabletArtist.Dynamics.dll"), "dll");
 
         var otd = WindowsInkPluginService.OtdVersion;
@@ -52,7 +58,7 @@ public class BundleVerificationTests : IDisposable
 
     private void WriteLinuxBundle()
     {
-        Write(Path.Combine("Daemon", DaemonExePaths.DaemonExeName), "daemon");
+        WriteValidDaemon(Path.Combine(_dir, "Daemon", DaemonExePaths.DaemonExeName));
         Write(Path.Combine("BundledPlugins", "OpenTabletArtistDynamics", "OpenTabletArtist.Dynamics.dll"), "dll");
     }
 
@@ -99,6 +105,19 @@ public class BundleVerificationTests : IDisposable
 
         Assert.False(daemon.Ok);
         Assert.NotNull(daemon.Detail);
+    }
+
+    [Fact]
+    public void ADaemonWithUnreadableVersion_Fails()
+    {
+        WriteLinuxBundle();
+        Write(Path.Combine("Daemon", DaemonExePaths.DaemonExeName), "not a PE or single-file bundle");
+
+        var daemon = BundleVerification.Run(_dir, requireWindowsComponents: false)
+            .Single(c => c.Name.Contains("daemon", StringComparison.OrdinalIgnoreCase));
+
+        Assert.False(daemon.Ok);
+        Assert.Contains("couldn't read", daemon.Detail ?? "", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Presence is not enough: the installer refuses an incompatible plugin, so shipping one
@@ -169,7 +188,7 @@ public class BundleVerificationTests : IDisposable
         var resourcesDir = Path.Combine(_dir, "Contents", "Resources", "BundledPlugins", PressurePluginPaths.PluginFolderName);
         Directory.CreateDirectory(Path.Combine(macOsDir, "Daemon"));
         Directory.CreateDirectory(resourcesDir);
-        File.WriteAllText(Path.Combine(macOsDir, "Daemon", DaemonExePaths.DaemonExeName), "daemon");
+        WriteValidDaemon(Path.Combine(macOsDir, "Daemon", DaemonExePaths.DaemonExeName));
 
         using (var zip = ZipFile.Open(Path.Combine(resourcesDir, PressurePluginPaths.ArchiveName), ZipArchiveMode.Create))
         {

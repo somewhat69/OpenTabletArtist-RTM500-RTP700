@@ -1,5 +1,8 @@
 using System;
 using System.IO;
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text;
 using OpenTabletArtist.Domain;
 using Xunit;
 
@@ -54,5 +57,69 @@ public class DaemonVersionTests : IDisposable
         File.WriteAllText(apphost, "no version, no sibling");
 
         Assert.Equal("", DaemonVersion.Read(apphost));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Read_SingleFileNativeBundle_ReturnsEmbeddedDaemonAssemblyVersion(bool compress)
+    {
+        var bundleDir = Path.Combine(_dir, compress ? "single-compressed" : "single-raw");
+        Directory.CreateDirectory(bundleDir);
+        var bundlePath = Path.Combine(bundleDir, "OpenTabletDriver.Daemon");
+
+        byte[] dllBytes = File.ReadAllBytes(_siblingDll);
+        byte[] payload;
+        if (compress)
+        {
+            using var ms = new MemoryStream();
+            using (var deflate = new DeflateStream(ms, CompressionLevel.Optimal, leaveOpen: true))
+                deflate.Write(dllBytes);
+            payload = ms.ToArray();
+        }
+        else
+        {
+            payload = dllBytes;
+        }
+
+        byte[] signature = SHA256.HashData(".net core bundle"u8);
+        using (var fs = File.Create(bundlePath))
+        using (var bw = new BinaryWriter(fs, Encoding.UTF8, leaveOpen: true))
+        {
+            // Native ELF/Mach-O stub carrying an unpatched placeholder first to ensure false hits are skipped,
+            // followed by the real AppHost slot that points past the embedded payload to the manifest header.
+            bw.Write(Encoding.ASCII.GetBytes("ELF_STUB"));
+            bw.Write(0L);
+            bw.Write(signature);
+
+            long headerSlotPos = fs.Position;
+            bw.Write(0L);
+            bw.Write(signature);
+
+            long payloadOffset = fs.Position;
+            bw.Write(payload);
+
+            long headerOffset = fs.Position;
+            bw.Write(6u); // MajorVersion
+            bw.Write(0u); // MinorVersion
+            bw.Write(1);  // FileCount
+            bw.Write("FakeBundleId");
+            bw.Write(0L); // DepsJsonOffset
+            bw.Write(0L); // DepsJsonSize
+            bw.Write(0L); // RuntimeConfigOffset
+            bw.Write(0L); // RuntimeConfigSize
+            bw.Write(0UL); // Flags
+
+            bw.Write(payloadOffset);
+            bw.Write((long)dllBytes.Length);
+            bw.Write(compress ? (long)payload.Length : 0L);
+            bw.Write((byte)1); // FileType.Assembly
+            bw.Write(DaemonVersion.SiblingAssemblyName);
+
+            fs.Position = headerSlotPos;
+            bw.Write(headerOffset);
+        }
+
+        Assert.Equal(_knownVersion, DaemonVersion.Read(bundlePath));
     }
 }

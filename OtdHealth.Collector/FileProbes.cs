@@ -67,6 +67,8 @@ public static class FileProbes
         if (version.Length > 0) return version;
         var sibling = Path.Combine(Path.GetDirectoryName(executablePath)!, siblingAssemblyName);
         if (Exists(sibling)) version = Read(sibling);
+        if (version.Length == 0)
+            version = SingleFileBundleVersionReader.TryReadAssemblyVersion(executablePath, siblingAssemblyName);
         if (version.Length == 0) throw new ProbeUnavailableException("No daemon version resource is available.");
         return version;
     }

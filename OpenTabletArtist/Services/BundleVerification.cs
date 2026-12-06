@@ -5,6 +5,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using OpenTabletArtist.Domain;
+using OtdHealth;
 
 namespace OpenTabletArtist.Services;
 
@@ -32,10 +33,31 @@ public static class BundleVerification
         var checks = new List<Check>();
         bool checkWindows = requireWindowsComponents ?? OperatingSystem.IsWindows();
 
-        // The daemon, found the way the app finds it at startup.
+        // The daemon, found the way the app finds it at startup, and readable for the version gate.
         var daemon = DaemonExePaths.BundledPath(baseDir);
-        checks.Add(new Check("Bundled daemon", daemon, File.Exists(daemon),
-            File.Exists(daemon) ? null : "the app would fall back to an installed OTD, or none at all"));
+        var daemonOk = false;
+        string? daemonDetail;
+        if (!File.Exists(daemon))
+        {
+            daemonDetail = "the app would fall back to an installed OTD, or none at all";
+        }
+        else
+        {
+            var actualVersion = DaemonVersion.Read(daemon);
+            var expectedVersion = HealthService.ExpectedOtdVersion;
+            var gate = OtdVersion.Gate(actualVersion, expectedVersion);
+            if (OtdVersion.Blocks(gate))
+            {
+                daemonDetail = DaemonVersionCopy.Refusal(gate, actualVersion, expectedVersion)
+                    ?? "the bundled daemon version does not match OpenTabletArtist";
+            }
+            else
+            {
+                daemonOk = true;
+                daemonDetail = null;
+            }
+        }
+        checks.Add(new Check("Bundled daemon", daemon, daemonOk, daemonDetail));
 
         // The pen-dynamics plugin: raw DLL (Windows/Linux) or zipped resource bundle inside macOS .app.
         var dynamics = Path.Combine(baseDir, "BundledPlugins", PressurePluginPaths.PluginFolderName,

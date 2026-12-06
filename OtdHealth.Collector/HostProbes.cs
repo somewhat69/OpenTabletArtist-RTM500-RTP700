@@ -53,12 +53,19 @@ public static class HostProbes
     {
         RequireLinux();
         return FileProbes.Exists("/etc/udev/rules.d/99-opentabletdriver.rules")
+            || FileProbes.Exists("/usr/lib/udev/rules.d/99-opentabletdriver.rules")
             || FileProbes.Exists("/usr/lib/udev/rules.d/70-opentabletdriver.rules");
     }
     public static LinuxModulesObservation LinuxModules()
     {
         RequireLinux();
-        string[] paths = ["/etc/modprobe.d/99-opentabletdriver.conf", "/etc/modprobe.d/blacklist.conf"];
+        string[] paths =
+        [
+            "/etc/modprobe.d/99-opentabletdriver.conf",
+            "/etc/modprobe.d/99-opentabletdriver-blacklist.conf",
+            "/usr/lib/modprobe.d/99-opentabletdriver-blacklist.conf",
+            "/etc/modprobe.d/blacklist.conf",
+        ];
         var configs = paths.Where(FileProbes.Exists).Select(File.ReadAllText);
         return new(LoadedFrom(File.ReadAllText("/proc/modules"), Modules), !AllModulesBlacklisted(string.Join("\n", configs), Modules));
     }
