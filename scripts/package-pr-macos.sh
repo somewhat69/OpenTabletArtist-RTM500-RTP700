@@ -82,18 +82,22 @@ for rid in osx-arm64 osx-x64; do
     grep -q 'arm64' <<<"$app_file"
     grep -q 'arm64' <<<"$daemon_file"
     report="$smoke_root/bundle-verification-$rid.txt"
+    verify_status=0
     HOME="$smoke_root/home" XDG_CONFIG_HOME="$smoke_root/config" XDG_DATA_HOME="$smoke_root/data" OTA_APPDATA="$smoke_root/appdata" \
-      "$app_bundle/Contents/MacOS/OpenTabletArtist" --verify-bundle "$report"
-    cat "$report"
+      "$app_bundle/Contents/MacOS/OpenTabletArtist" --verify-bundle "$report" || verify_status=$?
+    cat "$report" || true
+    [ "$verify_status" -eq 0 ] || exit "$verify_status"
     "$app_bundle/Contents/MacOS/Daemon/OpenTabletDriver.Daemon" --version
   else
     grep -q 'x86_64' <<<"$app_file"
     grep -q 'x86_64' <<<"$daemon_file"
     if arch -x86_64 /usr/bin/true >/dev/null 2>&1; then
       report="$smoke_root/bundle-verification-$rid.txt"
+      verify_status=0
       HOME="$smoke_root/home" XDG_CONFIG_HOME="$smoke_root/config" XDG_DATA_HOME="$smoke_root/data" OTA_APPDATA="$smoke_root/appdata" \
-        arch -x86_64 "$app_bundle/Contents/MacOS/OpenTabletArtist" --verify-bundle "$report"
-      cat "$report"
+        arch -x86_64 "$app_bundle/Contents/MacOS/OpenTabletArtist" --verify-bundle "$report" || verify_status=$?
+      cat "$report" || true
+      [ "$verify_status" -eq 0 ] || exit "$verify_status"
       arch -x86_64 "$app_bundle/Contents/MacOS/Daemon/OpenTabletDriver.Daemon" --version
     else
       echo "Rosetta 2 not installed on runner; skipped executing x86_64 binary."

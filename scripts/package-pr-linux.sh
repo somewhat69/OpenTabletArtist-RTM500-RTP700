@@ -64,12 +64,14 @@ grep -q '256c.*0064' "$root/udev/99-opentabletdriver.rules"
 smoke_root=$(mktemp -d)
 trap 'rm -rf "$smoke_root"' EXIT
 mkdir -p "$smoke_root/home" "$smoke_root/config" "$smoke_root/data" "$smoke_root/appdata"
+verify_status=0
 HOME="$smoke_root/home" \
 XDG_CONFIG_HOME="$smoke_root/config" \
 XDG_DATA_HOME="$smoke_root/data" \
 OTA_APPDATA="$smoke_root/appdata" \
-  "$root/OpenTabletArtist" --verify-bundle "$smoke_root/bundle-verification.txt"
-cat "$smoke_root/bundle-verification.txt"
+  "$root/OpenTabletArtist" --verify-bundle "$smoke_root/bundle-verification.txt" || verify_status=$?
+cat "$smoke_root/bundle-verification.txt" || true
+[ "$verify_status" -eq 0 ] || exit "$verify_status"
 "$root/Daemon/OpenTabletDriver.Daemon" --version
 
 tar -C "$stage" -czf "$out_dir/OpenTabletArtist-$label-linux-x64.tar.gz" OpenTabletArtist
