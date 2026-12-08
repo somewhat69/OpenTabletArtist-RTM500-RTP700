@@ -1,6 +1,8 @@
+using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using OpenTabletArtist.Domain;
 using OpenTabletArtist.ViewModels;
 using OpenTabletArtist.Views;
@@ -159,6 +161,12 @@ public class ViewBindingTests
             Dispatcher.UIThread.RunJobs();
             Assert.NotEmpty(vm.Wheels[0].AppTabs);
             Assert.NotEmpty(vm.Wheels[0].AppPairPresets);
+            vm.Wheels[0].MotionTouchEnabled = true;
+            Dispatcher.UIThread.RunJobs();
+            var motionCheck = tabletView.GetVisualDescendants()
+                .OfType<CheckBox>()
+                .Single(c => Equals(c.Content, "Motion-based touch"));
+            Assert.True(motionCheck.IsChecked);
             errors.AssertNone($"{nameof(TabletDetailView)}.ButtonsAndTouchStrip");
             tabletWin.Close();
         }

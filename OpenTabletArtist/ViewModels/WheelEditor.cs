@@ -1,25 +1,38 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using OpenTabletArtist.Domain;
+using OpenTabletDriver.Desktop.Profiles;
 
 namespace OpenTabletArtist.ViewModels;
 
 /// <summary>
 /// Editor state for a single tablet wheel: a clockwise + counter-clockwise rotation binding (each a
 /// <see cref="ButtonBinding"/>), any wheel buttons, per-direction activation thresholds (how far you
-/// turn before the action fires), and step-size info. Live rotation reports flash the matching row by
-/// toggling its <see cref="ButtonBinding.IsPressed"/> — reusing the ExpressKeys press highlight.
+/// turn before the action fires), optional motion-based touch tuning, and step-size info. Live rotation
+/// reports flash the matching row by toggling its <see cref="ButtonBinding.IsPressed"/> — reusing the
+/// ExpressKeys press highlight.
 /// </summary>
 public partial class WheelEditor : ObservableObject
 {
+    public const double MinMotionSpeed = WheelBindingSettings.MinMotionTouchSpeed;
+    public const double MaxMotionSpeed = WheelBindingSettings.MaxMotionTouchSpeed;
+    public const double DefaultMotionSpeed = WheelBindingSettings.DefaultMotionTouchSpeed;
+    public const double MinMotionGlide = WheelBindingSettings.MinMotionTouchGlide;
+    public const double MaxMotionGlide = WheelBindingSettings.MaxMotionTouchGlide;
+    public const double DefaultMotionGlide = WheelBindingSettings.DefaultMotionTouchGlide;
+
     private readonly Func<int, bool, double, Task>? _applyThreshold;
     private readonly Func<int, AuxBinding, AuxBinding, Task>? _applyPair;
     private readonly Action<int, string>? _onAppSelected;
+    private readonly Func<int, bool, Task>? _applyMotionEnabled;
+    private readonly Func<int, double, Task>? _applyMotionSpeed;
+    private readonly Func<int, double, Task>? _applyMotionGlide;
     private readonly double _wheelSteps;   // StepCount (360 / step°); 0 when unknown
     private int? _lastPosition;
     private double _relAccum;               // running synthetic position for relative wheels (in steps)
@@ -51,6 +64,16 @@ public partial class WheelEditor : ObservableObject
     public string ClockwiseThresholdText => ThresholdText(ClockwiseThreshold);
     public string CounterClockwiseThresholdText => ThresholdText(CounterClockwiseThreshold);
 
+    [ObservableProperty] private bool _motionTouchEnabled;
+    [ObservableProperty] private double _motionTouchSpeed = DefaultMotionSpeed;
+    [ObservableProperty] private double _motionTouchGlide = DefaultMotionGlide;
+    public string MotionTouchSpeedText =>
+        string.Create(CultureInfo.InvariantCulture, $"{MotionTouchSpeed:0.##}×");
+    public string MotionTouchGlideText => MotionTouchGlide <= 0.01
+        ? "Off"
+        : string.Create(CultureInfo.InvariantCulture,
+            $"{MotionTouchGlide:0.##}× ({EstimatedGlideSeconds(MotionTouchGlide):0.0}s)");
+
     // Live gauge state: LivePosition is 0..1 around the ring (null before the first touch / relative
     // wheels); the turning flags drive the direction glyph and fade with the row flash.
     [ObservableProperty] private double? _livePosition;
@@ -63,7 +86,13 @@ public partial class WheelEditor : ObservableObject
         Func<int, bool, double, Task>? applyThreshold,
         Func<int, AuxBinding, AuxBinding, Task>? applyPair = null,
         string? initialAppKey = null,
-        Action<int, string>? onAppSelected = null)
+        Action<int, string>? onAppSelected = null,
+        bool motionTouchEnabled = false,
+        double motionTouchSpeed = DefaultMotionSpeed,
+        double motionTouchGlide = DefaultMotionGlide,
+        Func<int, bool, Task>? applyMotionEnabled = null,
+        Func<int, double, Task>? applyMotionSpeed = null,
+        Func<int, double, Task>? applyMotionGlide = null)
     {
         WheelIndex = wheelIndex;
         Title = title;
@@ -74,6 +103,9 @@ public partial class WheelEditor : ObservableObject
         _applyThreshold = applyThreshold;
         _applyPair = applyPair;
         _onAppSelected = onAppSelected;
+        _applyMotionEnabled = applyMotionEnabled;
+        _applyMotionSpeed = applyMotionSpeed;
+        _applyMotionGlide = applyMotionGlide;
 
         AppTabs = AppScrollPresets.Apps
             .Select(a => new WheelAppTabOption(a.Key, a.Name, SelectAppCommand))
@@ -102,10 +134,22 @@ public partial class WheelEditor : ObservableObject
         _suppress = true;   // seed from the profile without scheduling a save
         ClockwiseThreshold = Clamp(clockwiseThreshold);
         CounterClockwiseThreshold = Clamp(counterClockwiseThreshold);
+        MotionTouchEnabled = motionTouchEnabled;
+        MotionTouchSpeed = ClampSpeed(motionTouchSpeed);
+        MotionTouchGlide = ClampGlide(motionTouchGlide);
         _suppress = false;
     }
 
     private double Clamp(double v) => v < ThresholdMin ? ThresholdMin : v > ThresholdMax ? ThresholdMax : v;
+
+    private static double ClampSpeed(double v) =>
+        !double.IsFinite(v) || v <= 0 ? DefaultMotionSpeed : Math.Clamp(v, 0.5, 4.0);
+
+    private static double ClampGlide(double v) =>
+        !double.IsFinite(v) || v < 0 ? DefaultMotionGlide : Math.Clamp(v, 0.0, 3.0);
+
+    private static double EstimatedGlideSeconds(double glide) =>
+        3.56 * (0.10 + 0.26 * Math.Clamp(glide, 0.0, 3.0));
 
     private string ThresholdText(double deg)
     {
@@ -126,6 +170,33 @@ public partial class WheelEditor : ObservableObject
         OnPropertyChanged(nameof(CounterClockwiseThresholdText));
         if (_suppress || IsSpuriousWriteback(value)) return;
         _ = _applyThreshold?.Invoke(WheelIndex, false, value);
+    }
+
+    partial void OnMotionTouchEnabledChanged(bool value)
+    {
+        if (_suppress) return;
+        _ = _applyMotionEnabled?.Invoke(WheelIndex, value);
+    }
+
+    partial void OnMotionTouchSpeedChanged(double value)
+    {
+        OnPropertyChanged(nameof(MotionTouchSpeedText));
+        if (_suppress) return;
+        if (value < 0.5)
+        {
+            _suppress = true;
+            MotionTouchSpeed = ClampSpeed(value);
+            _suppress = false;
+            return;
+        }
+        _ = _applyMotionSpeed?.Invoke(WheelIndex, ClampSpeed(value));
+    }
+
+    partial void OnMotionTouchGlideChanged(double value)
+    {
+        OnPropertyChanged(nameof(MotionTouchGlideText));
+        if (_suppress) return;
+        _ = _applyMotionGlide?.Invoke(WheelIndex, ClampGlide(value));
     }
 
     /// <summary>

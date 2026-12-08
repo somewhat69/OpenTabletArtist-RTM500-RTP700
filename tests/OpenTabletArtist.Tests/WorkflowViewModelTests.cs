@@ -324,6 +324,36 @@ public class TabletDetailWorkflowTests
         Assert.False(f.Vm.HasTouchStripCycleShortcut);
         Assert.Null(cycle.Chord);
     }
+
+    [Fact]
+    public async Task MotionBasedTouch_PersistsSettings_ThroughFlushAndDisableRoundtrip()
+    {
+        var f = Open();
+        Assert.False(f.Strip.EnableMotionTouch);
+
+        f.Vm.Wheels[0].MotionTouchEnabled = true;
+        await Task.Yield();
+        Assert.True(f.Strip.EnableMotionTouch);
+
+        f.Vm.Wheels[0].MotionTouchSpeed = 2.75;
+        f.Vm.Wheels[0].MotionTouchGlide = 2.5;
+        Assert.True(f.Vm.HasPendingEdits);
+
+        await f.Vm.FlushPendingEditsAsync();
+        Assert.False(f.Vm.HasPendingEdits);
+        Assert.Equal(2.75f, f.Strip.MotionTouchSpeed);
+        Assert.Equal(2.5f, f.Strip.MotionTouchGlide);
+
+        f.Vm.WheelEnabled = false;
+        await Task.Yield();
+        Assert.Equal(2.75, f.Vm.Wheels[0].MotionTouchSpeed);
+
+        f.Vm.WheelEnabled = true;
+        await Task.Yield();
+        Assert.True(f.Strip.EnableMotionTouch);
+        Assert.Equal(2.75f, f.Strip.MotionTouchSpeed);
+        Assert.Equal(2.5f, f.Strip.MotionTouchGlide);
+    }
 }
 
 /// <summary>Per-app switching as the Presets page drives it.</summary>

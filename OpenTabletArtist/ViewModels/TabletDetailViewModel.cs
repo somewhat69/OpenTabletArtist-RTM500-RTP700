@@ -87,6 +87,7 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         WheelThreshold = 4,
         Size = 8,
         RelativeMode = 16,
+        WheelMotion = 32,
     }
 
     /// <summary>The user has edited <paramref name="group"/>; its persist has not run yet.</summary>
@@ -1051,8 +1052,11 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         _hoverPersistDebounce.CancelPending();
         _sizeDebounce.CancelPending();
         _wheelThresholdDebounce.CancelPending();
+        _wheelMotionDebounce.CancelPending();
         _relativeDebounce.CancelPending();
         _pendingThresholds.Clear();
+        _pendingMotionSpeeds.Clear();
+        _pendingMotionGlides.Clear();
         _sizeEditPending = false;
         RefreshFromProfile();
     }
@@ -1066,6 +1070,7 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         await _hoverPersistDebounce.FlushAsync();
         await _sizeDebounce.FlushAsync();
         await _wheelThresholdDebounce.FlushAsync();
+        await _wheelMotionDebounce.FlushAsync();
         await _relativeDebounce.FlushAsync();
     }
 
@@ -1807,7 +1812,13 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
                     _selectedWheelAppKeys[idx] = key;
                     _writePreference(WheelAppKey(idx), key);
                     if (idx == 0) RefreshTouchStripCycle(); // the cycle's modes are this application's
-                }));
+                },
+                motionTouchEnabled: ws.EnableMotionTouch,
+                motionTouchSpeed: ws.MotionTouchSpeed,
+                motionTouchGlide: ws.MotionTouchGlide,
+                applyMotionEnabled: canEdit ? ApplyWheelMotionEnabledAsync : null,
+                applyMotionSpeed: canEdit ? ApplyWheelMotionSpeedAsync : null,
+                applyMotionGlide: canEdit ? ApplyWheelMotionGlideAsync : null));
         }
         Wheels = list;
         RefreshTouchStripCycle();
@@ -1903,6 +1914,65 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
                 else wheels[key.Wheel].ClockwiseActivationThreshold = (float)deg;
             }
         });
+    }
+
+    private readonly Dictionary<int, double> _pendingMotionSpeeds = new();
+    private readonly Dictionary<int, double> _pendingMotionGlides = new();
+    private readonly TrailingDebounce _wheelMotionDebounce = new(350, "wheel motion touch");
+
+    private async Task ApplyWheelMotionEnabledAsync(int wheelIndex, bool enabled)
+    {
+        if (!WheelEnabled) return;
+        _wheelMotionDebounce.CancelPending();
+        var pendingSpeeds = new Dictionary<int, double>(_pendingMotionSpeeds);
+        var pendingGlides = new Dictionary<int, double>(_pendingMotionGlides);
+        _pendingMotionSpeeds.Clear();
+        _pendingMotionGlides.Clear();
+        DraftSubmitted(DraftGroup.WheelMotion);
+        ActionHud.Show(enabled ? "Motion-based touch on" : "Motion-based touch off");
+        await ApplySettingsChange(p =>
+        {
+            var wheels = p.BindingSettings.WheelBindings;
+            ApplyPendingMotion(wheels, pendingSpeeds, pendingGlides);
+            if (wheelIndex >= 0 && wheelIndex < wheels.Count)
+                wheels[wheelIndex].EnableMotionTouch = enabled;
+        });
+    }
+
+    private Task ApplyWheelMotionSpeedAsync(int wheelIndex, double speed)
+    {
+        _pendingMotionSpeeds[wheelIndex] = speed;
+        NoteDraftEdit(DraftGroup.WheelMotion);
+        _wheelMotionDebounce.Schedule(PersistMotionAsync);
+        return Task.CompletedTask;
+    }
+
+    private Task ApplyWheelMotionGlideAsync(int wheelIndex, double glide)
+    {
+        _pendingMotionGlides[wheelIndex] = glide;
+        NoteDraftEdit(DraftGroup.WheelMotion);
+        _wheelMotionDebounce.Schedule(PersistMotionAsync);
+        return Task.CompletedTask;
+    }
+
+    private async Task PersistMotionAsync()
+    {
+        DraftSubmitted(DraftGroup.WheelMotion);
+        if ((_pendingMotionSpeeds.Count == 0 && _pendingMotionGlides.Count == 0) || !WheelEnabled) return;
+        var pendingSpeeds = new Dictionary<int, double>(_pendingMotionSpeeds);
+        var pendingGlides = new Dictionary<int, double>(_pendingMotionGlides);
+        _pendingMotionSpeeds.Clear();
+        _pendingMotionGlides.Clear();
+        await ApplySettingsChange(p => ApplyPendingMotion(p.BindingSettings.WheelBindings, pendingSpeeds, pendingGlides));
+    }
+
+    private static void ApplyPendingMotion(List<WheelBindingSettings> wheels,
+        Dictionary<int, double> pendingSpeeds, Dictionary<int, double> pendingGlides)
+    {
+        foreach (var (wheelIdx, speed) in pendingSpeeds)
+            if (wheelIdx >= 0 && wheelIdx < wheels.Count) wheels[wheelIdx].MotionTouchSpeed = (float)speed;
+        foreach (var (wheelIdx, glide) in pendingGlides)
+            if (wheelIdx >= 0 && wheelIdx < wheels.Count) wheels[wheelIdx].MotionTouchGlide = (float)glide;
     }
 
     partial void OnWheelEnabledChanged(bool value)
@@ -2863,6 +2933,7 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         TouchStripCycle = null; // unsubscribes from the shared shortcut
         StopLiveInput();
         _wheelThresholdDebounce.Dispose();
+        _wheelMotionDebounce.Dispose();
         _persistDebounce.Dispose();
         _sizeDebounce.Dispose();
         _hoverPersistDebounce.Dispose();

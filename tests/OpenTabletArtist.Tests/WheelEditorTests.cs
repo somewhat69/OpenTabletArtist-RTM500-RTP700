@@ -182,4 +182,54 @@ public class WheelEditorTests
         aseTab.PickCommand.Execute(aseTab);
         Assert.Contains(editor.AppPairPresets, p => p.Pair.Id == "ase-pair-frames");
     }
+
+    [Fact]
+    public void MotionTouch_TogglesAndSliders_Apply_And_GuardWritebacks()
+    {
+        var enabledCalls = new List<bool>();
+        var speedCalls = new List<double>();
+        var glideCalls = new List<double>();
+
+        var editor = new WheelEditor(
+            wheelIndex: 0,
+            title: "Wheel",
+            showTitle: false,
+            clockwise: Row("Slide Down"),
+            counterClockwise: Row("Slide Up"),
+            buttons: new List<ButtonBinding>(),
+            clockwiseThreshold: 45,
+            counterClockwiseThreshold: 45,
+            stepSizeDegrees: 45,
+            applyThreshold: (_, _, _) => Task.CompletedTask,
+            motionTouchEnabled: false,
+            motionTouchSpeed: 1.5,
+            motionTouchGlide: 1.5,
+            applyMotionEnabled: (_, v) => { enabledCalls.Add(v); return Task.CompletedTask; },
+            applyMotionSpeed: (_, v) => { speedCalls.Add(v); return Task.CompletedTask; },
+            applyMotionGlide: (_, v) => { glideCalls.Add(v); return Task.CompletedTask; });
+
+        // Seeding must not fire persistence callbacks.
+        Assert.Empty(enabledCalls);
+        Assert.Empty(speedCalls);
+        Assert.Empty(glideCalls);
+        Assert.Equal("1.5×", editor.MotionTouchSpeedText);
+        Assert.Contains("s)", editor.MotionTouchGlideText);
+
+        editor.MotionTouchEnabled = true;
+        editor.MotionTouchSpeed = 2.5;
+        editor.MotionTouchGlide = 2.25;
+
+        Assert.Equal([true], enabledCalls);
+        Assert.Equal([2.5], speedCalls);
+        Assert.Equal([2.25], glideCalls);
+        Assert.Equal("2.5×", editor.MotionTouchSpeedText);
+
+        // Spurious < 0.5 writeback during slider teardown must clamp cleanly without persisting.
+        editor.MotionTouchSpeed = 0.0;
+        Assert.Single(speedCalls);
+        Assert.Equal(WheelEditor.DefaultMotionSpeed, editor.MotionTouchSpeed);
+
+        editor.MotionTouchGlide = 0.0;
+        Assert.Equal("Off", editor.MotionTouchGlideText);
+    }
 }

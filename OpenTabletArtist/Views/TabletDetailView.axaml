@@ -1020,6 +1020,45 @@
                                                                     ToolTip.Tip="How far to slide up before triggering the action." />
                                             </StackPanel>
 
+                                            <Border Classes="wheelRowDivider" IsVisible="{Binding CanEdit}" />
+
+                                            <!-- Motion-based touch: speed sensitivity + phone-style kinetic glide. -->
+                                            <StackPanel Spacing="6" Margin="0,8,0,6" IsVisible="{Binding CanEdit}">
+                                                <CheckBox Content="Motion-based touch"
+                                                          IsChecked="{Binding MotionTouchEnabled}"
+                                                          ToolTip.Tip="Scale scroll speed by how fast you slide on the touch strip and keep gliding with momentum after you lift your finger, like a phone." />
+                                                <TextBlock Classes="Detail" TextWrapping="Wrap" Margin="24,-2,0,2"
+                                                           Text="Scrolls faster when you swipe quickly and glides longer after you lift, like a phone." />
+
+                                                <StackPanel Spacing="6" Margin="24,4,0,0" IsVisible="{Binding MotionTouchEnabled}">
+                                                    <!-- Literal Minimum/Maximum bounds prevent slider rebuild writeback clamping (see DynamicsView). -->
+                                                    <ctrl:LabeledSlider Label="Swipe Speed" LabelWidth="110"
+                                                                        Minimum="0.5" Maximum="4"
+                                                                        TickFrequency="0.25"
+                                                                        SmallChange="0.25" LargeChange="0.5"
+                                                                        IsSnapToTickEnabled="True"
+                                                                        Ticks="0.5,1,1.5,2,2.5,3,3.5,4"
+                                                                        TickPlacement="BottomRight"
+                                                                        Value="{Binding MotionTouchSpeed}"
+                                                                        DefaultValue="1.5"
+                                                                        ValueTextOverride="{Binding MotionTouchSpeedText}"
+                                                                        Monospace="True" ValueWidth="72"
+                                                                        ToolTip.Tip="How strongly faster swipes boost scroll speed on the touch strip." />
+                                                    <ctrl:LabeledSlider Label="Phone Glide" LabelWidth="110"
+                                                                        Minimum="0" Maximum="3"
+                                                                        TickFrequency="0.25"
+                                                                        SmallChange="0.25" LargeChange="0.5"
+                                                                        IsSnapToTickEnabled="True"
+                                                                        Ticks="0,0.5,1,1.5,2,2.5,3"
+                                                                        TickPlacement="BottomRight"
+                                                                        Value="{Binding MotionTouchGlide}"
+                                                                        DefaultValue="1.5"
+                                                                        ValueTextOverride="{Binding MotionTouchGlideText}"
+                                                                        Monospace="True" ValueWidth="96"
+                                                                        ToolTip.Tip="How long scrolling keeps gliding with momentum after flicking your finger off the strip." />
+                                                </StackPanel>
+                                            </StackPanel>
+
                                             <!-- Wheel button(s), each its own row under a hairline. -->
                                             <ItemsControl ItemsSource="{Binding Buttons}" IsVisible="{Binding HasButtons}">
                                                 <ItemsControl.ItemTemplate>
@@ -1137,6 +1176,8 @@
                                Text="Slide along the strip and the vertical bar follows it live — a quick way to verify input before binding anything to it." />
                     <TextBlock TextWrapping="Wrap"
                                Text="Enable touch strip switches every binding off without deleting anything. Turn it back on and your mappings return." />
+                    <TextBlock TextWrapping="Wrap"
+                               Text="Motion-based touch responds to how fast you swipe and keeps gliding smoothly like a phone screen after you lift your finger. Touch down again to catch and stop." />
                     <TextBlock TextWrapping="Wrap"
                                Text="Mode cycling gives the strip several jobs. Tick the modes you use, put the cycle shortcut on an express key or pen button, and each press steps to the next one. The modes come from the application chosen under App Presets." />
                 </StackPanel>
