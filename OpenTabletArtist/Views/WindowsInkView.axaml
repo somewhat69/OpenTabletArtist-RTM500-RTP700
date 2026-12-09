@@ -55,6 +55,9 @@
                     <TextBlock Text="Needs the VMulti driver, on Settings → Drivers."
                                Foreground="{DynamicResource TextMutedBrush}"
                                TextWrapping="Wrap" Margin="0,6,0,0" />
+                    <TextBlock Text="Apps that default to WinTab must also switch to Windows Ink and restart for pressure (Krita: Settings → Configure Krita → Tablet Settings → Windows 8+ Pointer Input; Clip Studio Paint: Preferences → Tablet → Tablet PC)."
+                               Foreground="{DynamicResource TextMutedBrush}"
+                               TextWrapping="Wrap" Margin="0,4,0,0" />
 
                     <!-- Update-check result -->
                     <TextBlock Text="{Binding WinInkUpdateCheckStatus}" FontStyle="Italic"

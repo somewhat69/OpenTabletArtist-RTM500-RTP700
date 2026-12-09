@@ -71,4 +71,27 @@ public class PenBasicsLayoutTests
         Assert.True(headingTop - sliderBottom >= 16, $"only {headingTop - sliderBottom}px between them");
         window.Close();
     }
+
+    [AvaloniaFact]
+    public void PressingSection_ExplainsWinTabAppSwitchForWindowsInk()
+    {
+        var (window, view) = Page();
+        var order = view.GetVisualDescendants().ToList();
+        int pressing = order.IndexOf(Heading(view, "Pressing"));
+        var hint = view.GetVisualDescendants()
+            .OfType<TextBlock>()
+            .Single(t => t.Text is { } s && s.Contains("Krita", StringComparison.Ordinal) && s.Contains("WinTab", StringComparison.Ordinal));
+
+        Assert.True(order.IndexOf(hint) > pressing, "WinTab/Krita hint should appear under the Pressing heading");
+        window.Close();
+
+        foreach (UserControl driverView in new UserControl[] { new WindowsInkView(), new VMultiView() })
+        {
+            var driverWindow = HarnessTests.Show(driverView);
+            Assert.Contains(
+                driverView.GetVisualDescendants().OfType<TextBlock>(),
+                t => t.Text is { } s && s.Contains("Krita", StringComparison.Ordinal) && s.Contains("WinTab", StringComparison.Ordinal));
+            driverWindow.Close();
+        }
+    }
 }

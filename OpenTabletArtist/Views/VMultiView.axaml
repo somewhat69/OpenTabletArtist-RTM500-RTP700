@@ -38,6 +38,9 @@
                     <TextBlock Text="Pairs with the Windows Ink plugin, on Advanced → Plugins."
                                Foreground="{DynamicResource TextMutedBrush}"
                                TextWrapping="Wrap" Margin="0,6,0,0" />
+                    <TextBlock Text="Apps that default to WinTab (such as Krita → Windows 8+ Pointer Input, or Clip Studio Paint → Tablet PC) must also switch to Windows Ink and restart for pressure."
+                               Foreground="{DynamicResource TextMutedBrush}"
+                               TextWrapping="Wrap" Margin="0,4,0,0" />
                 </StackPanel>
 
                 <!-- Every action behind one "…", as on the Windows Ink and daemon cards. This card carried

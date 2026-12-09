@@ -140,6 +140,10 @@
                                 Padding="12,6" Margin="0,6,0,0"
                                 HorizontalAlignment="Left"
                                 IsVisible="{Binding CanFixOutputMode}" />
+                        <TextBlock Text="Apps that default to WinTab must also switch to Windows Ink and restart for pressure (Krita: Settings → Configure Krita → Tablet Settings → Windows 8+ Pointer Input; Clip Studio Paint: Preferences → Tablet → Tablet PC)."
+                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   TextWrapping="Wrap" Margin="0,10,0,0"
+                                   IsVisible="{Binding PressureAndTiltAvailable}" />
                     </StackPanel>
 
                     <!-- Mouse-like (Relative) cursor speed, shown when Relative movement mode is active. -->

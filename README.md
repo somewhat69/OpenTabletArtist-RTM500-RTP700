@@ -47,6 +47,8 @@ Download the latest release from [GitHub Releases](https://github.com/somewhat69
 
 > **No VMulti on Linux or macOS:** VMulti is a Windows-only virtual HID driver for Windows Ink. On Linux OTD uses `LinuxArtistMode` (`uinput`), and on macOS OTD uses `MacOSVirtualMouse` (native CoreGraphics Quartz tablet pressure/tilt events).
 
+> **Windows drawing apps that default to WinTab:** OpenTabletDriver / OpenTabletArtist outputs pressure and tilt via **Windows Ink** (VMulti), not WinTab. In **Krita**, open **Settings → Configure Krita → Tablet Settings**, select **Windows 8+ Pointer Input (Windows Ink)** under **Tablet Input API**, and restart Krita (in **Clip Studio Paint**, switch **Preferences → Tablet** to **Tablet PC**).
+
 | Capability | Windows (`win-x64`) | Linux (`x64` / `arm64`, `glibc` & `musl`) | macOS (`osx-arm64` & `osx-x64`) |
 |---|---|---|---|
 | **Release packages** | `.zip` (framework-dependent; requires `.NET 10` runtime) | `.deb`, `.rpm`, `.tar.gz` (`glibc` & `musl`; self-contained) | `.app` inside `.tar.gz` (self-contained) |
