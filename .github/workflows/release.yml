@@ -12,6 +12,16 @@ on:
       tag:
         description: 'Release tag to create/publish (e.g. v0.1.0)'
         required: true
+      platforms:
+        description: 'Target platforms to build and publish'
+        type: choice
+        options:
+          - all
+          - windows
+        default: all
+      title:
+        description: 'Optional custom release title (leave blank for default)'
+        required: false
 
 permissions:
   contents: write   # create the release + upload assets
@@ -470,7 +480,8 @@ jobs:
         run: |
           $tag = '${{ steps.ver.outputs.tag }}'
           $notesFile = Join-Path $env:RUNNER_TEMP 'RELEASE_NOTES.md'
-          $prev = (git describe --tags --abbrev=0 "$tag^" 2>$null)
+          $targetRef = if (git tag --list $tag) { $tag } else { 'HEAD' }
+          $prev = (git describe --tags --abbrev=0 "$targetRef^" 2>$null)
           $prevFound = ($LASTEXITCODE -eq 0 -and $prev)
           # A tag that doesn't exist yet is the normal workflow_dispatch case - the checkout step above
           # builds from HEAD and tags at release - and a failing `git describe` is how we find that out.
@@ -497,7 +508,7 @@ jobs:
 
           if ($prevFound) {
             $skip = '^chore: (bump version|release v)'
-            $subjects = foreach ($h in (git log --no-merges --format='%H' "$prev..$tag")) {
+            $subjects = foreach ($h in (git log --no-merges --format='%H' "$prev..$targetRef")) {
               $subject = (git show -s --format='%s' $h).Trim()
               if ($subject -match $skip) { continue }
               "- $subject"
@@ -562,6 +573,7 @@ jobs:
       notesName: ${{ steps.meta.outputs.notesName }}
 
   release-linux:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms != 'windows' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout (with OpenTabletDriver submodule)
@@ -973,6 +985,7 @@ jobs:
 
   publish:
     needs: [ release, release-linux ]
+    if: ${{ always() && needs.release.result == 'success' && (needs.release-linux.result == 'success' || needs.release-linux.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - name: Download release assets
@@ -986,37 +999,47 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          PLATFORMS: ${{ github.event.inputs.platforms || 'all' }}
+          CUSTOM_TITLE: ${{ github.event.inputs.title }}
         run: |
           set -euo pipefail
           tag="${{ needs.release.outputs.tag }}"
           zip="artifacts/${{ needs.release.outputs.zip }}"
-          tarball_x64="artifacts/${{ needs.release-linux.outputs.tarball_x64 }}"
-          tarball_arm64="artifacts/${{ needs.release-linux.outputs.tarball_arm64 }}"
-          tarball_musl_x64="artifacts/${{ needs.release-linux.outputs.tarball_musl_x64 }}"
-          tarball_musl_arm64="artifacts/${{ needs.release-linux.outputs.tarball_musl_arm64 }}"
-          deb_x64="artifacts/${{ needs.release-linux.outputs.deb_x64 }}"
-          deb_arm64="artifacts/${{ needs.release-linux.outputs.deb_arm64 }}"
-          rpm_x64="artifacts/${{ needs.release-linux.outputs.rpm_x64 }}"
-          rpm_arm64="artifacts/${{ needs.release-linux.outputs.rpm_arm64 }}"
+          linux_outputs=(
+            "${{ needs.release-linux.outputs.tarball_x64 }}"
+            "${{ needs.release-linux.outputs.tarball_arm64 }}"
+            "${{ needs.release-linux.outputs.tarball_musl_x64 }}"
+            "${{ needs.release-linux.outputs.tarball_musl_arm64 }}"
+            "${{ needs.release-linux.outputs.deb_x64 }}"
+            "${{ needs.release-linux.outputs.deb_arm64 }}"
+            "${{ needs.release-linux.outputs.rpm_x64 }}"
+            "${{ needs.release-linux.outputs.rpm_arm64 }}"
+          )
           use_generated="${{ needs.release.outputs.useGenerated }}"
           notes_file="artifacts/${{ needs.release.outputs.notesName }}"
+
+          assets=("$zip")
+          if [ "$PLATFORMS" != "windows" ]; then
+            for name in "${linux_outputs[@]}"; do
+              [ -n "$name" ] && [ -f "artifacts/$name" ] && assets+=("artifacts/$name")
+            done
+          fi
+
+          title="$CUSTOM_TITLE"
+          if [ -z "$title" ]; then
+            if [ "$PLATFORMS" = "windows" ]; then
+              title="OpenTabletArtist $tag (Windows)"
+            else
+              title="OpenTabletArtist $tag"
+            fi
+          fi
 
           ls -la artifacts
           if ! gh release view "$tag" >/dev/null 2>&1; then
             if [ "$use_generated" = "False" ] && [ -f "$notes_file" ]; then
-              gh release create "$tag" --title "OpenTabletArtist $tag" --notes-file "$notes_file" --target "${{ github.sha }}"
+              gh release create "$tag" --title "$title" --notes-file "$notes_file" --target "${{ github.sha }}"
             else
-              gh release create "$tag" --title "OpenTabletArtist $tag" --generate-notes --target "${{ github.sha }}"
+              gh release create "$tag" --title "$title" --generate-notes --target "${{ github.sha }}"
             fi
           fi
-          gh release upload "$tag" \
-            "$zip" \
-            "$tarball_x64" \
-            "$tarball_arm64" \
-            "$tarball_musl_x64" \
-            "$tarball_musl_arm64" \
-            "$deb_x64" \
-            "$deb_arm64" \
-            "$rpm_x64" \
-            "$rpm_arm64" \
-            --clobber
+          gh release upload "$tag" "${assets[@]}" --clobber
