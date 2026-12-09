@@ -10,6 +10,10 @@ on:
       tag:
         description: 'Release tag to attach macOS builds to (e.g. v0.86.0)'
         required: true
+      runner:
+        description: 'macOS runner label (e.g. macos-15, macos-15-intel, macos-latest)'
+        required: false
+        default: 'macos-15'
 
 permissions:
   contents: write
@@ -20,7 +24,7 @@ concurrency:
 
 jobs:
   release-macos:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     continue-on-error: true
     timeout-minutes: 30
     steps:
@@ -168,14 +172,23 @@ jobs:
             if [ "$rid" = "osx-arm64" ]; then
               grep -q 'arm64' <<<"$app_file"
               grep -q 'arm64' <<<"$daemon_file"
-              report="$RUNNER_TEMP/bundle-verification-$rid.txt"
-              "$app_bundle/Contents/MacOS/OpenTabletArtist" --verify-bundle "$report"
-              cat "$report"
-              "$app_bundle/Contents/MacOS/Daemon/OpenTabletDriver.Daemon" --version
+              if [ "$(uname -m)" = "arm64" ]; then
+                report="$RUNNER_TEMP/bundle-verification-$rid.txt"
+                "$app_bundle/Contents/MacOS/OpenTabletArtist" --verify-bundle "$report"
+                cat "$report"
+                "$app_bundle/Contents/MacOS/Daemon/OpenTabletDriver.Daemon" --version
+              else
+                echo "Non-arm64 host ($(uname -m)); skipped executing arm64 smoke binary."
+              fi
             else
               grep -q 'x86_64' <<<"$app_file"
               grep -q 'x86_64' <<<"$daemon_file"
-              if arch -x86_64 /usr/bin/true >/dev/null 2>&1; then
+              if [ "$(uname -m)" = "x86_64" ]; then
+                report="$RUNNER_TEMP/bundle-verification-$rid.txt"
+                "$app_bundle/Contents/MacOS/OpenTabletArtist" --verify-bundle "$report"
+                cat "$report"
+                "$app_bundle/Contents/MacOS/Daemon/OpenTabletDriver.Daemon" --version
+              elif arch -x86_64 /usr/bin/true >/dev/null 2>&1; then
                 report="$RUNNER_TEMP/bundle-verification-$rid.txt"
                 arch -x86_64 "$app_bundle/Contents/MacOS/OpenTabletArtist" --verify-bundle "$report"
                 cat "$report"
