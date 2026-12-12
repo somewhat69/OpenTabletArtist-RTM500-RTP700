@@ -324,9 +324,9 @@ public class PenButtonCardTests
     [AvaloniaFact]
     public void ABindingSetElsewhere_StillSaysWhatItDoesNow()
     {
-        var (window, card, _, _) = Show(PenSwitchBinding.MakeLegacyBinding(PenSwitchKind.PenButton), ink: false);
+        var (window, card, _, _) = Show(AuxKeyBinding.MakeScrollBinding("Up"));
 
-        Assert.True(Shown(card, "Currently: Windows Ink, Pen Button"));
+        Assert.True(Shown(card, "Currently: Scroll up"));
         window.Close();
     }
 
