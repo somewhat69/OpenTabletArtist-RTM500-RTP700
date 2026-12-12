@@ -138,11 +138,11 @@ public class PenButtonRowsIntegrationTests
     [Fact]
     public void ReadOnlyHost_ShowsTheWarning_ButOffersNoChanges()
     {
-        var settings = SettingsFor(WinInkAbsolute, AuxKeyBinding.MakeMouseBinding("Right"));
+        var settings = SettingsFor(NativeAbsolute, PenSwitchBinding.MakeLegacyBinding(PenSwitchKind.PenButton));
         var vm = new TabletDetailViewModel(settings.Profiles.First(), settings); // no apply action
 
         Assert.True(vm.PenButton1Row!.HasWarning);
-        Assert.False(vm.PenButton1Row.SwitchToBarrelCommand.CanExecute(null));
+        Assert.False(vm.PenButton1Row.UseDefaultActionCommand.CanExecute(null));
         Assert.False(vm.PenButton1Row.DisableCommand.CanExecute(null));
     }
 
