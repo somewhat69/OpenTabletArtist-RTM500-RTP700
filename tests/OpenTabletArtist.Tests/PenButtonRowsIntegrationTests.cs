@@ -35,17 +35,17 @@ public class PenButtonRowsIntegrationTests
     // ── Pen buttons ────────────────────────────────────────────────
 
     [Fact]
-    public void PenButtons_UnderWindowsInk_ShowTheThreeChoices_AndWarnOnAMouseClickSetElsewhere()
+    public void PenButtons_UnderWindowsInk_ShowTheThreeChoices_AndAllowMouseRightClickWithoutWarning()
     {
-        // As if OTD's own UI had set button 1 to a right click.
         var settings = SettingsFor(WinInkAbsolute,
             AuxKeyBinding.MakeMouseBinding("Right"), PenButtonBinding.MakeDefault(2), null);
 
         var vm = Open(settings);
 
-        Assert.True(vm.PenButton1Row!.IsOther);
-        Assert.True(vm.PenButton1Row.HasWarning);
-        Assert.True(vm.PenButton1Row.CanSwitchToBarrel);
+        Assert.True(vm.PenButton1Row!.IsShortcut);
+        Assert.False(vm.PenButton1Row.HasWarning);
+        Assert.False(vm.PenButton1Row.CanSwitchToBarrel);
+        Assert.Equal("Right click", vm.PenButton1Row.Summary);
         Assert.True(vm.PenButton2Row!.IsDefaultAction);
         Assert.True(vm.PenButton3Row!.IsDisabled);
         Assert.True(vm.HasPenButtons);
@@ -80,14 +80,14 @@ public class PenButtonRowsIntegrationTests
     }
 
     [Fact]
-    public async Task SwitchToBarrel_ReplacesOnlyThatButton_AndSubmitsOnce()
+    public async Task UseDefaultAction_ReplacesOnlyThatButton_AndSubmitsOnce()
     {
         var keep = AuxKeyBinding.MakeKeyBinding("B");
         var settings = SettingsFor(WinInkAbsolute, AuxKeyBinding.MakeMouseBinding("Right"), keep);
         var submitted = new List<Settings>();
         var vm = Open(settings, apply: s => { submitted.Add(s); return Task.FromResult(SettingsApplyOutcome.Live); });
 
-        await vm.PenButton1Row!.SwitchToBarrelCommand.ExecuteAsync(null);
+        await vm.PenButton1Row!.UseDefaultActionCommand.ExecuteAsync(null);
 
         var saved = settings.Profiles.First().BindingSettings.PenButtons;
         Assert.Equal(PenButtonAction.Default, PenButtonBinding.Classify(saved[0], 1, true));

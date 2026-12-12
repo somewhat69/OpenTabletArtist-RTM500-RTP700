@@ -57,8 +57,8 @@ public class PenButtonRowViewModelTests
 
         Assert.True(row.IsDefaultAction);
         Assert.Equal("Barrel Switch", row.StateText);
-        // Who decides what it does is written under it, now that the card has the room.
-        Assert.Contains("drawing software", row.DefaultDetail);
+        // Explains hold+tap behavior and hover Right Click alternative under Windows Ink.
+        Assert.Contains("Barrel Switch", row.DefaultDetail);
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public class PenButtonRowViewModelTests
 
         Assert.True(row.IsShortcut);
         Assert.Equal("Ctrl + Z", row.StateText);
-        Assert.Equal("Keyboard shortcut", row.ShortcutLabel);
+        Assert.Equal("Shortcut or mouse click", row.ShortcutLabel);
         Assert.Null(row.DefaultDetail);
     }
 
@@ -98,7 +98,7 @@ public class PenButtonRowViewModelTests
     {
         Assert.Empty(Row(new Recorder(), PenButtonBinding.MakeDefault(1)).ShortcutKeys);
         Assert.Empty(Row(new Recorder(), null).ShortcutKeys);
-        Assert.Empty(Row(new Recorder(), AuxKeyBinding.MakeMouseBinding("Right")).ShortcutKeys); // set elsewhere
+        Assert.Empty(Row(new Recorder(), AuxKeyBinding.MakeScrollBinding("Up")).ShortcutKeys); // scroll stays Other under Ink
     }
 
     [Fact]
@@ -161,18 +161,18 @@ public class PenButtonRowViewModelTests
     // ── A binding set elsewhere: described, warned about, never rewritten ──
 
     [Fact]
-    public void RightClickUnderWindowsInk_IsDescribedAndWarned_NothingTicked_NothingWritten()
+    public void RightClickUnderWindowsInk_IsShortcut_WithNoWarning_NothingWritten()
     {
         var r = new Recorder();
         var row = Row(r, AuxKeyBinding.MakeMouseBinding("Right"));
 
-        Assert.True(row.IsOther);
-        Assert.False(row.IsDefaultAction || row.IsShortcut || row.IsDisabled);
+        Assert.True(row.IsShortcut);
+        Assert.False(row.IsDefaultAction || row.IsOther || row.IsDisabled);
         Assert.Equal("Right click", row.Summary);
-        Assert.Equal("Currently: Right click", row.StateText);
-        Assert.True(row.HasWarning);
-        Assert.Equal(BindingSafety.Message(BindingHazard.MouseClickUnderWindowsInk), row.Warning);
-        Assert.True(row.CanSwitchToBarrel);
+        Assert.Equal("Right click", row.StateText);
+        Assert.Equal(new[] { "Right click" }, row.ShortcutParts);
+        Assert.False(row.HasWarning);
+        Assert.False(row.CanSwitchToBarrel);
         Assert.Empty(r.Applied);                // building the row changed nothing
     }
 
@@ -181,20 +181,22 @@ public class PenButtonRowViewModelTests
     [InlineData("Middle")]
     [InlineData("Backward")]
     [InlineData("Forward")]
-    public void OtherMouseButtonsUnderWindowsInk_AreWarned_WithoutAOneClickFix(string button)
+    public void OtherMouseButtonsOnPenUnderWindowsInk_AreAllowedAsShortcut_WithoutWarning(string button)
     {
         var row = Row(new Recorder(), AuxKeyBinding.MakeMouseBinding(button));
 
-        Assert.True(row.HasWarning);
-        Assert.False(row.CanSwitchToBarrel);    // only a right click has a Windows Ink equivalent
+        Assert.True(row.IsShortcut);
+        Assert.False(row.HasWarning);
+        Assert.False(row.CanSwitchToBarrel);
         Assert.False(row.SwitchToBarrelCommand.CanExecute(null));
     }
 
     [Fact]
-    public void ScrollUnderWindowsInk_IsNotWarned()
+    public void ScrollUnderWindowsInk_OnPenButton_IsOther_WithoutWarning()
     {
         var row = Row(new Recorder(), AuxKeyBinding.MakeScrollBinding("Up"));
 
+        Assert.True(row.IsOther);
         Assert.False(row.HasWarning);
         Assert.False(row.CanSwitchToBarrel);
     }
@@ -221,8 +223,8 @@ public class PenButtonRowViewModelTests
     [Fact]
     public void RightClickWarning_ButNoDefaultActionForThisButton_OffersNoFix()
     {
-        // A fourth button has no Adaptive Binding to switch to.
-        var row = Row(new Recorder(), AuxKeyBinding.MakeMouseBinding("Right"), index: 4);
+        // Legacy Windows Ink binding without Windows Ink output warns without a Barrel switch fix.
+        var row = Row(new Recorder(), PenSwitchBinding.MakeLegacyBinding(PenSwitchKind.PenButton), MouseOutput, index: 4);
 
         Assert.True(row.HasWarning);
         Assert.False(row.CanSwitchToBarrel);
@@ -231,12 +233,12 @@ public class PenButtonRowViewModelTests
     // ── Choosing ───────────────────────────────────────────────────
 
     [Fact]
-    public async Task SwitchToBarrel_WritesTheAdaptiveBindingForThisButton()
+    public async Task UseDefaultAction_OnSecondButton_WritesTheAdaptiveBindingForThisButton()
     {
         var r = new Recorder();
         var row = Row(r, AuxKeyBinding.MakeMouseBinding("Right"), index: 2);
 
-        await row.SwitchToBarrelCommand.ExecuteAsync(null);
+        await row.UseDefaultActionCommand.ExecuteAsync(null);
 
         var (index, store) = Assert.Single(r.Applied);
         Assert.Equal(2, index);
@@ -327,9 +329,9 @@ public class PenButtonRowViewModelTests
     }
 
     [Theory]
-    [InlineData(Ink, false)]
+    [InlineData(Ink, true)]
     [InlineData(MouseOutput, true)]
-    public async Task UseShortcut_TellsTheEditorWhetherMouseIsAllowed_AndAlwaysAllowsScroll(bool ink, bool allowed)
+    public async Task UseShortcut_AlwaysAllowsMouseAndScroll_OnPenButtons(bool ink, bool allowed)
     {
         var r = new Recorder { EditorResult = null };
         var row = Row(r, null, ink);
@@ -358,7 +360,7 @@ public class PenButtonRowViewModelTests
     [Fact]
     public void WhenTheHostCannotEdit_NothingCanBeChosen()
     {
-        var row = Row(new Recorder(), AuxKeyBinding.MakeMouseBinding("Right"), canEdit: false);
+        var row = Row(new Recorder(), PenSwitchBinding.MakeLegacyBinding(PenSwitchKind.PenButton), MouseOutput, canEdit: false);
 
         Assert.False(row.UseDefaultActionCommand.CanExecute(null));
         Assert.False(row.UseShortcutCommand.CanExecute(null));

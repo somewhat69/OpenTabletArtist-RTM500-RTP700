@@ -60,12 +60,12 @@ public class PenButtonBindingTests
     }
 
     [Fact]
-    public void MouseAndScroll_AreOther_UnderWindowsInk_AndTheShortcutChoice_UnderMouseOutput()
+    public void Mouse_IsShortcut_OnAllModes_AndScroll_IsOther_UnderWindowsInk()
     {
         var click = AuxKeyBinding.MakeMouseBinding("Right");
         var scroll = AuxKeyBinding.MakeScrollBinding("Up");
 
-        Assert.Equal(PenButtonAction.Other, PenButtonBinding.Classify(click, 1, Ink));
+        Assert.Equal(PenButtonAction.Shortcut, PenButtonBinding.Classify(click, 1, Ink));
         Assert.Equal(PenButtonAction.Other, PenButtonBinding.Classify(scroll, 1, Ink));
         Assert.Equal(PenButtonAction.Shortcut, PenButtonBinding.Classify(click, 1, MouseOutput));
         Assert.Equal(PenButtonAction.Shortcut, PenButtonBinding.Classify(scroll, 1, MouseOutput));

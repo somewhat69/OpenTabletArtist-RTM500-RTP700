@@ -29,6 +29,8 @@ public sealed record PenPresetSlot(bool UseDefaultAction, AuxBinding? Shortcut =
     public static PenPresetSlot AltHold() =>
         new(false, new AuxBinding(AuxKind.Keyboard, new AuxCombo(false, false, true, AuxKeyBinding.None),
             AuxKeyBinding.None, AuxKeyBinding.None));
+    public static PenPresetSlot Mouse(string button) =>
+        new(false, new AuxBinding(AuxKind.Mouse, AuxCombo.Unbound, button, AuxKeyBinding.None));
 }
 
 /// <summary>A preset pack for pen barrel buttons grouped under a target application.</summary>
@@ -224,8 +226,8 @@ public static class ButtonPresets
             "B1: Eraser (E) · B2: Hold Color Picker (Ctrl) · B3: Pan (Space).",
             [PenPresetSlot.Key("E"), PenPresetSlot.CtrlHold(), PenPresetSlot.Key("Space")]),
         new("pen-krita-erase-palette", "krita", "Erase + Pop-up Palette",
-            "B1: Eraser (E) · B2: Default (Right-Click Krita Pop-up Palette & Color Wheel) · B3: Pan (Space).",
-            [PenPresetSlot.Key("E"), PenPresetSlot.Default(), PenPresetSlot.Key("Space")]),
+            "B1: Eraser (E) · B2: Right Click (Krita Pop-up Palette & Color Wheel) · B3: Pan (Space).",
+            [PenPresetSlot.Key("E"), PenPresetSlot.Mouse("Right"), PenPresetSlot.Key("Space")]),
         new("pen-krita-erase-undo", "krita", "Erase + Undo",
             "B1: Eraser (E) · B2: Undo (Ctrl + Z) · B3: Pan (Space).",
             [PenPresetSlot.Key("E"), PenPresetSlot.Key("Z", ctrl: true), PenPresetSlot.Key("Space")]),

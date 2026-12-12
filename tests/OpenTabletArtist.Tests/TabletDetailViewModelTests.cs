@@ -643,7 +643,9 @@ public class TabletDetailViewModelTests
         await kritaPalette.PickCommand.ExecuteAsync(kritaPalette);
         Assert.True(kritaPalette.IsSelected);
         Assert.Equal("E", vm.PenButtonRows[0].Summary);
-        Assert.True(vm.PenButtonRows[1].IsDefaultAction);
+        Assert.True(vm.PenButtonRows[1].IsShortcut);
+        Assert.Equal("Right click", vm.PenButtonRows[1].Summary);
+        Assert.False(vm.PenButtonRows[1].HasWarning);
 
         // Photoshop Erase + Eyedropper
         var penPsTab = vm.PenButtonAppTabs.First(t => t.Key == "photoshop");

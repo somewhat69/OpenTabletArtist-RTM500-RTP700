@@ -97,9 +97,8 @@ public partial class PenButtonRowViewModel : ObservableObject
     /// <summary>Adaptive Binding knows Buttons 1 to 3 only, so a fourth button has no Default action.</summary>
     public bool CanUseDefaultAction => PenButtonBinding.CanUseDefaultAction(_index);
 
-    /// <summary>The segment that opens the shortcut editor. Under mouse output the editor also offers a mouse
-    /// click, so the segment is named for both.</summary>
-    public string ShortcutLabel => _outputIsWindowsInk ? "Keyboard shortcut" : "Shortcut or mouse click";
+    /// <summary>The segment that opens the shortcut and mouse-click editor.</summary>
+    public string ShortcutLabel => "Shortcut or mouse click";
 
     /// <summary>What the button does now: "Barrel Switch", "Ctrl + Z", "Disabled", or, for a binding set
     /// elsewhere, "Currently: …" (none of the segments is lit for it).</summary>
@@ -125,7 +124,8 @@ public partial class PenButtonRowViewModel : ObservableObject
     /// <summary>The note under a recorded shortcut: how long its keys stay down.</summary>
     public string ShortcutNote => "Held while you hold the button.";
 
-    private const string DefaultActionHelp = "Right-click or context menu. Your drawing software decides what it does.";
+    private const string DefaultActionHelp =
+        "Windows Ink Barrel Switch (hold + tap pen tip to right-click). For hover right-click, choose Shortcut or mouse click → Mouse → Right.";
 
     partial void OnActionChanged(PenButtonAction value)
     {
@@ -160,13 +160,12 @@ public partial class PenButtonRowViewModel : ObservableObject
         Action = PenButtonBinding.Classify(store, _index, _outputIsWindowsInk);
         Summary = PenButtonBinding.Describe(store, _index, _outputIsWindowsInk,
             otherLabel: store?.Path is { } p ? FriendlyName(p) : "Disabled");
-        var hazard = BindingSafety.Assess(store, _outputIsWindowsInk);
+        var hazard = BindingSafety.AssessPenButton(store, _outputIsWindowsInk);
         StateText = Action == PenButtonAction.Other ? $"Currently: {Summary}" : Summary;
         DefaultDetail = Action == PenButtonAction.Default && _outputIsWindowsInk ? DefaultActionHelp : null;
         ShortcutParts = Action == PenButtonAction.Shortcut ? AuxKeyBinding.DescribeParts(PenButtonBinding.ReadShortcut(store)) : [];
         Warning = BindingSafety.Message(hazard);
-        _switchPossible = hazard == BindingHazard.MouseClickUnderWindowsInk
-            && BindingSafety.IsRightClick(store) && CanUseDefaultAction;
+        _switchPossible = false;
         NotifySwitchChanged();
     }
 
@@ -200,7 +199,7 @@ public partial class PenButtonRowViewModel : ObservableObject
         if (_editShortcut == null) { RevertSelection(); return; }
 
         var current = PenButtonBinding.ReadShortcut(_store);
-        var options = new BindingEditorOptions(AllowMouse: !_outputIsWindowsInk, AllowScroll: true);
+        var options = new BindingEditorOptions(AllowMouse: true, AllowScroll: true);
         var result = await _editShortcut(current, $"Button {_index}", options);
 
         if (result is not { } binding) { RevertSelection(); return; } // cancelled

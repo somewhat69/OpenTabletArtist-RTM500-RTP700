@@ -43,6 +43,12 @@ public static class BindingSafety
             : BindingHazard.None;
     }
 
+    /// <summary>Pen barrel buttons allow mouse clicks (such as Right Click for hover pop-up palettes) under
+    /// Windows Ink cleanly via cursor-safe mouse routing, while still flagging legacy Windows Ink bindings
+    /// when Windows Ink output is off.</summary>
+    public static BindingHazard AssessPenButton(PluginSettingStore? store, bool outputIsWindowsInk) =>
+        outputIsWindowsInk ? BindingHazard.None : Assess(store, outputIsWindowsInk: false);
+
     /// <summary>Plain-language explanation for the warning on a button, or null when there is nothing to
     /// say. No plugin jargon (#495); says what happens and what to do.</summary>
     public static string? Message(BindingHazard hazard) => hazard switch

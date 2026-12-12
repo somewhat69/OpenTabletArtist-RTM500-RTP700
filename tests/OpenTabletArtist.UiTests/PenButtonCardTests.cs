@@ -94,17 +94,17 @@ public class PenButtonCardTests
         var (window, card, _, _) = Show(PenButtonBinding.MakeDefault(1));
 
         Assert.False(Shown(card, "Barrel Switch"), "the lit segment already says it (#1046)");
-        Assert.True(ShownContaining(card, "drawing software"));
+        Assert.True(ShownContaining(card, "hold + tap"));
         Assert.Equal(new[] { "Default action" }, Lit(card));
         window.Close();
     }
 
     [AvaloniaFact]
-    public void DefaultAction_SaysOutLoud_ThatYourDrawingSoftwareDecides()
+    public void DefaultAction_SaysOutLoud_HowWindowsInkBarrelAndHoverWork()
     {
         var (window, card, _, _) = Show(PenButtonBinding.MakeDefault(1));
 
-        Assert.Contains(Texts(card), t => t.IsEffectivelyVisible && t.Text?.Contains("drawing software") == true);
+        Assert.Contains(Texts(card), t => t.IsEffectivelyVisible && t.Text?.Contains("Barrel Switch") == true);
         window.Close();
     }
 
@@ -130,7 +130,7 @@ public class PenButtonCardTests
         Assert.Equal(new[] { "Ctrl", "Z" }, caps);
         Assert.True(ButtonNamed(card, "Change…")!.IsEffectivelyVisible);
         Assert.True(Shown(card, "Held while you hold the button."));
-        Assert.Equal(new[] { "Keyboard shortcut" }, Lit(card));
+        Assert.Equal(new[] { "Shortcut or mouse click" }, Lit(card));
         window.Close();
     }
 
@@ -152,7 +152,7 @@ public class PenButtonCardTests
     {
         var (window, card, _, _) = Show(null);
 
-        Assert.Equal(new[] { "Default action", "Keyboard shortcut", "Disabled" }, Segments(card).Keys.ToArray());
+        Assert.Equal(new[] { "Default action", "Shortcut or mouse click", "Disabled" }, Segments(card).Keys.ToArray());
         Assert.All(Segments(card).Values, s => Assert.True(s.IsEffectivelyVisible));
         Assert.Empty(card.GetVisualDescendants().OfType<MenuFlyoutPresenter>());
         window.Close();
@@ -164,7 +164,7 @@ public class PenButtonCardTests
         var (window, card, _, _) = Show(null, index: 4);
 
         Assert.False(Segments(card)["Default action"].IsEffectivelyVisible);
-        Assert.True(Segments(card)["Keyboard shortcut"].IsEffectivelyVisible);
+        Assert.True(Segments(card)["Shortcut or mouse click"].IsEffectivelyVisible);
         window.Close();
     }
 
@@ -180,43 +180,38 @@ public class PenButtonCardTests
     // ── A binding set somewhere else ───────────────────────────────
 
     [AvaloniaFact]
-    public void ARightClickUnderWindowsInk_LightsNothing_SaysWhatItIs_AndWarnsWithAFix()
+    public void ARightClickUnderWindowsInk_LightsShortcutSegment_AndShowsNoWarning()
     {
-        var (window, card, _, spy) = Show(AuxKeyBinding.MakeMouseBinding("Right"));
+        var (window, card, row, spy) = Show(AuxKeyBinding.MakeMouseBinding("Right"));
 
-        Assert.Empty(Lit(card));
-        Assert.True(Shown(card, "Currently: Right click"));
-        Assert.True(Shown(card, BindingSafety.Message(BindingHazard.MouseClickUnderWindowsInk)!));
-        var fix = ButtonNamed(card, "Switch to Barrel Switch");
-        Assert.NotNull(fix);
-        Assert.True(fix!.IsEffectivelyVisible);
+        Assert.Equal(new[] { "Shortcut or mouse click" }, Lit(card));
+        Assert.True(Shown(card, "Right click"));
+        Assert.False(row.HasWarning);
+        Assert.True(ButtonNamed(card, "Switch to Barrel Switch") is not { IsEffectivelyVisible: true });
         Assert.Equal(0, spy.Applied);           // showing it changed nothing
         window.Close();
     }
 
     [AvaloniaFact]
-    public void AMiddleClickUnderWindowsInk_WarnsWithoutAFix()
+    public void AMiddleClickUnderWindowsInk_LightsShortcutSegment_WithoutWarning()
     {
-        var (window, card, _, _) = Show(AuxKeyBinding.MakeMouseBinding("Middle"));
+        var (window, card, row, _) = Show(AuxKeyBinding.MakeMouseBinding("Middle"));
 
-        Assert.True(Shown(card, BindingSafety.Message(BindingHazard.MouseClickUnderWindowsInk)!));
+        Assert.Equal(new[] { "Shortcut or mouse click" }, Lit(card));
+        Assert.True(Shown(card, "Middle click"));
+        Assert.False(row.HasWarning);
         Assert.True(ButtonNamed(card, "Switch to Barrel Switch") is not { IsEffectivelyVisible: true });
         window.Close();
     }
 
     [AvaloniaFact]
-    public void ClickingTheFix_WritesTheBarrelSwitch_AndTheWarningGoes()
+    public void LegacyWindowsInkBindingWithoutWindowsInk_WarnsWithoutBarrelSwitchFix()
     {
-        var (window, card, row, spy) = Show(AuxKeyBinding.MakeMouseBinding("Right"));
+        var (window, card, row, _) = Show(PenSwitchBinding.MakeLegacyBinding(PenSwitchKind.PenButton), ink: false);
 
-        Click(window, ButtonNamed(card, "Switch to Barrel Switch")!);
-
-        Assert.Equal(1, spy.Applied);
-        Assert.Equal(PenButtonAction.Default, PenButtonBinding.Classify(spy.Last, 1, outputIsWindowsInk: true));
-        Assert.False(Shown(card, "Barrel Switch"), "the lit segment already says it (#1046)");
-        Assert.True(ShownContaining(card, "drawing software"));
-        Assert.Equal(new[] { "Default action" }, Lit(card));
-        Assert.False(row.HasWarning);
+        Assert.True(row.HasWarning);
+        Assert.True(Shown(card, BindingSafety.Message(BindingHazard.WindowsInkBindingWithoutWindowsInk)!));
+        Assert.True(ButtonNamed(card, "Switch to Barrel Switch") is not { IsEffectivelyVisible: true });
         window.Close();
     }
 
@@ -256,12 +251,12 @@ public class PenButtonCardTests
         var (window, card, _, spy) = Show(PenButtonBinding.MakeDefault(1));
         spy.EditorResult = null;                // the user cancels the editor
 
-        Click(window, Segments(card)["Keyboard shortcut"]);
+        Click(window, Segments(card)["Shortcut or mouse click"]);
 
         Assert.Equal(1, spy.EditorOpened);
         Assert.Equal(0, spy.Applied);
         Assert.False(Shown(card, "Barrel Switch"), "the lit segment already says it (#1046)");
-        Assert.True(ShownContaining(card, "drawing software"));
+        Assert.True(ShownContaining(card, "hold + tap"));
         // The segment drew itself lit when clicked; backing out must not leave it that way.
         Assert.Equal(new[] { "Default action" }, Lit(card));
         window.Close();
@@ -274,11 +269,11 @@ public class PenButtonCardTests
         spy.EditorResult = new AuxBinding(AuxKind.Keyboard, new AuxCombo(true, false, false, "Z"),
             AuxKeyBinding.None, AuxKeyBinding.None);
 
-        Click(window, Segments(card)["Keyboard shortcut"]);
+        Click(window, Segments(card)["Shortcut or mouse click"]);
 
         Assert.Equal(1, spy.Applied);
         Assert.True(Shown(card, "Z"));
-        Assert.Equal(new[] { "Keyboard shortcut" }, Lit(card));
+        Assert.Equal(new[] { "Shortcut or mouse click" }, Lit(card));
         window.Close();
     }
 
@@ -329,9 +324,9 @@ public class PenButtonCardTests
     [AvaloniaFact]
     public void ABindingSetElsewhere_StillSaysWhatItDoesNow()
     {
-        var (window, card, _, _) = Show(AuxKeyBinding.MakeMouseBinding("Right"));
+        var (window, card, _, _) = Show(PenSwitchBinding.MakeLegacyBinding(PenSwitchKind.PenButton), ink: false);
 
-        Assert.True(Shown(card, "Currently: Right click"));
+        Assert.True(Shown(card, "Currently: Windows Ink, Pen Button"));
         window.Close();
     }
 
