@@ -1,0 +1,141 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading.Tasks;
+using OpenTabletDriver.Desktop.Profiles;
+using OpenTabletDriver.Desktop.Reflection;
+using OpenTabletArtist.Domain;
+using OpenTabletArtist.Services;
+using OpenTabletArtist.ViewModels;
+using OtdHealth;
+using OtdHealth.Collector;
+using Xunit;
+
+namespace OpenTabletArtist.Tests;
+
+public class WindowsArm64PenPointerTests : IDisposable
+{
+    private readonly string _dir;
+
+    public WindowsArm64PenPointerTests()
+    {
+        _dir = Path.Combine(Path.GetTempPath(), "ota-arm64-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_dir);
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, recursive: true); } catch { /* best-effort temp cleanup */ }
+    }
+
+    private void Write(string relative, string content)
+    {
+        var path = Path.Combine(_dir, relative);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, content);
+    }
+
+    [Fact]
+    public void OutputModePaths_RecognizesAndSelectsWindowsPenPointerForArm64()
+    {
+        Assert.True(OutputModePaths.IsAbsolute(OutputModePaths.WindowsPenPointerModePath));
+        Assert.True(OutputModePaths.IsWindowsPenPointer(OutputModePaths.WindowsPenPointerModePath));
+        Assert.True(OutputModePaths.IsWindowsPenOutput(OutputModePaths.WindowsPenPointerModePath));
+        Assert.True(BindingSafety.IsWindowsInkOutput(OutputModePaths.WindowsPenPointerModePath));
+
+        Assert.Equal(
+            OutputModePaths.WindowsPenPointerModePath,
+            OutputModePaths.PreferredMode(absolute: true, disableWinInk: false, isWindows: true, isLinux: false, preferPenPointer: true));
+        Assert.Equal(
+            OutputModePaths.NativeRelativeModePath,
+            OutputModePaths.PreferredMode(absolute: false, disableWinInk: false, isWindows: true, isLinux: false, preferPenPointer: true));
+    }
+
+    [Fact]
+    public void PenBehaviorRestore_SelectsWindowsPenPointerWhenPreferred()
+    {
+        var profile = new Profile
+        {
+            Tablet = "Huion RTM-500",
+            OutputMode = new PluginSettingStore(OutputModePaths.NativeAbsoluteModePath, true),
+        };
+
+        bool changed = PenBehaviorRestore.ToRecommended(profile, isWindows: true, preferPenPointer: true);
+
+        Assert.True(changed);
+        Assert.Equal(OutputModePaths.WindowsPenPointerModePath, profile.OutputMode.Path);
+        Assert.False(PenBehaviorRestore.ToRecommended(profile, isWindows: true, preferPenPointer: true));
+    }
+
+    [Fact]
+    public void BundleVerification_Arm64RequiresWindowsPenPointer_WithoutVMulti()
+    {
+        Directory.CreateDirectory(Path.Combine(_dir, "Daemon"));
+        File.Copy(typeof(OpenTabletDriver.Desktop.AppInfo).Assembly.Location,
+            Path.Combine(_dir, "Daemon", DaemonExePaths.DaemonExeName), overwrite: true);
+        Write(Path.Combine("BundledPlugins", "OpenTabletArtistDynamics", "OpenTabletArtist.Dynamics.dll"), "dll");
+
+        var otd = WindowsInkPluginService.OtdVersion;
+        Write(Path.Combine("BundledPlugins", "WindowsPenPointer", "metadata.json"),
+            $$"""{"Name":"Windows Pen Pointer","Owner":"Kuuuube","Description":"d","PluginVersion":"0.5.6","SupportedDriverVersion":"{{otd.Major}}.{{otd.Minor}}.0"}""");
+
+        var checks = BundleVerification.Run(_dir, requireWindowsComponents: true, requireWindowsArm64: true);
+
+        Assert.Contains(checks, c => c.Name == "Windows Pen Pointer plugin" && c.Ok);
+        Assert.DoesNotContain(checks, c => c.Name.Contains("VMulti", StringComparison.OrdinalIgnoreCase));
+        Assert.All(checks, c => Assert.True(c.Ok, $"{c.Name} failed: {c.Detail}"));
+    }
+
+    [Fact]
+    public void BundledInstallerAndCollector_SupportWindowsPenPointerDirectory()
+    {
+        var src = Path.Combine(_dir, "bundle");
+        var pluginsDir = Path.Combine(_dir, "plugins");
+        Directory.CreateDirectory(src);
+        var otd = WindowsInkPluginService.OtdVersion;
+        File.WriteAllText(Path.Combine(src, "metadata.json"),
+            $$"""{"Name":"Windows Pen Pointer","Owner":"Kuuuube","Description":"d","PluginVersion":"0.5.6","SupportedDriverVersion":"{{otd.Major}}.{{otd.Minor}}.0"}""");
+        File.WriteAllText(Path.Combine(src, "WindowsPenPointer.dll"), "dll");
+
+        var outcome = WindowsInkBundledInstaller.InstallIfCompatible(
+            src, pluginsDir, otd, WindowsPenOutput.WindowsPenPointerPluginName);
+
+        Assert.Equal(PluginInstallOutcome.Installed, outcome);
+        var service = new WindowsInkPluginService(usePenPointer: true);
+        var installed = service.ReadInstalled(pluginsDir);
+        Assert.NotNull(installed);
+        Assert.Equal("Windows Pen Pointer", installed.Name);
+
+        var obs = FileProbes.PenOutputPlugin(pluginsDir, otd.ToString(), WindowsPenOutput.WindowsPenPointerPluginName);
+        Assert.Equal(new InkObservation(true, false), obs);
+    }
+
+    [Fact]
+    public void ProfileInspector_TreatsWindowsPenPointerAsValidWindowsPenOutput()
+    {
+        var profile = new Profile
+        {
+            Tablet = "Huion RTP-700",
+            OutputMode = new PluginSettingStore(OutputModePaths.WindowsPenPointerModePath, true),
+        };
+        var item = ProfileInspector.Identify([(profile, true)])[0];
+        var snapshot = ProfileInspector.Read(item, [new DisplayBounds(0, 0, 1920, 1080)],
+            new HashSet<string>(), new HealthPolicy());
+
+        Assert.True(snapshot.OutputModeIsWinInk);
+    }
+
+    [Fact]
+    public void VMultiViewModel_OnWindowsArm64_HidesInstallAndSaysNotNeeded()
+    {
+        var monitor = new DriverConflictMonitor();
+        using var health = new HealthService(new FakeConnectionState(), new FakeDeviceData(), monitor,
+            _ => Task.FromResult<HealthAnalysisReport>(null!));
+        using var vm = new VMultiViewModel(new FakeDialogService(), health, isWindowsArm64: true);
+
+        Assert.Contains("ARM64", vm.VmultiMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.False(vm.ShowInstallButton);
+        Assert.False(vm.ShowUninstallButton);
+        Assert.False(vm.ShowNotInstalledNote);
+    }
+}

@@ -23,9 +23,9 @@ public enum BindingHazard
 /// </summary>
 public static class BindingSafety
 {
-    /// <summary>True when the output mode path is one of the Windows Ink plugin's modes.</summary>
+    /// <summary>True when the output mode path delivers Windows pen output (Windows Ink or Windows Pen Pointer).</summary>
     public static bool IsWindowsInkOutput(string? outputModePath) =>
-        outputModePath != null && outputModePath.Contains("WinInk", StringComparison.OrdinalIgnoreCase);
+        OutputModePaths.IsWindowsPenOutput(outputModePath);
 
     public static BindingHazard Assess(PluginSettingStore? store, bool outputIsWindowsInk)
     {

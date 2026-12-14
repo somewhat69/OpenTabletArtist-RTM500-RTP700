@@ -1210,7 +1210,7 @@ public partial class AppSession : ObservableObject, IConnectionState, ISettingsC
                 {
                     var mode = Profiles[0].Profile.OutputMode?.Path;
                     OutputMode = mode?.Split('.').LastOrDefault() ?? "Unknown";
-                    HasWindowsInk = mode?.Contains("WinInk", StringComparison.OrdinalIgnoreCase) ?? false;
+                    HasWindowsInk = Domain.OutputModePaths.IsWindowsPenOutput(mode);
                 }
             }
 
@@ -1362,7 +1362,7 @@ public partial class AppSession : ObservableObject, IConnectionState, ISettingsC
             Profiles = settings.Profiles.Select(p => new ProfileItem(p,
                 DetectedTablets.Any(t => t.Name == p.Tablet), null)).ToList();
             OutputMode = settings.Profiles.FirstOrDefault()?.OutputMode?.Path?.Split('.').LastOrDefault() ?? "Unknown";
-            HasWindowsInk = OutputMode.Contains("WinInk", StringComparison.OrdinalIgnoreCase);
+            HasWindowsInk = Domain.OutputModePaths.IsWindowsPenOutput(settings.Profiles.FirstOrDefault()?.OutputMode?.Path);
         }
         DataLoaded?.Invoke();
     }
@@ -1452,7 +1452,8 @@ public partial class AppSession : ObservableObject, IConnectionState, ISettingsC
         var profile = settings.Profiles.FirstOrDefault(p => p.Tablet == tabletName);
         if (profile == null) return;
 
-        var changed = Domain.PenBehaviorRestore.ToRecommended(profile, OperatingSystem.IsWindows());
+        var changed = Domain.PenBehaviorRestore.ToRecommended(
+            profile, OperatingSystem.IsWindows(), OtdHealth.WindowsPenOutput.IsWindowsArm64);
 
         // The Windows-Ink-off health offender reads the opt-out flag (WinInkAutoOptOut), not just the
         // output-mode path — so switching the mode back to Windows Ink above isn't enough; clear the flag

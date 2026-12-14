@@ -16,18 +16,24 @@ public static class FileProbes
         catch (DirectoryNotFoundException) { return false; }
     }
 
-    public static PluginMetadata? ReadWindowsInk(string directory)
+    public static PluginMetadata? ReadWindowsInk(string directory) =>
+        ReadPenOutputPlugin(directory, WindowsPenOutput.WinInkPluginName);
+
+    public static PluginMetadata? ReadPenOutputPlugin(string directory, string pluginName = WindowsPenOutput.WinInkPluginName)
     {
         if (string.IsNullOrWhiteSpace(directory)) throw new ProbeUnavailableException("The daemon plugin directory is unknown.");
-        string path = Path.Combine(directory, "Windows Ink", "metadata.json");
+        string path = Path.Combine(directory, pluginName, "metadata.json");
         if (!Exists(path)) return null;
         return JsonConvert.DeserializeObject<PluginMetadata>(File.ReadAllText(path))
-            ?? throw new InvalidDataException("Windows Ink metadata is null.");
+            ?? throw new InvalidDataException($"{pluginName} metadata is null.");
     }
 
-    public static InkObservation WindowsInk(string directory, string expectedVersion)
+    public static InkObservation WindowsInk(string directory, string expectedVersion) =>
+        PenOutputPlugin(directory, expectedVersion, WindowsPenOutput.WinInkPluginName);
+
+    public static InkObservation PenOutputPlugin(string directory, string expectedVersion, string pluginName = WindowsPenOutput.WinInkPluginName)
     {
-        var metadata = ReadWindowsInk(directory);
+        var metadata = ReadPenOutputPlugin(directory, pluginName);
         if (metadata == null) return new(false, false);
         if (!Version.TryParse(expectedVersion, out var version))
             throw new ProbeUnavailableException("An expected OTD version is required to assess plugin compatibility.");

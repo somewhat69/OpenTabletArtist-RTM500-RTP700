@@ -16,18 +16,22 @@ public sealed class WindowsInkAutoSetup : System.IDisposable
 {
     private readonly AppSession _session;
     private readonly SetupActions _setup;
-    private readonly WindowsInkPluginService _winInk = new();
-    private readonly WindowsInkBundledInstaller _bundled = new();
+    private readonly bool _usePenPointer;
+    private readonly WindowsInkPluginService _winInk;
+    private readonly WindowsInkBundledInstaller _bundled;
     private readonly HealthService _health;
 
     private bool _busy;
     private int _installAttempts; // bounded retries per session (#397)
 
-    public WindowsInkAutoSetup(AppSession session, HealthService health)
+    public WindowsInkAutoSetup(AppSession session, HealthService health, bool? usePenPointer = null)
     {
         _session = session;
         _health = health;
-        _setup = new SetupActions(session, session);
+        _usePenPointer = usePenPointer ?? OtdHealth.WindowsPenOutput.IsWindowsArm64;
+        _winInk = new WindowsInkPluginService(_usePenPointer);
+        _bundled = new WindowsInkBundledInstaller(_usePenPointer);
+        _setup = new SetupActions(session, session, _usePenPointer);
         _session.DataLoaded += OnDataLoaded;
         _session.PropertyChanged += OnSessionPropertyChanged;
     }
@@ -77,11 +81,11 @@ public sealed class WindowsInkAutoSetup : System.IDisposable
 
     private async Task EnsureWindowsInkEnabledAsync()
     {
-        // Both are prerequisites for Windows Ink to actually deliver pressure/tilt: the plugin provides
-        // the output mode, and VMulti is the virtual device it injects through. Without VMulti, switching
-        // to Windows Ink would stop the pointer — so leave the tablet alone until VMulti is functional.
+        // On x64, both are prerequisites for Windows Ink to actually deliver pressure/tilt: the plugin
+        // provides the output mode, and VMulti is the virtual device it injects through. On Windows ARM64,
+        // Windows Pen Pointer injects directly via the OS synthetic pointer API without VMulti.
         if (_winInk.ReadInstalled(_session.PluginDirectory) == null) return;
-        if (!await VMultiIsFunctionalAsync()) return;
+        if (!_usePenPointer && !await VMultiIsFunctionalAsync()) return;
 
         // Delegate the mode-set to the shared SetupActions path (the same one the manual "enable" button
         // uses), passing a filter so tablets the user deliberately opted out of Windows Ink are skipped (#380/#406).

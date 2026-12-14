@@ -101,9 +101,13 @@ public static class HealthCollector
         }, !profilesKnown || hasDetected);
         var overrides = await Run(ProbeId.ConfigurationOverrides, async ct =>
             FileProbes.ConfigurationOverrides(await source.ConfigurationDirectory(ct).ConfigureAwait(false)), !profilesKnown || hasDetected);
+        bool usePenPointer = WindowsPenOutput.IsWindowsArm64;
         var ink = await Run(ProbeId.WindowsInk, async ct =>
-            FileProbes.WindowsInk(await source.PluginDirectory(ct).ConfigureAwait(false), policy.ExpectedOtdVersion), source.Platform == HealthPlatform.Windows);
-        var vmulti = await Run(ProbeId.VMulti, async ct => await source.VMulti(ct).ConfigureAwait(false), source.Platform == HealthPlatform.Windows);
+            FileProbes.PenOutputPlugin(await source.PluginDirectory(ct).ConfigureAwait(false), policy.ExpectedOtdVersion,
+                WindowsPenOutput.DefaultPluginName(usePenPointer)),
+            source.Platform == HealthPlatform.Windows);
+        var vmulti = await Run(ProbeId.VMulti, async ct => await source.VMulti(ct).ConfigureAwait(false),
+            source.Platform == HealthPlatform.Windows && !usePenPointer);
         var conflicts = await Run(ProbeId.DriverConflicts, source.Conflicts);
         var elevated = await Run(ProbeId.ProcessElevation, source.ProcessElevation, source.Platform == HealthPlatform.Windows);
         bool linuxApplicable = source.Platform == HealthPlatform.Linux && !hasDetected;

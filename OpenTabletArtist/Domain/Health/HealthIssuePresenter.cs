@@ -39,14 +39,17 @@ internal static class HealthIssuePresenter
         _ => throw new ArgumentOutOfRangeException(nameof(severity)),
     };
 
+    private static string PenPluginDisplayName =>
+        WindowsPenOutput.DefaultPluginName(WindowsPenOutput.IsWindowsArm64);
+
     private static HealthIssue PresentSingle(HealthFinding f) => f.Code switch
     {
         HealthCheckCodes.WinInkNotInstalled => new HealthIssue("winink.notInstalled", Severity(f.Severity),
-                "Windows Ink plugin not installed",
+                $"{PenPluginDisplayName} plugin not installed",
                 "Without the plugin, you will not get pressure or tilt",
                 new Remediation("Fix", RemediationArea.WindowsInk)),
         HealthCheckCodes.WinInkVersionMismatch => new HealthIssue("winink.versionMismatch", Severity(f.Severity),
-                "Windows Ink plugin may be incompatible",
+                $"{PenPluginDisplayName} plugin may be incompatible",
                 "Not the plugin version OTA expected",
                 new Remediation("Fix", RemediationArea.WindowsInk)),
         HealthCheckCodes.VMultiNotInstalled => new HealthIssue("vmulti.notInstalled", Severity(f.Severity),
@@ -69,8 +72,8 @@ internal static class HealthIssuePresenter
             "Grant Input Monitoring permission to allow OpenTabletDriver to connect to your tablet",
             new Remediation("Open Settings", RemediationArea.InputMonitoring)),
         HealthCheckCodes.TabletNotWinInk => new HealthIssue($"tablet.notWinInk:{f.TabletName}", Severity(f.Severity),
-                    $"{f.TabletName}: not using Windows Ink",
-                    "This tablet's pen behavior isn't set to a Windows Ink mode, so pressure and tilt " +
+                    $"{f.TabletName}: not using {PenPluginDisplayName}",
+                    $"This tablet's pen behavior isn't set to a {PenPluginDisplayName} mode, so pressure and tilt " +
                     "won't work.",
                     new Remediation("Fix", RemediationArea.RestorePenBehavior, f.TabletName),
                     Secondary: new Remediation("Review", RemediationArea.TabletPenBehavior, f.TabletName)),
@@ -178,7 +181,7 @@ internal static class HealthIssuePresenter
     {
         var links = new List<HealthLink>();
         if (findings.Any(f => f.Code == HealthCheckCodes.TabletWinInkOff))
-            links.Add(new HealthLink("Windows Ink is off", "Pen › basics", RemediationArea.TabletPenBehavior, tablet));
+            links.Add(new HealthLink($"{PenPluginDisplayName} is off", "Pen › basics", RemediationArea.TabletPenBehavior, tablet));
         if (findings.Any(f => f.Code == HealthCheckCodes.TabletPenTipDisabled))
             links.Add(new HealthLink("Pen tip is disabled", "Pen › basics", RemediationArea.TabletPenInputs, tablet));
         if (findings.Any(f => f.Code == HealthCheckCodes.TabletPressureDisabled))

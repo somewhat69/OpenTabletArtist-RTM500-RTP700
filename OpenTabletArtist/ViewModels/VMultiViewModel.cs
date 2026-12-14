@@ -22,14 +22,24 @@ public partial class VMultiViewModel : ObservableObject, IDisposable
     private readonly HealthService _health;
     private readonly VMultiInstaller _vmultiInstaller = new();
     private readonly CancellationTokenSource _cts = new();
+    private readonly bool _isWindowsArm64;
 
     /// <summary>The page enumerates nothing itself: it shows what the health collector's VMulti probe saw
     /// (see <see cref="VMultiStatus"/>), so it says what Home says. It starts as "Checking..." and only
     /// moves once a report arrives, so it never claims "Not installed" before anyone has looked.</summary>
-    public VMultiViewModel(IDialogService dialogs, HealthService health)
+    public VMultiViewModel(IDialogService dialogs, HealthService health, bool? isWindowsArm64 = null)
     {
         _dialogs = dialogs;
         _health = health;
+        _isWindowsArm64 = isWindowsArm64 ?? OtdHealth.WindowsPenOutput.IsWindowsArm64;
+        if (_isWindowsArm64)
+        {
+            VmultiInstalled = false;
+            VmultiMessage = "Not needed on Windows ARM64 (uses Windows Pen Pointer)";
+            VmultiSetupApiStatus = "Not required";
+            VmultiHidStatus = "Not required";
+            return;
+        }
         _health.PropertyChanged += OnHealthChanged;
         Apply(VMultiStatus.From(_health.Analysis));
     }
@@ -68,6 +78,7 @@ public partial class VMultiViewModel : ObservableObject, IDisposable
 
     private void Apply(VMultiStatus status)
     {
+        if (_isWindowsArm64) return;
         _vmultiKnown = status.Known;
         VmultiInstalled = status.Installed;
         VmultiMessage = status.Summary;

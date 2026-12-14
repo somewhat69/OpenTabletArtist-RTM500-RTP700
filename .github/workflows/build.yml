@@ -162,6 +162,11 @@ jobs:
         shell: pwsh
         run: ./scripts/verify-publish-layout.ps1 -OutputPath publish/pr-win-x64
 
+      - name: Verify the win-arm64 publish layout
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: ./scripts/verify-publish-layout.ps1 -RuntimeIdentifier win-arm64
+
       - name: Determine artifact label
         id: artifact_meta
         shell: pwsh

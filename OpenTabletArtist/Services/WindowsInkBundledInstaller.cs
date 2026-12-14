@@ -19,10 +19,22 @@ namespace OpenTabletArtist.Services;
 /// </summary>
 public class WindowsInkBundledInstaller
 {
-    /// <summary>The bundle directory next to the app, or null when it isn't bundled (e.g. dev builds).</summary>
-    public static string? BundleDirectory()
+    private readonly bool _usePenPointer;
+
+    public WindowsInkBundledInstaller(bool? usePenPointer = null)
     {
-        var dir = Path.Combine(AppContext.BaseDirectory, "BundledPlugins", "WindowsInk");
+        _usePenPointer = usePenPointer ?? OtdHealth.WindowsPenOutput.IsWindowsArm64;
+    }
+
+    /// <summary>The bundle directory next to the app, or null when it isn't bundled (e.g. dev builds).</summary>
+    public static string? BundleDirectory() =>
+        BundleDirectory(OtdHealth.WindowsPenOutput.IsWindowsArm64);
+
+    /// <summary>The bundle directory next to the app for the specified backend, or null when absent.</summary>
+    public static string? BundleDirectory(bool usePenPointer)
+    {
+        var folder = OtdHealth.WindowsPenOutput.DefaultBundleFolder(usePenPointer);
+        var dir = Path.Combine(AppContext.BaseDirectory, "BundledPlugins", folder);
         return File.Exists(Path.Combine(dir, "metadata.json")) ? dir : null;
     }
 
@@ -30,10 +42,11 @@ public class WindowsInkBundledInstaller
     /// supports the OTD version this app ships.</summary>
     public PluginInstallOutcome EnsureInstalled(string pluginDirectory)
     {
-        var bundle = BundleDirectory();
+        var bundle = BundleDirectory(_usePenPointer);
+        var targetName = OtdHealth.WindowsPenOutput.DefaultPluginName(_usePenPointer);
         return bundle == null
             ? PluginInstallOutcome.None
-            : InstallIfCompatible(bundle, pluginDirectory, WindowsInkPluginService.OtdVersion);
+            : InstallIfCompatible(bundle, pluginDirectory, WindowsInkPluginService.OtdVersion, targetName);
     }
 
     /// <summary>
@@ -42,7 +55,7 @@ public class WindowsInkBundledInstaller
     /// (<see cref="PluginMetadata.IsSupportedBy"/>), so offline and online agree on what is installable.
     /// </summary>
     public static PluginInstallOutcome InstallIfCompatible(string sourceDir, string pluginDirectory,
-        Version otdVersion)
+        Version otdVersion, string? targetPluginName = null)
     {
         var metadata = ReadBundleMetadata(sourceDir);
         if (metadata == null)
@@ -53,20 +66,20 @@ public class WindowsInkBundledInstaller
         // than guessing, which would put the decision back where this fix took it from.
         if (metadata.SupportedDriverVersion == null)
         {
-            AppLog.Warn("Not installing the bundled Windows Ink plugin: its manifest declares no " +
+            AppLog.Warn("Not installing the bundled Windows pen plugin: its manifest declares no " +
                         "supported OpenTabletDriver version, so compatibility can't be checked.");
             return PluginInstallOutcome.None;
         }
 
         if (!metadata.IsSupportedBy(otdVersion))
         {
-            AppLog.Warn($"Not installing the bundled Windows Ink plugin v{metadata.PluginVersion}: it " +
+            AppLog.Warn($"Not installing the bundled Windows pen plugin v{metadata.PluginVersion}: it " +
                         $"supports OpenTabletDriver {metadata.SupportedDriverVersion} to " +
                         $"{(object?)metadata.MaxSupportedDriverVersion ?? "any"}, and this build ships {otdVersion}.");
             return PluginInstallOutcome.Incompatible;
         }
 
-        return CopyIfNeeded(sourceDir, pluginDirectory);
+        return CopyIfNeeded(sourceDir, pluginDirectory, targetPluginName);
     }
 
     /// <summary>The bundle's manifest, or null when it's absent or unparseable. A corrupt manifest is a
@@ -80,25 +93,26 @@ public class WindowsInkBundledInstaller
         {
             var metadata = JsonConvert.DeserializeObject<PluginMetadata>(File.ReadAllText(path));
             if (metadata == null)
-                AppLog.Warn($"The bundled Windows Ink manifest at {path} is empty.");
+                AppLog.Warn($"The bundled Windows pen plugin manifest at {path} is empty.");
             return metadata;
         }
         catch (Exception ex)
         {
-            AppLog.Warn($"Couldn't read the bundled Windows Ink manifest at {path}.", ex);
+            AppLog.Warn($"Couldn't read the bundled Windows pen plugin manifest at {path}.", ex);
             return null;
         }
     }
 
     /// <summary>Pure copy step (testable): copy every file in <paramref name="sourceDir"/> into the
-    /// plugin directory's "Windows Ink" subfolder, reporting a fresh install vs. an update.</summary>
-    public static PluginInstallOutcome CopyIfNeeded(string sourceDir, string pluginDirectory)
+    /// plugin directory's subfolder, reporting a fresh install vs. an update.</summary>
+    public static PluginInstallOutcome CopyIfNeeded(string sourceDir, string pluginDirectory, string? targetPluginName = null)
     {
         if (string.IsNullOrEmpty(pluginDirectory) || !Directory.Exists(sourceDir))
             return PluginInstallOutcome.None;
+        var pluginName = targetPluginName ?? OtdHealth.WindowsPenOutput.DefaultPluginName(OtdHealth.WindowsPenOutput.IsWindowsArm64);
         try
         {
-            var destDir = Path.Combine(pluginDirectory, WindowsInkPluginService.PluginName);
+            var destDir = Path.Combine(pluginDirectory, pluginName);
             // "Update" if the daemon already had this plugin loaded (a restart is needed to swap the DLLs);
             // "Install" if the folder is new (a LoadPlugins imports it).
             var existed = File.Exists(Path.Combine(destDir, "metadata.json"));
@@ -109,7 +123,7 @@ public class WindowsInkBundledInstaller
         }
         catch (Exception ex)
         {
-            AppLog.Warn($"Couldn't copy the bundled Windows Ink plugin into {pluginDirectory}.", ex);
+            AppLog.Warn($"Couldn't copy the bundled {pluginName} plugin into {pluginDirectory}.", ex);
             return PluginInstallOutcome.None;
         }
     }

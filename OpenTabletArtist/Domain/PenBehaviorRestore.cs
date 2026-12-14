@@ -17,20 +17,21 @@ public static class PenBehaviorRestore
 
     /// <summary>Set <paramref name="profile"/> to the artist-recommended pen behaviour. Returns true if it
     /// changed anything (so the caller can skip a no-op apply).</summary>
-    public static bool ToRecommended(Profile profile, bool isWindows)
+    public static bool ToRecommended(Profile profile, bool isWindows, bool preferPenPointer = false)
     {
         var changed = false;
         var b = profile.BindingSettings;
 
-        // Windows Ink on (Windows only — off-Windows the native output already delivers pressure/tilt, and
-        // there is no Windows Ink mode to switch to).
+        // Windows pen output on (Windows only — off-Windows the native output already delivers pressure/tilt, and
+        // there is no Windows Ink / Pen Pointer mode to switch to).
         if (isWindows)
         {
             var path = profile.OutputMode?.Path ?? "";
-            if (!path.Contains("WinInk", StringComparison.OrdinalIgnoreCase))
+            if (!OutputModePaths.IsWindowsPenOutput(path))
             {
-                profile.OutputMode ??= new PluginSettingStore(WinInkAbsoluteModePath, true);
-                profile.OutputMode.Path = WinInkAbsoluteModePath;
+                var target = OtdHealth.WindowsPenOutput.DefaultAbsoluteModePath(preferPenPointer);
+                profile.OutputMode ??= new PluginSettingStore(target, true);
+                profile.OutputMode.Path = target;
                 changed = true;
             }
         }

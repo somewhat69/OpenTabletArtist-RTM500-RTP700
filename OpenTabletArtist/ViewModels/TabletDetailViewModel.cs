@@ -50,8 +50,10 @@ public sealed record RotationOption(int Degrees, string Label);
 /// </summary>
 public partial class TabletDetailViewModel : ObservableObject, IDisposable
 {
+    private static bool PreferPenPointer => OtdHealth.WindowsPenOutput.IsWindowsArm64;
+
     private static string ModePath(bool absolute, bool disableWinInk) =>
-        OutputModePaths.PreferredMode(absolute, disableWinInk, OperatingSystem.IsWindows(), OperatingSystem.IsLinux());
+        OutputModePaths.PreferredMode(absolute, disableWinInk, OperatingSystem.IsWindows(), OperatingSystem.IsLinux(), PreferPenPointer);
 
     private Profile _profile;
     private Settings? _settings;
@@ -703,7 +705,7 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         // (Services/WindowsInkAutoSetup). If the flag is set only after the await, that reconcile races in
         // first, sees this tablet as still-not-opted-out, and flips it back to Windows Ink — so "Don't use
         // Windows Ink" would switch on for a moment then immediately revert (#winink-revert).
-        if (path.Contains("WinInk", StringComparison.OrdinalIgnoreCase))
+        if (OutputModePaths.IsWindowsPenOutput(path))
             WinInkAutoOptOut.Clear(_profile.Tablet);
         else
             WinInkAutoOptOut.OptOut(_profile.Tablet);
@@ -1175,7 +1177,7 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         OutputModePath = _profile.OutputMode?.Path ?? "Not set";
         OutputModeShort = OutputModePath.Split('.').LastOrDefault() ?? OutputModePath;
 
-        var isWinInk = OutputModePaths.IsWinInk(OutputModePath);
+        var isWinInk = OutputModePaths.IsWindowsPenOutput(OutputModePath);
 
         _skipOutputModeChange = true;
         // Detect the movement direction from the mode path, recognizing Windows Ink, native OTD
@@ -1287,7 +1289,7 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task FixOutputMode()
     {
-        await SetOutputMode(OutputModePaths.WinInkAbsoluteModePath);
+        await SetOutputMode(OtdHealth.WindowsPenOutput.DefaultAbsoluteModePath(PreferPenPointer));
     }
 
     /// <summary>Map the tablet to the currently-selected display. Called automatically when the user picks

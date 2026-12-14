@@ -28,10 +28,12 @@ public static class BundleVerification
     /// Runs every check against a published layout rooted at <paramref name="baseDir"/>.
     /// Pure with respect to the app: it reads the filesystem but changes nothing and starts no daemon.
     /// </summary>
-    public static IReadOnlyList<Check> Run(string baseDir, bool? requireWindowsComponents = null)
+    public static IReadOnlyList<Check> Run(string baseDir, bool? requireWindowsComponents = null,
+        bool? requireWindowsArm64 = null)
     {
         var checks = new List<Check>();
         bool checkWindows = requireWindowsComponents ?? OperatingSystem.IsWindows();
+        bool isWindowsArm64 = requireWindowsArm64 ?? WindowsPenOutput.IsWindowsArm64;
 
         // The daemon, found the way the app finds it at startup, and readable for the version gate.
         var daemon = DaemonExePaths.BundledPath(baseDir);
@@ -79,54 +81,58 @@ public static class BundleVerification
 
         if (checkWindows)
         {
-            // Windows Ink: present, readable, and compatible with the OTD we ship beside it. Presence alone
-            // is not enough — the installer refuses an incompatible bundle, so shipping one means shipping a
-            // dead offline path (#739).
-            var winInkDir = Path.Combine(baseDir, "BundledPlugins", "WindowsInk");
-            var winInkManifest = Path.Combine(winInkDir, "metadata.json");
-            if (!File.Exists(winInkManifest))
+            // Pen-output plugin (Windows Ink on x64, Windows Pen Pointer on ARM64): present, readable, and
+            // compatible with the OTD we ship beside it (#739).
+            var pluginLabel = isWindowsArm64 ? "Windows Pen Pointer plugin" : "Windows Ink plugin";
+            var bundleFolder = WindowsPenOutput.DefaultBundleFolder(isWindowsArm64);
+            var pluginDir = Path.Combine(baseDir, "BundledPlugins", bundleFolder);
+            var pluginManifest = Path.Combine(pluginDir, "metadata.json");
+            if (!File.Exists(pluginManifest))
             {
-                checks.Add(new Check("Windows Ink plugin", winInkManifest, false,
-                    "offline install of Windows Ink would be unavailable"));
+                checks.Add(new Check(pluginLabel, pluginManifest, false,
+                    $"offline install of {WindowsPenOutput.DefaultPluginName(isWindowsArm64)} would be unavailable"));
             }
             else
             {
-                var metadata = WindowsInkBundledInstaller.ReadBundleMetadata(winInkDir);
+                var metadata = WindowsInkBundledInstaller.ReadBundleMetadata(pluginDir);
                 if (metadata?.SupportedDriverVersion == null)
                 {
-                    checks.Add(new Check("Windows Ink plugin", winInkManifest, false,
+                    checks.Add(new Check(pluginLabel, pluginManifest, false,
                         "its manifest is unreadable or declares no supported driver version"));
                 }
                 else
                 {
                     var otd = WindowsInkPluginService.OtdVersion;
                     var ok = metadata.IsSupportedBy(otd);
-                    checks.Add(new Check("Windows Ink plugin", winInkManifest, ok, ok
+                    checks.Add(new Check(pluginLabel, pluginManifest, ok, ok
                         ? null
                         : $"v{metadata.PluginVersion} does not support the bundled OpenTabletDriver {otd}"));
                 }
             }
 
-            // VMulti, and the digest the installer verifies it against before elevating anything.
-            var vmulti = Path.Combine(baseDir, "Bundled", "VMulti.Driver.zip");
-            checks.Add(new Check("VMulti driver", vmulti, File.Exists(vmulti),
-                File.Exists(vmulti) ? null : "Windows Ink would have no virtual device to inject through"));
-
-            var digest = Path.Combine(baseDir, "Bundled", VMultiInstaller.PackageDigestFileName);
-            if (File.Exists(vmulti))
+            // VMulti is only bundled/used on x64; ARM64 injects natively through Windows Pen Pointer.
+            if (!isWindowsArm64)
             {
-                if (!File.Exists(digest))
+                var vmulti = Path.Combine(baseDir, "Bundled", "VMulti.Driver.zip");
+                checks.Add(new Check("VMulti driver", vmulti, File.Exists(vmulti),
+                    File.Exists(vmulti) ? null : "Windows Ink would have no virtual device to inject through"));
+
+                var digest = Path.Combine(baseDir, "Bundled", VMultiInstaller.PackageDigestFileName);
+                if (File.Exists(vmulti))
                 {
-                    checks.Add(new Check("VMulti digest", digest, false,
-                        "the archive would be installed without an integrity check"));
-                }
-                else
-                {
-                    var recorded = File.ReadAllText(digest).Trim();
-                    var ok = VMultiInstaller.VerifyArchive(vmulti, recorded);
-                    checks.Add(new Check("VMulti digest", digest, ok, ok
-                        ? null
-                        : "the recorded digest does not match the bundled archive, so every install would be refused"));
+                    if (!File.Exists(digest))
+                    {
+                        checks.Add(new Check("VMulti digest", digest, false,
+                            "the archive would be installed without an integrity check"));
+                    }
+                    else
+                    {
+                        var recorded = File.ReadAllText(digest).Trim();
+                        var ok = VMultiInstaller.VerifyArchive(vmulti, recorded);
+                        checks.Add(new Check("VMulti digest", digest, ok, ok
+                            ? null
+                            : "the recorded digest does not match the bundled archive, so every install would be refused"));
+                    }
                 }
             }
         }

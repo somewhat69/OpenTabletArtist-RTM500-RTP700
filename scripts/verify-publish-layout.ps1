@@ -47,7 +47,8 @@
 param(
     [string]$Root,
     [string]$OutputPath,
-    [string]$BaseOutputPath
+    [string]$BaseOutputPath,
+    [string]$RuntimeIdentifier = 'win-x64'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -72,7 +73,7 @@ try {
         $publishArgs = @(
             'publish', (Join-Path $repo 'OpenTabletArtist/OpenTabletArtist.csproj'),
             '-c', 'Release',
-            '-r', 'win-x64',
+            '-r', $RuntimeIdentifier,
             '--no-self-contained',
             '-p:PublishSingleFile=true',
             '-p:IncludeNativeLibrariesForSelfExtract=true',

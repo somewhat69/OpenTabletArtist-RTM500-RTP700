@@ -15,33 +15,34 @@ namespace OpenTabletArtist.Services;
 /// </summary>
 public sealed class SetupActions
 {
-    private const string WinInkAbsoluteModePath = "VoiDPlugins.OutputMode.WinInkAbsoluteMode";
-
     private readonly ISettingsCoordinator _settings;
     private readonly IDeviceData _device;
+    private readonly bool _preferPenPointer;
 
-    public SetupActions(ISettingsCoordinator settings, IDeviceData device)
+    public SetupActions(ISettingsCoordinator settings, IDeviceData device, bool? preferPenPointer = null)
     {
         _settings = settings;
         _device = device;
+        _preferPenPointer = preferPenPointer ?? OtdHealth.WindowsPenOutput.IsWindowsArm64;
     }
 
     private static bool IsWinInk(Profile p) =>
-        (p.OutputMode?.Path ?? "").Contains("WinInk", StringComparison.OrdinalIgnoreCase);
+        OutputModePaths.IsWindowsPenOutput(p.OutputMode?.Path);
 
-    /// <summary>Names of connected tablets whose output mode isn't a Windows Ink mode.</summary>
+    /// <summary>Names of connected tablets whose output mode isn't a Windows pen mode.</summary>
     public IReadOnlyList<string> DetectedTabletsNotOnWindowsInk() =>
         _device.Profiles.Where(p => p.IsDetected && !IsWinInk(p.Profile)).Select(p => p.Tablet).ToList();
 
-    /// <summary>Sets connected non-Windows-Ink tablets to Windows Ink Absolute mode, then applies +
-    /// persists. Returns how many tablets were changed (0 if none needed it or there are no settings).
+    /// <summary>Sets connected non-Windows-Ink/Pen-Pointer tablets to the preferred Windows pen absolute mode,
+    /// then applies + persists. Returns how many tablets were changed (0 if none needed it or there are no settings).
     /// Optionally restricted to tablets matching <paramref name="include"/> — auto-setup passes a filter
-    /// to honor per-tablet Windows-Ink opt-outs (#380/#406). The single source of truth for the mode-set
+    /// to honor per-tablet opt-outs (#380/#406). The single source of truth for the mode-set
     /// (the manual "enable" button and the auto-setup both call this). Each switched tablet is cleared
-    /// from the opt-out set, since it's now on Windows Ink.</summary>
+    /// from the opt-out set, since it's now on Windows pen output.</summary>
     public async Task<int> SetDetectedTabletsToWindowsInkAsync(Func<string, bool>? include = null)
     {
         if (_settings.CurrentSettings is not { } settings) return 0;
+        var targetMode = OtdHealth.WindowsPenOutput.DefaultAbsoluteModePath(_preferPenPointer);
         int changed = 0;
         foreach (var name in DetectedTabletsNotOnWindowsInk())
         {
@@ -49,9 +50,9 @@ public sealed class SetupActions
             var prof = settings.Profiles.FirstOrDefault(p =>
                 string.Equals(p.Tablet, name, StringComparison.OrdinalIgnoreCase));
             if (prof == null) continue;
-            prof.OutputMode ??= new PluginSettingStore(WinInkAbsoluteModePath, true);
-            prof.OutputMode.Path = WinInkAbsoluteModePath;
-            WinInkAutoOptOut.Clear(name); // now on Windows Ink → no longer opted out (keeps the set fresh)
+            prof.OutputMode ??= new PluginSettingStore(targetMode, true);
+            prof.OutputMode.Path = targetMode;
+            WinInkAutoOptOut.Clear(name); // now on Windows pen output → no longer opted out (keeps the set fresh)
             changed++;
         }
         if (changed > 0) await _settings.ApplySettingsAsync(settings);
