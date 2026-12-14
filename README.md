@@ -22,22 +22,23 @@
 
 # OpenTabletArtist (Huion RTM-500 & RTP-700 + All OTD Tablets)
 
-A modern, artist-focused desktop UI for [OpenTabletDriver](https://opentabletdriver.net/) (built on .NET 10 + Avalonia) for **Windows**, **Linux (`.deb`, `.rpm`, Arch, Gentoo, Alpine, Void & NixOS)**, and **macOS (Apple Silicon & Intel)**.
+A modern, artist-focused desktop UI for [OpenTabletDriver](https://opentabletdriver.net/) (built on .NET 10 + Avalonia) for **Windows (`x64` & `ARM64`)**, **Linux (`.deb`, `.rpm`, Arch, Gentoo, Alpine, Void & NixOS)**, and **macOS (Apple Silicon & Intel)**.
 
-It ships with a patched [OpenTabletDriver-RTM500-RTP700](https://github.com/somewhat69/OpenTabletDriver-RTM500-RTP700) daemon adding full **Huion Inspiroy RTM-500 & RTP-700** 8-step touch strip support and virtual mouse-button fallback, while keeping support for **all 28+ tablet brands built into OpenTabletDriver** (Wacom, Huion, XP-Pen, VEIKK, Gaomon, UGEE, XenceLabs, and more).
+It ships with a patched [OpenTabletDriver-RTM500-RTP700](https://github.com/somewhat69/OpenTabletDriver-RTM500-RTP700) daemon adding full **Huion Inspiroy RTM-500 & RTP-700** 8-step touch strip support (with motion-based scrolling & phone-style glide), Linux Wayland stylus button routing (`BTN_STYLUS`/`BTN_STYLUS2`), and cursor-safe virtual mouse-button fallback, while keeping support for **all 28+ tablet brands built into OpenTabletDriver** (Wacom, Huion, XP-Pen, VEIKK, Gaomon, UGEE, XenceLabs, and more).
 
 ### Why OpenTabletArtist?
 
-- **Working Huion RTM-500 & RTP-700 Touch Strip:** Real-time 1–8 strip contact visualizer, per-step thresholds, speed chips (`0.5×`–`3×`), and mouse-click fallback on Linux & Windows — no vendor bloatware required.
-- **Per-App Presets That Stick Across Reboots:** One-click Express Key (`B1–B6`), Pen Button, and Touch Strip preset packs for **Krita**, **Photoshop**, **Clip Studio**, **Blender**, **GIMP**, **Aseprite**, **Figma**, **Premiere / Resolve**, and **Browser / Docs**, persisted per tablet.
+- **Working Huion RTM-500 & RTP-700 Touch Strip:** Real-time 1–8 strip contact visualizer, per-step thresholds, speed chips (`0.5×`–`3×`), **Motion-based touch** (**Swipe Speed** + **Phone Glide** inertial momentum), and mouse-click fallback on Linux & Windows — no vendor bloatware required.
+- **Per-App Presets That Stick Across Reboots:** One-click Express Key (`B1–B6`), Pen Button (including hover Right-Click for **Krita → Erase + Pop-up Palette**), and Touch Strip preset packs for **Krita**, **Photoshop**, **Clip Studio**, **Blender**, **GIMP**, **Aseprite**, **Figma**, **Premiere / Resolve**, and **Browser / Docs**, persisted per tablet.
 - **Pen Dynamics & Live Scribble Tester:** Interactive Bézier pressure curve & smoothing filter (`OpenTabletArtist.Dynamics`) paired with a live canvas for testing pressure, tilt, azimuth, hover, and report rate.
-- **Cross-Platform Batteries Included:** Self-contained Linux (`.deb`, `.rpm`, `glibc` & `musl` `.tar.gz`, OpenRC-ready `udev` rules) and macOS (`osx-arm64` & `osx-x64` `.app`) bundles require **zero `.NET` install**; Windows bundles offline Windows Ink + SHA-256 verified VMulti + health diagnostics.
+- **Cross-Platform Batteries Included:** Self-contained Linux (`.deb`, `.rpm`, `glibc` & `musl` `.tar.gz`, OpenRC-ready `udev` rules) and macOS (`osx-arm64` & `osx-x64` `.app`) bundles require **zero `.NET` install**; Windows bundles offline `Windows Ink` + SHA-256 verified `VMulti` on `x64`, and driverless `Windows Pen Pointer` on `ARM64`.
 
 ## Downloads
 
 Download the latest release from [GitHub Releases](https://github.com/somewhat69/OpenTabletArtist-RTM500-RTP700/releases):
 
-- **Windows (`win-x64` `.zip`):** single-file app + bundled OpenTabletDriver Daemon & WPF UX, offline `VoiDPlugins.WindowsInk`, SHA-256 verified `VMulti` installer, and `OpenTabletArtist.Dynamics`. Requires the `.NET 10` runtime.
+- **Windows x64 (`win-x64` `.zip`):** single-file app + bundled OpenTabletDriver Daemon & WPF UX, offline `VoiDPlugins.WindowsInk`, SHA-256 verified `VMulti` installer, and `OpenTabletArtist.Dynamics`. Requires the `.NET 10` runtime.
+- **Windows ARM64 (`win-arm64` `.zip`):** single-file app + native ARM64 OpenTabletDriver Daemon & WPF UX, bundled driverless `Windows Pen Pointer` (`v0.5.6.1`, `CreateSyntheticPointerDevice2` + cursor-safe hover right-click — no VMulti needed), and `OpenTabletArtist.Dynamics`. Requires the `.NET 10` ARM64 runtime.
 - **Debian / Ubuntu / Mint / Pop!_OS (`.deb`):** `linux-x64.deb` (`amd64`) & `linux-arm64.deb` (`arm64`) installing `/usr/bin/opentabletartist`, `/opt/opentabletartist/`, desktop entry/icon, udev rules, `uinput` autoload, and `hid_uclogic` blacklist. **No `.NET 10` runtime required.**
 - **Fedora / RHEL / Nobara / openSUSE (`.rpm`):** `linux-x64.rpm` (`x86_64`) & `linux-arm64.rpm` (`aarch64`) with bundled app, daemon, plugin, desktop entry/icon, and udev rules. **No `.NET 10` runtime required.**
 - **Linux Portable / Arch / Gentoo / Alpine / Void / NixOS (`.tar.gz`):** self-contained single-file tarballs for glibc (`linux-x64`, `linux-arm64`) and musl (`linux-musl-x64`, `linux-musl-arm64`) with patched `OpenTabletDriver.Daemon`, `OpenTabletArtist.Dynamics`, generated `99-opentabletdriver.rules`, `udev/install-udev.sh`, `README-LINUX.md`, and `README-GENTOO.md`. **No `.NET 10` runtime required.**
@@ -45,28 +46,28 @@ Download the latest release from [GitHub Releases](https://github.com/somewhat69
 
 ## Platform Support Comparison (Windows vs. Linux vs. macOS)
 
-> **No VMulti on Linux or macOS:** VMulti is a Windows-only virtual HID driver for Windows Ink. On Linux OTD uses `LinuxArtistMode` (`uinput`), and on macOS OTD uses `MacOSVirtualMouse` (native CoreGraphics Quartz tablet pressure/tilt events).
+> **No VMulti on Windows ARM64, Linux, or macOS:** `VMulti` is an x64 Windows virtual HID driver used only on `win-x64` (`Windows Ink`). On `win-arm64` OTA uses driverless `Windows Pen Pointer` (`CreateSyntheticPointerDevice2`), on Linux OTD uses `LinuxArtistMode` (`uinput`), and on macOS OTD uses `MacOSVirtualMouse` (CoreGraphics Quartz tablet events).
 
-> **Windows drawing apps that default to WinTab:** OpenTabletDriver / OpenTabletArtist outputs pressure and tilt via **Windows Ink** (VMulti), not WinTab. In **Krita**, open **Settings → Configure Krita → Tablet Settings**, select **Windows 8+ Pointer Input (Windows Ink)** under **Tablet Input API**, and restart Krita (in **Clip Studio Paint**, switch **Preferences → Tablet** to **Tablet PC**).
+> **Windows drawing apps that default to WinTab:** OpenTabletDriver / OpenTabletArtist outputs pressure and tilt via **Windows Ink** (`Windows 8+ Pointer Input`), not WinTab. In **Krita**, open **Settings → Configure Krita → Tablet Settings**, select **Windows 8+ Pointer Input (Windows Ink)** under **Tablet Input API**, and restart Krita (in **Clip Studio Paint**, switch **Preferences → Tablet** to **Tablet PC**).
 
-| Capability | Windows (`win-x64`) | Linux (`x64` / `arm64`, `glibc` & `musl`) | macOS (`osx-arm64` & `osx-x64`) |
-|---|---|---|---|
-| **Release packages** | `.zip` (framework-dependent; requires `.NET 10` runtime) | `.deb`, `.rpm`, `.tar.gz` (`glibc` & `musl`; self-contained) | `.app` inside `.tar.gz` (self-contained) |
-| **VMulti driver required?** | **Yes** (for Windows Ink pressure) | **No** (not applicable) | **No** (not applicable) |
-| **Pen output, pressure & tilt** | **Works** (`WinInkAbsoluteMode` / `WinInkRelativeMode` via VMulti + native `AbsoluteMode` / `RelativeMode`) | **Works** (`LinuxArtistMode` via `uinput` + native `RelativeMode` + virtual mouse fallback) | **Works** (`AbsoluteMode` / `RelativeMode` via OTD `MacOSVirtualMouse` CoreGraphics tablet events) |
-| **Tablet detection, mapping & calibration** | **Works** | **Works** | **Works** *(V1 verified on Wacom Movink 13; RTM-500 / RTP-700 USB untested on live Mac here)* |
-| **Pen Dynamics (`OpenTabletArtist.Dynamics`)** | **Works** (`BundledPlugins/`) | **Works** (`BundledPlugins/`) | **Works** (`Contents/Resources/...zip`) |
-| **Touch strip (1–8), express keys & presets** | **Works** | **Works** | **Works** *(tablet bindings/presets; virtual pointer/click requires Accessibility grant)* |
-| **Scribble tester (`Absolute` & `Relative`)** | **Works** | **Works** | **Works** |
-| **Tray / menu-bar icon (`AppTray`)** | **Works** | **Works** *(GNOME needs AppIndicator extension)* | **Works** *(menu-bar item)* |
-| **Auto-run at login (`Settings → System`)** | **Works** (`HKCU\...\Run`, `--background`) | **Works** (`~/.config/autostart/OpenTabletArtist.desktop`, `--background`) | **Works** (LaunchAgent `~/Library/LaunchAgents/com.thesevenpens.opentabletartist.autostart.plist`, `--background`) |
-| **App menu / Start Menu entry** | **Works** (Start Menu `.lnk`) | **Works** (`~/.local/share/applications/` & system `.desktop`) | Drag `.app` to `/Applications` (no shortcut option needed) |
-| **Single-instance focus guard** | **Works** (named `Mutex` + `EventWaitHandle`) | **Works** (lock file + Unix socket) | **Works** (lock file + Unix socket in the per-user temp dir; covers `open -n` and direct launches of the binary) |
-| **Global hotkeys (`Settings → Hotkeys`)** | **Works** (Win32 `RegisterHotKey`) | **X11:** `XGrabKey` on the root window *(new; not yet verified on a live X11 desktop)*. **Wayland:** fires only while an XWayland app has focus (the page says so) | **Works** (Carbon `RegisterEventHotKey`; no Accessibility grant needed) *(registration verified; new)* |
-| **System clipboard (`Copy` buttons)** | **Works** (Win32 `CF_DIB` / `CF_UNICODETEXT`) | **Works** (`wl-copy` / `xclip` / `xsel`) | **Works** (`pbcopy` for text, `NSPasteboard` PNG for images) |
-| **Per-app preset auto-switch (`Presets`)** | **Works** (`GetForegroundWindow`) | **X11:** `_NET_ACTIVE_WINDOW` *(new; not yet verified on a live X11 desktop)*. **Wayland:** sees XWayland apps only | **Works** (`NSWorkspace.frontmostApplication`; no extra permission) |
-| **Health checks & OS permissions** | VMulti, Windows Ink, driver conflicts, elevation | `udev` rules, `/dev/hidraw*`, `uinput`, tray host, driver conflicts | **Input Monitoring** prompt; user grants **Input Monitoring** & **Accessibility** |
-| **Signing / first-launch UX** | Unsigned `.zip` | Unsigned `.deb` / `.rpm` / `.tar.gz` | Ad-hoc signed (`codesign`); first launch needs `xattr -cr` or Right-click → **Open** |
+| Capability | Windows (`win-x64`) | Windows (`win-arm64`) | Linux (`x64` / `arm64`, `glibc` & `musl`) | macOS (`osx-arm64` & `osx-x64`) |
+|---|---|---|---|---|
+| **Release packages** | `win-x64.zip` (framework-dependent; requires `.NET 10` runtime) | `win-arm64.zip` (framework-dependent; requires `.NET 10` ARM64 runtime) | `.deb`, `.rpm`, `.tar.gz` (`glibc` & `musl`; self-contained) | `.app` inside `.tar.gz` (self-contained) |
+| **VMulti driver required?** | **Yes** (for Windows Ink pressure) | **No** (uses driverless `Windows Pen Pointer`) | **No** (not applicable) | **No** (not applicable) |
+| **Pen output, pressure & tilt** | **Works** (`WinInkAbsoluteMode` / `WinInkRelativeMode` via VMulti + cursor-safe hover right-click + native `AbsoluteMode` / `RelativeMode`) | **Supported** (`WindowsPenPointerOutputMode` via `CreateSyntheticPointerDevice2` + cursor-safe hover right-click + native `RelativeMode`; *live ARM64 tester feedback welcome*) | **Works** (`LinuxArtistMode` via `uinput` with Wayland/X11 stylus right/middle click + `RelativeMode` + `EvdevVirtualMouse` fallback) | **Works** (`AbsoluteMode` / `RelativeMode` via OTD `MacOSVirtualMouse` CoreGraphics tablet events) |
+| **Tablet detection, mapping & calibration** | **Works** | **Supported** *(cross-compiled & bundle-verified in CI)* | **Works** | **Works** *(V1 verified on Wacom Movink 13; RTM-500 / RTP-700 USB untested on live Mac here)* |
+| **Pen Dynamics (`OpenTabletArtist.Dynamics`)** | **Works** (`BundledPlugins/`) | **Supported** (`BundledPlugins/`) | **Works** (`BundledPlugins/`) | **Works** (`Contents/Resources/...zip`) |
+| **Touch strip (1–8), express keys & presets** | **Works** | **Supported** | **Works** | **Works** *(tablet bindings/presets; virtual pointer/click requires Accessibility grant)* |
+| **Scribble tester (`Absolute` & `Relative`)** | **Works** | **Supported** | **Works** | **Works** |
+| **Tray / menu-bar icon (`AppTray`)** | **Works** | **Supported** | **Works** *(GNOME needs AppIndicator extension)* | **Works** *(menu-bar item)* |
+| **Auto-run at login (`Settings → System`)** | **Works** (`HKCU\...\Run`, `--background`) | **Supported** (`HKCU\...\Run`, `--background`) | **Works** (`~/.config/autostart/OpenTabletArtist.desktop`, `--background`) | **Works** (LaunchAgent `~/Library/LaunchAgents/com.thesevenpens.opentabletartist.autostart.plist`, `--background`) |
+| **App menu / Start Menu entry** | **Works** (Start Menu `.lnk`) | **Supported** (Start Menu `.lnk`) | **Works** (`~/.local/share/applications/` & system `.desktop`) | Drag `.app` to `/Applications` (no shortcut option needed) |
+| **Single-instance focus guard** | **Works** (named `Mutex` + `EventWaitHandle`) | **Supported** (named `Mutex` + `EventWaitHandle`) | **Works** (lock file + Unix socket) | **Works** (lock file + Unix socket in per-user temp dir; covers `open -n` and direct launches) |
+| **Global hotkeys (`Settings → Hotkeys`)** | **Works** (Win32 `RegisterHotKey`) | **Supported** (Win32 `RegisterHotKey`) | **X11:** `XGrabKey` on root window *(unverified on live X11)*. **Wayland:** fires only while XWayland app has focus | **Works** (Carbon `RegisterEventHotKey`; no Accessibility grant needed) |
+| **System clipboard (`Copy` buttons)** | **Works** (Win32 `CF_DIB` / `CF_UNICODETEXT`) | **Supported** (Win32 `CF_DIB` / `CF_UNICODETEXT`) | **Works** (`wl-copy` / `xclip` / `xsel`) | **Works** (`pbcopy` for text, `NSPasteboard` PNG for images) |
+| **Per-app preset auto-switch (`Presets`)** | **Works** (`GetForegroundWindow`) | **Supported** (`GetForegroundWindow`) | **X11:** `_NET_ACTIVE_WINDOW` *(unverified on live X11)*. **Wayland:** sees XWayland apps only | **Works** (`NSWorkspace.frontmostApplication`; no extra permission) |
+| **Health checks & OS permissions** | VMulti, Windows Ink, driver conflicts, elevation | Windows Pen Pointer, driver conflicts, elevation (VMulti skipped) | `udev` rules, `/dev/hidraw*`, `uinput`, tray host, driver conflicts | **Input Monitoring** prompt; user grants **Input Monitoring** & **Accessibility** |
+| **Signing / first-launch UX** | Unsigned `.zip` | Unsigned `.zip` | Unsigned `.deb` / `.rpm` / `.tar.gz` | Ad-hoc signed (`codesign`); first launch needs `xattr -cr` or Right-click → **Open** |
 
 ## Features
 
@@ -81,17 +82,17 @@ Download the latest release from [GitHub Releases](https://github.com/somewhat69
   - Per-app quick preset packs (**Krita**, **Photoshop**, **Clip Studio**, **Blender**, **GIMP**, **Aseprite**, **Figma**, **General**) supporting **4–6 express keys (`B1–B6`)**, with tooltips automatically scoped to the connected tablet's actual button count (`B1–B4` on 4-key tablets, `B1–B6` on 6-key tablets).
 - **Touch Strip / Wheel (`Touch Strip`):**
   - Visual **1–8** step live touch-strip gauge (`Huion RTM-500`, `Huion RTP-700`, and relative wheel tablets) showing active contact position in real time.
-  - Individual clockwise/counter-clockwise, step threshold (`1°–180°`), wheel button bindings, and **1× / 2× / 3× / 0.5×** speed chips.
+  - Individual clockwise/counter-clockwise, step threshold (`1°–180°`), wheel button bindings, **1× / 2× / 3× / 0.5×** speed chips, plus a **Motion-based touch** checkbox with **Swipe Speed** (`0.5×–4×`) and **Phone Glide** (`Off` / `0–3×`) inertial momentum.
   - Per-app wheel pairs and single actions (`Zoom`, `Brush Size`, `Rotate Canvas`, `Opacity`, `Layers`, `Frames`, `History`, `Scroll`, etc.), plus mouse-click fallback (`Left`, `Right`, `Middle`, `Backward`, `Forward`) under `LinuxArtistMode` and `WinInkAbsoluteMode`.
   - **Mode cycling** (like a Wacom Touch Ring): a global shortcut steps the strip through the modes you tick (by default the app's first three, e.g. `Brush Size → Canvas Zoom → Rotate Canvas`) and shows the new mode in a toast. **Put on a button** binds an express key or pen button to that shortcut in one click.
 
 ### Pen Controls (`Pen`)
 - **Basics:**
   - **Tip** (`Default action` / `Disabled`).
-  - **Movement:** switch between **Normal (Absolute)** (`WinInkAbsoluteMode` on Windows, `LinuxArtistMode` pressure + tilt virtual tablet on Linux) and **Mouse-like (Relative)** with sensitivity presets and linked/unlinked X/Y sensitivity sliders, plus **Position smoothing** and Windows Ink **Pressing** options.
+  - **Movement:** switch between **Normal (Absolute)** (`WinInkAbsoluteMode` on Windows x64, `WindowsPenPointerOutputMode` on Windows ARM64, `LinuxArtistMode` pressure + tilt virtual tablet on Linux) and **Mouse-like (Relative)** with sensitivity presets and linked/unlinked X/Y sensitivity sliders, plus **Position smoothing** and Windows **Pressing** options.
 - **Pressure:** Interactive Bézier pressure curve editor and pressure smoothing powered by the bundled `OpenTabletArtist.Dynamics` filter plugin.
 - **Tilt:** Enable/disable tilt output and view live tilt visualization.
-- **Buttons:** Configure pen barrel buttons with **1-click per-app quick presets** (such as Krita `Erase + Color Selector`), auto-scoped to the pen's actual button count (`B1–B2` or `B1–B3`).
+- **Buttons:** Configure pen barrel buttons with **Shortcut or mouse click** bindings (including hover **Right Click**, used by **Krita → Erase + Pop-up Palette** across Windows `x64`/`ARM64`, macOS, and Linux X11 & Wayland) and **1-click per-app quick presets**, auto-scoped to the pen's actual button count (`B1–B2` or `B1–B3`).
 
 ### Presets, Hotkeys & Updates (`Presets` / `Settings → Hotkeys` / `About`)
 - **Per-app preset auto-switch (off by default):** link a preset to one or more applications (**Auto-switch apps…** on a preset's menu, e.g. `krita, Photoshop`) and tick **Switch presets with the focused app**. The preset loads when that application comes to the front. A small pill names the preset as it loads. An automatic load never asks a question: if you have unsaved changes it is skipped and the pill says so.
@@ -139,7 +140,7 @@ Ready-to-use manifests are included in [`packaging/`](packaging/README.md):
 ## Community & Tablet Testing
 
 - Questions, preset ideas, or show-and-tell? Join **[GitHub Discussions](https://github.com/somewhat69/OpenTabletArtist-RTM500-RTP700/discussions)**.
-- Have a **macOS** machine with a **Huion RTM-500 / RTP-700** (or another OTD tablet)? Share your USB test feedback in Discussions or [open an issue](https://github.com/somewhat69/OpenTabletArtist-RTM500-RTP700/issues).
+- Have a **Windows ARM64**, **Linux / Wayland**, or **macOS** machine with a **Huion RTM-500 / RTP-700** (or another OTD tablet)? Share your test feedback in Discussions or [open an issue](https://github.com/somewhat69/OpenTabletArtist-RTM500-RTP700/issues).
 
 ## Documentation & Recording
 
