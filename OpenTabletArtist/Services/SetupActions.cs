@@ -50,7 +50,7 @@ public sealed class SetupActions
             var prof = settings.Profiles.FirstOrDefault(p =>
                 string.Equals(p.Tablet, name, StringComparison.OrdinalIgnoreCase));
             if (prof == null) continue;
-            prof.OutputMode ??= new PluginSettingStore(targetMode, true);
+            prof.OutputMode ??= new PluginSettingStore(typeof(object), true) { Path = targetMode };
             prof.OutputMode.Path = targetMode;
             WinInkAutoOptOut.Clear(name); // now on Windows pen output → no longer opted out (keeps the set fresh)
             changed++;

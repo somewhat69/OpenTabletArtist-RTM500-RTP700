@@ -30,7 +30,7 @@ public static class PenBehaviorRestore
             if (!OutputModePaths.IsWindowsPenOutput(path))
             {
                 var target = OtdHealth.WindowsPenOutput.DefaultAbsoluteModePath(preferPenPointer);
-                profile.OutputMode ??= new PluginSettingStore(target, true);
+                profile.OutputMode ??= new PluginSettingStore(typeof(object), true) { Path = target };
                 profile.OutputMode.Path = target;
                 changed = true;
             }

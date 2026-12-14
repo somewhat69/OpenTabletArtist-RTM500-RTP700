@@ -57,7 +57,7 @@ public class WindowsArm64PenPointerTests : IDisposable
         var profile = new Profile
         {
             Tablet = "Huion RTM-500",
-            OutputMode = new PluginSettingStore(OutputModePaths.NativeAbsoluteModePath, true),
+            OutputMode = new PluginSettingStore(typeof(object), true) { Path = OutputModePaths.NativeAbsoluteModePath },
         };
 
         bool changed = PenBehaviorRestore.ToRecommended(profile, isWindows: true, preferPenPointer: true);
@@ -116,7 +116,7 @@ public class WindowsArm64PenPointerTests : IDisposable
         var profile = new Profile
         {
             Tablet = "Huion RTP-700",
-            OutputMode = new PluginSettingStore(OutputModePaths.WindowsPenPointerModePath, true),
+            OutputMode = new PluginSettingStore(typeof(object), true) { Path = OutputModePaths.WindowsPenPointerModePath },
         };
         var item = ProfileInspector.Identify([(profile, true)])[0];
         var snapshot = ProfileInspector.Read(item, [new DisplayBounds(0, 0, 1920, 1080)],
