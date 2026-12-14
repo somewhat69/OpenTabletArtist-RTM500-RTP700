@@ -234,18 +234,36 @@ public partial class WindowsInkViewModel : ObservableObject, IDisposable
                              : $"Installing v{_winInkLatest.PluginVersion}...")
                 : "Installing bundled plugin...";
 
-            // Online first: the daemon downloads the newest compatible release from the plugin repo.
-            bool ok = _winInkLatest != null && await _session.Daemon.DownloadPluginAsync(_winInkLatest);
+            // Prefer the bundled plugin when it is at least as new as the online repository (e.g. our patched
+            // Windows Pen Pointer v0.5.6.1 with hover right-click support) or when offline.
+            var bundleDir = WindowsInkBundledInstaller.BundleDirectory(_winInk.UsePenPointer);
+            var bundledMeta = bundleDir != null ? WindowsInkBundledInstaller.ReadBundleMetadata(bundleDir) : null;
+            bool preferBundled = bundledMeta?.PluginVersion != null
+                && (_winInkLatest?.PluginVersion == null || bundledMeta.PluginVersion >= _winInkLatest.PluginVersion);
+
+            bool ok = false;
             bool bundleIncompatible = false;
-            if (ok)
+            if (preferBundled)
             {
-                if (isUpgrade) await _session.RestartDaemonCommand.ExecuteAsync(null);
-                else await _session.Daemon.LoadPluginsAsync();
+                var outcome = _bundledWinInk.EnsureInstalled(_session.PluginDirectory);
+                await PluginInstallApplier.ApplyAsync(_session, outcome);
+                ok = outcome is PluginInstallOutcome.Installed or PluginInstallOutcome.Updated;
+                bundleIncompatible = outcome == PluginInstallOutcome.Incompatible;
+            }
+
+            if (!ok && _winInkLatest != null)
+            {
+                ok = await _session.Daemon.DownloadPluginAsync(_winInkLatest);
+                if (ok)
+                {
+                    if (isUpgrade) await _session.RestartDaemonCommand.ExecuteAsync(null);
+                    else await _session.Daemon.LoadPluginsAsync();
+                }
             }
 
             // Offline fallback (#364): if the repo was unreachable or the download failed, install the
             // copy bundled with the app so setup still works without internet.
-            if (!ok)
+            if (!ok && !preferBundled)
             {
                 var outcome = _bundledWinInk.EnsureInstalled(_session.PluginDirectory);
                 await PluginInstallApplier.ApplyAsync(_session, outcome);

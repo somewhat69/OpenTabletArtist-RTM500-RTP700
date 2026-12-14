@@ -68,6 +68,18 @@ public sealed class WindowsInkAutoSetup : System.IDisposable
         if (_installAttempts >= 3) return;                                   // bounded retries (#397)
         _installAttempts++;
 
+        // For Windows Pen Pointer (ARM64), prefer the bundled plugin build first because it adds
+        // cursor-safe hover mouse-button support (IMouseButtonHandler) over upstream 0.5.6.
+        if (_usePenPointer)
+        {
+            var bundledOutcome = _bundled.EnsureInstalled(_session.PluginDirectory);
+            if (bundledOutcome is PluginInstallOutcome.Installed or PluginInstallOutcome.Updated)
+            {
+                await PluginInstallApplier.ApplyAsync(_session, bundledOutcome);
+                return;
+            }
+        }
+
         // Online first (newest compatible from the plugin repo), then the copy bundled with the app.
         var latest = await _winInk.GetLatestCompatibleAsync();
         if (latest.Metadata is { } release && await _session.Daemon.DownloadPluginAsync(release))

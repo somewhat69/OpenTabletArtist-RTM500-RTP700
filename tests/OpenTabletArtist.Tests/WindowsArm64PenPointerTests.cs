@@ -138,4 +138,11 @@ public class WindowsArm64PenPointerTests : IDisposable
         Assert.False(vm.ShowUninstallButton);
         Assert.False(vm.ShowNotInstalledNote);
     }
+
+    [Fact]
+    public void BundledWindowsPenPointerVersion_IsNotDowngradedByUpstream()
+    {
+        Assert.False(WinInkUpdateState.IsUpdateAvailable(new Version("0.5.6.1"), new Version("0.5.6")));
+        Assert.True(WinInkUpdateState.IsUpdateAvailable(new Version("0.5.6.1"), new Version("0.5.7")));
+    }
 }

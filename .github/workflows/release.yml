@@ -507,61 +507,18 @@ jobs:
 
       - name: Bundle the Windows Pen Pointer plugin for offline install (win-arm64)
         shell: pwsh
-        env:
-          # Pinned Plugin-Repository revision carrying Windows Pen Pointer 0.5.6 for OTD 0.6.8.0+.
-          PLUGIN_REPO_REF: a8eaf6f1cacad7c7aa00205333058a7653c3b06a
         run: |
           $ErrorActionPreference = 'Stop'
-          $tmp = Join-Path $env:RUNNER_TEMP 'winpenpointer'
-          New-Item -ItemType Directory -Force $tmp | Out-Null
-
-          $ref = $env:PLUGIN_REPO_REF
-          Write-Host "Plugin-Repository ref: $ref"
-          Invoke-WebRequest "https://github.com/OpenTabletDriver/Plugin-Repository/archive/$ref.zip" -OutFile "$tmp/pr.zip"
-          Expand-Archive "$tmp/pr.zip" "$tmp/pr" -Force
-
-          [xml]$otdProps = Get-Content 'external/OpenTabletDriver/Directory.Build.props'
-          $baseVer = ($otdProps.Project.PropertyGroup.VersionBase | Where-Object { $_ } | Select-Object -First 1).Trim()
-          if ([string]::IsNullOrWhiteSpace($baseVer)) {
-            throw "Could not read VersionBase from external/OpenTabletDriver/Directory.Build.props."
-          }
-          $parts = @(($baseVer -replace '^v','' -replace '-.*$','').Split('.'))
-          while ($parts.Count -lt 4) { $parts += '0' }
-          $otd = [version]($parts -join '.')
-
-          $candidates = Get-ChildItem "$tmp/pr" -Recurse -Filter WindowsPenPointer.json | ForEach-Object {
-            $j = Get-Content $_.FullName -Raw | ConvertFrom-Json
-            if (-not $j.SupportedDriverVersion) { return }
-            $min = [version]$j.SupportedDriverVersion
-            $max = if ($j.MaxSupportedDriverVersion) { [version]$j.MaxSupportedDriverVersion } else { $null }
-            $supported = $min.Major -eq $otd.Major -and
-                         $min.Minor -eq $otd.Minor -and
-                         $min.Build -le $otd.Build -and
-                         ($null -eq $max -or $max -ge $otd)
-            if ($supported) {
-              [pscustomobject]@{ File = $_; Json = $j; Version = [version]$j.PluginVersion }
-            }
-          }
-          $pick = $candidates | Sort-Object Version -Descending | Select-Object -First 1
-          if (-not $pick) { throw "No Windows Pen Pointer plugin release in $ref supports OpenTabletDriver $otd" }
-          $json = $pick.Json
-
-          Invoke-WebRequest $json.DownloadUrl -OutFile "$tmp/wpp.zip"
-          if ($json.SHA256) {
-            $actual = (Get-FileHash "$tmp/wpp.zip" -Algorithm SHA256).Hash
-            if ($actual -ne $json.SHA256.ToUpperInvariant()) {
-              throw "Windows Pen Pointer archive digest mismatch: manifest says $($json.SHA256), got $actual"
-            }
-            Write-Host "Archive digest verified: $actual"
-          } else {
-            throw "The selected Windows Pen Pointer manifest declares no SHA256; refusing to bundle it unverified"
-          }
+          dotnet build plugins/WindowsPenPointer/WindowsPenPointer.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw "plugins/WindowsPenPointer build failed." }
 
           $dest = 'publish/OpenTabletArtist-arm64/BundledPlugins/WindowsPenPointer'
           New-Item -ItemType Directory -Force $dest | Out-Null
-          Expand-Archive "$tmp/wpp.zip" $dest -Force
-          Copy-Item $pick.File.FullName (Join-Path $dest 'metadata.json')
-          Write-Host "Bundled Windows Pen Pointer plugin v$($json.PluginVersion) (supports OTD $($json.SupportedDriverVersion) to $(if ($json.MaxSupportedDriverVersion) { $json.MaxSupportedDriverVersion } else { 'any' }))"
+          Copy-Item 'plugins/WindowsPenPointer/bin/Release/net10.0/WindowsPenPointer.dll' $dest
+          Copy-Item 'plugins/WindowsPenPointer/metadata.json' (Join-Path $dest 'metadata.json')
+
+          $j = Get-Content (Join-Path $dest 'metadata.json') -Raw | ConvertFrom-Json
+          Write-Host "Bundled patched Windows Pen Pointer plugin v$($j.PluginVersion) (supports OTD $($j.SupportedDriverVersion)+)."
 
       - name: Strip debug symbols (.pdb) (win-arm64)
         shell: pwsh
