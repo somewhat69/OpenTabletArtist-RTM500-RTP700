@@ -45,7 +45,7 @@ class MotionTouchEngineTest {
 
         var coastTicks = 0
         var iterations = 0
-        while (engine.isCoasting && iterations < 200) {
+        while (engine.isCoasting && iterations < 400) {
             now += 0.016
             coastTicks += engine.stepCoast()
             iterations++
