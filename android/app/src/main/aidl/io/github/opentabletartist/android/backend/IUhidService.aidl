@@ -8,4 +8,5 @@ interface IUhidService {
     void destroyDevice();
     boolean isDeviceActive();
     String getBackendInfo();
+    String runKernelDiagnostics();
 }

@@ -53,6 +53,7 @@ class ConfigActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityConfigBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        UiInsets.applySystemBarInsets(binding.root)
 
         profileStore = ProfileStore(this)
         val profile = profileStore.load()

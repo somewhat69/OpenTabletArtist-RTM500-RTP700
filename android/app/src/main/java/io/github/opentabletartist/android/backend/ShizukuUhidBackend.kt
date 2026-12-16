@@ -137,6 +137,12 @@ class ShizukuUhidBackend {
         runCatching { uhidService?.sendKeyboardReport(modifiers, hidKeyCode) }
     }
 
+    fun runKernelDiagnostics(): String {
+        val svc = uhidService ?: return "Shizuku service not bound yet."
+        return runCatching { svc.runKernelDiagnostics() ?: "Empty response" }
+            .getOrElse { "IPC failed: ${it.javaClass.simpleName}: ${it.message}" }
+    }
+
     fun unbind() {
         runCatching { uhidService?.destroyDevice() }
         if (bound) {

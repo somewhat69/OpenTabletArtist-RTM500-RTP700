@@ -217,6 +217,70 @@ class UhidUserService : IUhidService.Stub() {
 
     override fun getBackendInfo(): String = backendInfo
 
+    override fun runKernelDiagnostics(): String = buildString {
+        appendLine("=== Shizuku Shell Environment ===")
+        appendLine("uid=${Process.myUid()} pid=${Process.myPid()}")
+        appendLine(execShell("id"))
+
+        appendLine("\n=== Kernel USB Devices (/sys/bus/usb/devices) ===")
+        val usbRoot = java.io.File("/sys/bus/usb/devices")
+        val entries = usbRoot.listFiles()?.sortedBy { it.name }.orEmpty()
+        var foundUsb = false
+        for (dir in entries) {
+            val vidFile = java.io.File(dir, "idVendor")
+            val pidFile = java.io.File(dir, "idProduct")
+            if (!vidFile.exists() || !pidFile.exists()) continue
+            foundUsb = true
+            val vid = runCatching { vidFile.readText().trim() }.getOrDefault("?")
+            val pid = runCatching { pidFile.readText().trim() }.getOrDefault("?")
+            val prod = runCatching { java.io.File(dir, "product").readText().trim() }.getOrDefault("")
+            val mfg = runCatching { java.io.File(dir, "manufacturer").readText().trim() }.getOrDefault("")
+            val bus = runCatching { java.io.File(dir, "busnum").readText().trim() }.getOrDefault("?")
+            val dev = runCatching { java.io.File(dir, "devnum").readText().trim() }.getOrDefault("?")
+            val cls = runCatching { java.io.File(dir, "bDeviceClass").readText().trim() }.getOrDefault("?")
+            appendLine("${dir.name} [bus $bus dev $dev] $vid:$pid class=$cls '$mfg $prod'".trim())
+        }
+        if (!foundUsb) {
+            appendLine("(unreadable or none via sysfs; lsusb: ${execShell("lsusb")})")
+        }
+
+        appendLine("\n=== /dev Nodes ===")
+        appendLine(execShell("ls -l /dev/uhid /dev/uinput /dev/hidraw* /dev/bus/usb/*/* 2>&1"))
+
+        appendLine("\n=== Kernel Input Devices (/proc/bus/input/devices) ===")
+        val inputProc = runCatching {
+            java.io.File("/proc/bus/input/devices").readLines()
+                .filter { line ->
+                    line.startsWith("I:") || line.startsWith("N:") ||
+                        line.startsWith("P:") || line.startsWith("H:")
+                }
+                .take(80)
+                .joinToString("\n")
+        }.getOrElse { "unreadable: ${it.message}" }
+        appendLine(inputProc)
+
+        appendLine("\n=== Probe /dev/uhid & INJECT_EVENTS ===")
+        val uhidProbe = runCatching {
+            java.io.RandomAccessFile("/dev/uhid", "rw").use { "OK (rw opened)" }
+        }.getOrElse { "${it.javaClass.simpleName}: ${it.message}" }
+        appendLine("/dev/uhid open: $uhidProbe")
+
+        val inj = AndroidInputInjector(1000, 1000, 8191, 1080, 2400)
+        val injErr = inj.probeAvailability()
+        appendLine("INJECT_EVENTS: ${injErr ?: "OK"}")
+    }
+
+    private fun execShell(cmd: String): String {
+        return runCatching {
+            val proc = ProcessBuilder("sh", "-c", cmd)
+                .redirectErrorStream(true)
+                .start()
+            val out = proc.inputStream.bufferedReader().readText().trim()
+            proc.waitFor()
+            out.ifBlank { "(empty)" }
+        }.getOrElse { "${it.javaClass.simpleName}: ${it.message}" }
+    }
+
     companion object {
         const val PREF_AUTO = 0
         const val PREF_UHID_ONLY = 1

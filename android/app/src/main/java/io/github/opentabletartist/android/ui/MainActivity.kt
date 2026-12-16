@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import android.view.InputDevice
 import io.github.opentabletartist.android.R
 import io.github.opentabletartist.android.backend.ShizukuUhidBackend
 import io.github.opentabletartist.android.config.ProfileStore
@@ -53,6 +54,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        UiInsets.applySystemBarInsets(binding.root)
 
         discovery = DeviceDiscovery(this)
         profileStore = ProfileStore(this)
@@ -201,11 +203,21 @@ class MainActivity : AppCompatActivity() {
         val permitted = selected != null && discovery.hasPermission(selected)
         binding.permissionButton.isEnabled = selected != null && !permitted
 
+        val huionInput = InputDevice.getDeviceIds().mapNotNull { id ->
+            InputDevice.getDevice(id)
+        }.firstOrNull { it.vendorId == DeviceDiscovery.HUION_VENDOR_ID }
+
         binding.usbStatusText.text = when {
             huion.isNotEmpty() -> {
                 val dev = huion.first()
                 val perm = if (discovery.hasPermission(dev)) "Permitted" else "Permission needed"
                 "Huion Detected (0x%04X:0x%04X) — %s".format(dev.vendorId, dev.productId, perm)
+            }
+            huionInput != null -> {
+                "Huion HID active in kernel (${huionInput.name} 0x%04X:0x%04X), hidden from UsbManager — check Diagnostics".format(
+                    huionInput.vendorId,
+                    huionInput.productId
+                )
             }
             all.isNotEmpty() -> "No Huion tablet found (${all.size} other USB device(s))"
             else -> getString(R.string.status_idle)

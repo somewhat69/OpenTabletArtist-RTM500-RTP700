@@ -4,8 +4,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Bundle
+import android.view.InputDevice
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import io.github.opentabletartist.android.backend.ShizukuUhidBackend
 import io.github.opentabletartist.android.databinding.ActivityDiagnosticsBinding
 import io.github.opentabletartist.android.service.TabletService
 import io.github.opentabletartist.android.usb.DeviceDiscovery
@@ -22,32 +24,19 @@ class DiagnosticsActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityDiagnosticsBinding
     private lateinit var discovery: DeviceDiscovery
+    private val shizukuBackend = ShizukuUhidBackend()
     private val uiScope = CoroutineScope(Dispatchers.Main + Job())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityDiagnosticsBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        UiInsets.applySystemBarInsets(binding.root)
 
         discovery = DeviceDiscovery(this)
 
         binding.inspectUsbButton.setOnClickListener {
-            val device = discovery.findPreferredDevice()
-            if (device == null) {
-                binding.descriptorDumpText.text = "No USB device connected."
-                return@setOnClickListener
-            }
-            if (!discovery.hasPermission(device)) {
-                Toast.makeText(this, "Grant USB permission first.", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            binding.descriptorDumpText.text = "Reading USB descriptors..."
-            uiScope.launch {
-                val dump = withContext(Dispatchers.IO) {
-                    UsbTransport(discovery.usbManager).inspectDeviceDescriptors(device)
-                }
-                binding.descriptorDumpText.text = dump
-            }
+            runFullDiagnostics()
         }
 
         binding.copyDiagButton.setOnClickListener {
@@ -71,10 +60,68 @@ class DiagnosticsActivity : AppCompatActivity() {
                 }
             }
         }
+
+        runFullDiagnostics()
+    }
+
+    private fun runFullDiagnostics() {
+        binding.descriptorDumpText.text = "Running USB, InputDevice & Shizuku kernel diagnostics..."
+        uiScope.launch {
+            val localReport = withContext(Dispatchers.IO) {
+                buildString {
+                    appendLine("=== Android UsbManager.deviceList ===")
+                    val usbDevices = discovery.listAllDevices()
+                    if (usbDevices.isEmpty()) {
+                        appendLine("(empty)")
+                    } else {
+                        for (dev in usbDevices) {
+                            append(discovery.formatDescriptorSummary(dev))
+                            if (discovery.hasPermission(dev)) {
+                                appendLine(UsbTransport(discovery.usbManager).inspectDeviceDescriptors(dev))
+                            }
+                        }
+                    }
+
+                    appendLine("\n=== Android InputDevices (External / Stylus / Vendor!=0) ===")
+                    val inputs = InputDevice.getDeviceIds().mapNotNull { InputDevice.getDevice(it) }
+                    val external = inputs.filter { it.vendorId != 0 || it.isExternal }
+                    if (external.isEmpty()) {
+                        appendLine("(none detected)")
+                    } else {
+                        for (d in external) {
+                            appendLine(
+                                "id=${d.id} VID=0x%04X PID=0x%04X external=${d.isExternal} src=0x%X '${d.name}'"
+                                    .format(d.vendorId, d.productId, d.sources)
+                            )
+                        }
+                    }
+                }
+            }
+            binding.descriptorDumpText.text = localReport
+
+            if (shizukuBackend.hasShizukuPermission()) {
+                shizukuBackend.bind { connected, msg ->
+                    if (!connected) {
+                        binding.descriptorDumpText.text = "$localReport\n\n=== Shizuku ===\n$msg"
+                        return@bind
+                    }
+                    uiScope.launch {
+                        val kernelText = withContext(Dispatchers.IO) {
+                            shizukuBackend.runKernelDiagnostics()
+                        }
+                        binding.descriptorDumpText.text = "$localReport\n\n$kernelText"
+                        shizukuBackend.unbind()
+                    }
+                }
+            } else {
+                binding.descriptorDumpText.text = "$localReport\n\n=== Shizuku ===\nShizuku not permitted."
+            }
+        }
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        shizukuBackend.unbind()
         uiScope.cancel()
     }
 }
