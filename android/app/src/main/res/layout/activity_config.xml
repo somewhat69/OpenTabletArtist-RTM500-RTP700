@@ -1,0 +1,494 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/ota_bg"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <!-- 1. Tablet Model & Mapping -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="1. Tablet Model &amp; Mapping"
+            android:textColor="@color/ota_accent_soft"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Model / Express Key Layout"
+            android:textColor="@color/ota_text_secondary"
+            android:textSize="12sp" />
+
+        <Spinner
+            android:id="@+id/modelSpinner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Orientation / Handedness"
+            android:textColor="@color/ota_text_secondary"
+            android:textSize="12sp" />
+
+        <Spinner
+            android:id="@+id/rotationSpinner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Pointer Mode"
+            android:textColor="@color/ota_text_secondary"
+            android:textSize="12sp" />
+
+        <Spinner
+            android:id="@+id/pointerModeSpinner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:id="@+id/sensitivityLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Relative Sensitivity: 1.00×"
+            android:textColor="@color/ota_text_secondary"
+            android:textSize="12sp" />
+
+        <SeekBar
+            android:id="@+id/sensitivitySeekBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="275" />
+
+        <CheckBox
+            android:id="@+id/invertKeysCheckBox"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Invert Express Key Order (Left-Handed 180°)"
+            android:textColor="@color/ota_text_primary" />
+
+        <CheckBox
+            android:id="@+id/autoStartCheckBox"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Auto-start driver on USB attach"
+            android:textColor="@color/ota_text_primary" />
+
+        <!-- 2. Custom Active Area -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="2. Custom Active Area (Drag Box or Adjust Sliders)"
+            android:textColor="@color/ota_accent_soft"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <io.github.opentabletartist.android.ui.ActiveAreaPreviewView
+            android:id="@+id/activeAreaPreview"
+            android:layout_width="match_parent"
+            android:layout_height="200dp"
+            android:layout_marginTop="8dp" />
+
+        <TextView
+            android:id="@+id/activeAreaSummary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Active Area: 100% × 100%"
+            android:textColor="@color/ota_text_primary"
+            android:textSize="12sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/areaFullButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:text="Full Area"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/areaMatchAspectButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="4dp"
+                android:layout_weight="1"
+                android:text="Match Screen"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/areaCompactButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:text="60% Center"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/areaWidthLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Width: 100%"
+            android:textColor="@color/ota_text_secondary"
+            android:textSize="12sp" />
+
+        <SeekBar
+            android:id="@+id/areaWidthSeekBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="90" />
+
+        <TextView
+            android:id="@+id/areaHeightLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Height: 100%"
+            android:textColor="@color/ota_text_secondary"
+            android:textSize="12sp" />
+
+        <SeekBar
+            android:id="@+id/areaHeightSeekBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="90" />
+
+        <TextView
+            android:id="@+id/areaXLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="X Offset (Left): 0%"
+            android:textColor="@color/ota_text_secondary"
+            android:textSize="12sp" />
+
+        <SeekBar
+            android:id="@+id/areaXSeekBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="100" />
+
+        <TextView
+            android:id="@+id/areaYLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Y Offset (Top): 0%"
+            android:textColor="@color/ota_text_secondary"
+            android:textSize="12sp" />
+
+        <SeekBar
+            android:id="@+id/areaYSeekBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="100" />
+
+        <!-- 3. Pen Side Buttons & Hover Right-Click -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="3. Pen Buttons &amp; Hover Right-Click"
+            android:textColor="@color/ota_accent_soft"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Stylus Hover Tip-Safe emits BTN_STYLUS at pen position while blocking accidental tip strokes. Mouse Right-Click emits BTN_RIGHT via cursor-safe handoff."
+            android:textColor="@color/ota_text_secondary"
+            android:textSize="11sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Pen B1 (Closest to Tip)"
+            android:textColor="@color/ota_text_secondary"
+            android:textSize="12sp" />
+
+        <Spinner
+            android:id="@+id/penB1Spinner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Pen B2 (Farthest from Tip)"
+            android:textColor="@color/ota_text_secondary"
+            android:textSize="12sp" />
+
+        <Spinner
+            android:id="@+id/penB2Spinner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <!-- 4. Touch Strip & Motion-Based Touch / Phone Glide -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="4. Touch Strip &amp; Motion-Based Touch (Phone Glide)"
+            android:textColor="@color/ota_accent_soft"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <Spinner
+            android:id="@+id/touchStripSpinner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <CheckBox
+            android:id="@+id/motionTouchCheckBox"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Motion-based touch (speed scaling + Phone Glide coasting)"
+            android:textColor="@color/ota_text_primary" />
+
+        <TextView
+            android:id="@+id/motionSpeedLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Swipe Speed: 1.50×"
+            android:textColor="@color/ota_text_secondary"
+            android:textSize="12sp" />
+
+        <SeekBar
+            android:id="@+id/motionSpeedSeekBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="475" />
+
+        <TextView
+            android:id="@+id/motionGlideLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Phone Glide: 1.50×"
+            android:textColor="@color/ota_text_secondary"
+            android:textSize="12sp" />
+
+        <SeekBar
+            android:id="@+id/motionGlideSeekBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="400" />
+
+        <!-- 5. Pressure Curve & Smoothing -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="5. Pressure Curve &amp; Smoothing"
+            android:textColor="@color/ota_accent_soft"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <io.github.opentabletartist.android.ui.PressureCurvePreviewView
+            android:id="@+id/pressureCurvePreview"
+            android:layout_width="match_parent"
+            android:layout_height="150dp"
+            android:layout_marginTop="8dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/curveLinearButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="3dp"
+                android:layout_weight="1"
+                android:text="Linear"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/curveLightButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="3dp"
+                android:layout_weight="1"
+                android:text="Light"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/curveHeavyButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="3dp"
+                android:layout_weight="1"
+                android:text="Heavy"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/curveDeadzoneButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="3dp"
+                android:layout_weight="1"
+                android:text="8% Cut"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/softnessLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Curve Softness: 0.00"
+            android:textColor="@color/ota_text_secondary"
+            android:textSize="12sp" />
+
+        <SeekBar
+            android:id="@+id/softnessSeekBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="180" />
+
+        <TextView
+            android:id="@+id/inputMinLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Input Min (Activation): 0%"
+            android:textColor="@color/ota_text_secondary"
+            android:textSize="12sp" />
+
+        <SeekBar
+            android:id="@+id/inputMinSeekBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="95" />
+
+        <TextView
+            android:id="@+id/inputMaxLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Input Max (Full Force): 100%"
+            android:textColor="@color/ota_text_secondary"
+            android:textSize="12sp" />
+
+        <SeekBar
+            android:id="@+id/inputMaxSeekBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="95" />
+
+        <TextView
+            android:id="@+id/outputMaxLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Output Max Ceiling: 100%"
+            android:textColor="@color/ota_text_secondary"
+            android:textSize="12sp" />
+
+        <SeekBar
+            android:id="@+id/outputMaxSeekBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="100" />
+
+        <CheckBox
+            android:id="@+id/cutBelowMinCheckBox"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Cut below Input Min (dead zone = 0 output)"
+            android:textColor="@color/ota_text_primary" />
+
+        <TextView
+            android:id="@+id/pressureSmoothLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Pressure Smoothing: 0%"
+            android:textColor="@color/ota_text_secondary"
+            android:textSize="12sp" />
+
+        <SeekBar
+            android:id="@+id/pressureSmoothSeekBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="50" />
+
+        <TextView
+            android:id="@+id/positionSmoothLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Position Smoothing: 0%"
+            android:textColor="@color/ota_text_secondary"
+            android:textSize="12sp" />
+
+        <SeekBar
+            android:id="@+id/positionSmoothSeekBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="25" />
+
+        <!-- 6. Express Keys (4 for RTM-500 / 6 for RTP-700) -->
+        <TextView
+            android:id="@+id/expressKeysTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="6. Express Keys"
+            android:textColor="@color/ota_accent_soft"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:id="@+id/keysContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="vertical" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/saveProfileButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:text="Save Profile" />
+
+            <Button
+                android:id="@+id/exportJsonButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:text="Copy &amp; Export JSON" />
+        </LinearLayout>
+
+    </LinearLayout>
+</ScrollView>

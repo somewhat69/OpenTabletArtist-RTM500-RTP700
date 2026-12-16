@@ -7,11 +7,15 @@ on:
       - 'docs/**'
       - 'README.md'
       - '.github/workflows/docs.yml'
+      - 'android/**'
+      - '.github/workflows/build-android.yml'
   pull_request:
     paths-ignore:
       - 'docs/**'
       - 'README.md'
       - '.github/workflows/docs.yml'
+      - 'android/**'
+      - '.github/workflows/build-android.yml'
 
 concurrency:
   group: build-macos-${{ github.ref }}

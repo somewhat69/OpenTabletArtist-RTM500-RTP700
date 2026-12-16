@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/ota_bg"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="OpenTabletArtist Android"
+            android:textColor="@color/ota_text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="Huion RTM-500 (4-Key) &amp; RTP-700 (6-Key) · Shizuku + /dev/uhid"
+            android:textColor="@color/ota_accent_soft"
+            android:textSize="13sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="@color/ota_surface"
+            android:orientation="vertical"
+            android:padding="14dp">
+
+            <TextView
+                android:id="@+id/usbStatusText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/status_idle"
+                android:textColor="@color/ota_text_primary"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/driverStatusText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Shizuku: Checking..."
+                android:textColor="@color/ota_text_secondary"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/telemetrySummaryText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Keys: none · Strip: idle · Area: Full Surface"
+                android:textColor="@color/ota_text_secondary"
+                android:textSize="12sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/permissionButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:text="@string/btn_grant_usb" />
+
+                <Button
+                    android:id="@+id/shizukuPermissionButton"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:text="@string/btn_grant_shizuku" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/driverToggleButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/btn_start_driver" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/configButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="@string/btn_open_config" />
+
+        <Button
+            android:id="@+id/diagnosticsButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/btn_open_diagnostics" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Quick Setup:\n1. Install &amp; start Shizuku (Wireless Debugging, no root needed).\n2. Tap Grant Shizuku, connect RTM-500 / RTP-700 via OTG, tap Grant USB.\n3. Tap Start Driver (/dev/uhid) and draw in Krita / Clip Studio Paint / ibisPaint.\n• Pen B2 defaults to Stylus Hover Right-Click (tip-safe).\n• Motion-based touch + Phone Glide are enabled by default on the touch strip."
+            android:textColor="@color/ota_text_secondary"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/deviceLogText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@color/ota_surface_alt"
+            android:fontFamily="monospace"
+            android:padding="10dp"
+            android:textColor="@color/ota_text_secondary"
+            android:textSize="11sp" />
+
+    </LinearLayout>
+</ScrollView>

@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/ota_bg"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <TextView
+            android:id="@+id/diagHeaderText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Live Telemetry &amp; USB Inspector"
+            android:textColor="@color/ota_text_primary"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/inspectUsbButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:text="Inspect USB" />
+
+            <Button
+                android:id="@+id/copyDiagButton"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:text="Copy Log" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/liveTelemetryText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@color/ota_surface"
+            android:fontFamily="monospace"
+            android:padding="12dp"
+            android:textColor="@color/ota_accent_soft"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/descriptorDumpText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@color/ota_surface_alt"
+            android:fontFamily="monospace"
+            android:padding="12dp"
+            android:textColor="@color/ota_text_secondary"
+            android:textSize="11sp" />
+
+    </LinearLayout>
+</ScrollView>

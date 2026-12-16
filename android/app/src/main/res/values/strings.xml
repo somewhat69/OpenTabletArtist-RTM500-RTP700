@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OpenTabletArtist</string>
+    <string name="title_config">Tablet Config</string>
+    <string name="title_diagnostics">USB Diagnostics</string>
+    <string name="status_idle">No Huion RTM-500 / RTP-700 detected over OTG</string>
+    <string name="btn_grant_usb">Grant USB</string>
+    <string name="btn_grant_shizuku">Grant Shizuku</string>
+    <string name="btn_start_driver">Start Driver (/dev/uhid)</string>
+    <string name="btn_stop_driver">Stop Driver</string>
+    <string name="btn_open_config">Tablet, Area, Pressure &amp; Strip</string>
+    <string name="btn_open_diagnostics">Diagnostics &amp; Live Log</string>
+</resources>

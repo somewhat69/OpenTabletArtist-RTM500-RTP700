@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ota_bg">#16111C</color>
+    <color name="ota_surface">#221A2B</color>
+    <color name="ota_surface_alt">#2D2238</color>
+    <color name="ota_border">#443354</color>
+    <color name="ota_accent">#EC4899</color>
+    <color name="ota_accent_soft">#F472B6</color>
+    <color name="ota_accent_muted">#33EC4899</color>
+    <color name="ota_text_primary">#F8F5FA</color>
+    <color name="ota_text_secondary">#B8ACC6</color>
+    <color name="ota_success">#10B981</color>
+    <color name="ota_warning">#F59E0B</color>
+    <color name="ota_error">#EF4444</color>
+</resources>
