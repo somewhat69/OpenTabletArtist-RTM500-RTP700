@@ -602,7 +602,7 @@ class TabletService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("OpenTabletArtist RTM-500/RTP-700")
             .setContentText(contentText)
-            .setSmallIcon(android.R.drawable.stat_sys_edit)
+            .setSmallIcon(io.github.opentabletartist.android.R.drawable.ic_tablet_notif)
             .setContentIntent(openIntent)
             .setOngoing(true)
             .build()
