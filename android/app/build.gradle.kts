@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.opentabletartist.android"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.87.9"
+        versionCode = 2
+        versionName = "0.87.10"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

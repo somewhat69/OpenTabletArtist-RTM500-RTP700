@@ -88,7 +88,13 @@ class MainActivity : AppCompatActivity() {
                     action = TabletService.ACTION_START
                     activeDevice?.let { putExtra(TabletService.EXTRA_DEVICE_NAME, it.deviceName) }
                 }
-                ContextCompat.startForegroundService(this, intent)
+                runCatching {
+                    ContextCompat.startForegroundService(this, intent)
+                }.onFailure { err ->
+                    val msg = "Service start failed: ${err.javaClass.simpleName}: ${err.message}"
+                    binding.driverStatusText.text = msg
+                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                }
             }
         }
 
@@ -125,13 +131,18 @@ class MainActivity : AppCompatActivity() {
         permissionReceiver = discovery.registerPermissionReceiver { dev, granted ->
             Toast.makeText(
                 this,
-                if (granted) "USB permission granted." else "USB permission denied.",
-                Toast.LENGTH_SHORT
+                if (granted) "USB permission granted." else "USB permission denied — check HyperOS OTG / popup permission.",
+                Toast.LENGTH_LONG
             ).show()
             scanDevices(if (granted) "USB permitted" else "USB denied")
             if (granted) maybeAutoStartDriver(dev)
         }
         scanDevices("Refreshed")
+    }
+
+    override fun onResume() {
+        super.onResume()
+        scanDevices("Resumed")
     }
 
     override fun onStop() {
@@ -170,13 +181,15 @@ class MainActivity : AppCompatActivity() {
         if (TabletService.driverState.value.running) return
         if (!discovery.hasPermission(device) || !shizukuBackend.hasShizukuPermission()) return
 
-        ContextCompat.startForegroundService(
-            this,
-            Intent(this, TabletService::class.java).apply {
-                action = TabletService.ACTION_START
-                putExtra(TabletService.EXTRA_DEVICE_NAME, device.deviceName)
-            }
-        )
+        runCatching {
+            ContextCompat.startForegroundService(
+                this,
+                Intent(this, TabletService::class.java).apply {
+                    action = TabletService.ACTION_START
+                    putExtra(TabletService.EXTRA_DEVICE_NAME, device.deviceName)
+                }
+            )
+        }
     }
 
     private fun scanDevices(reason: String) {

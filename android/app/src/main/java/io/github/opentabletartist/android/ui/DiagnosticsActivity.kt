@@ -61,6 +61,7 @@ class DiagnosticsActivity : AppCompatActivity() {
             TabletService.driverState.collectLatest { st ->
                 binding.liveTelemetryText.text = buildString {
                     appendLine("Running: ${st.running}")
+                    appendLine("Status: ${st.statusMessage}")
                     appendLine("Model: ${st.detectedModel.displayName} (${st.detectedModel.keyCount} keys)")
                     if (st.firmwareName.isNotBlank()) appendLine("Firmware: ${st.firmwareName}")
                     appendLine("Limits: ${st.maxX}×${st.maxY} (%.1f×%.1f mm), MaxP=${st.maxPressure}".format(st.widthMm, st.heightMm))

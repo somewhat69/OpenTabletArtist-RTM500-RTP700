@@ -12,6 +12,12 @@ import rikka.shizuku.Shizuku
  */
 class ShizukuUhidBackend {
 
+    data class StartResult(
+        val success: Boolean,
+        val modeLabel: String,
+        val detail: String
+    )
+
     @Volatile
     private var uhidService: IUhidService? = null
 
@@ -33,14 +39,14 @@ class ShizukuUhidBackend {
             if (service != null && service.pingBinder()) {
                 uhidService = IUhidService.Stub.asInterface(service)
                 bound = true
-                onStateChanged?.invoke(true, "Shizuku /dev/uhid connected")
+                onStateChanged?.invoke(true, "Shizuku service connected")
             }
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
             uhidService = null
             bound = false
-            onStateChanged?.invoke(false, "Shizuku /dev/uhid disconnected")
+            onStateChanged?.invoke(false, "Shizuku service disconnected")
         }
     }
 
@@ -68,7 +74,7 @@ class ShizukuUhidBackend {
             return
         }
         if (isConnected()) {
-            callback(true, "Shizuku /dev/uhid already connected.")
+            callback(true, "Shizuku service already connected.")
             return
         }
         runCatching {
@@ -84,9 +90,27 @@ class ShizukuUhidBackend {
         bind(callback)
     }
 
-    fun createVirtualTablet(maxX: Int, maxY: Int, maxPressure: Int): Boolean {
-        val svc = uhidService ?: return false
-        return runCatching { svc.createDevice(maxX, maxY, maxPressure) }.getOrDefault(false)
+    fun startVirtualDevice(
+        maxX: Int,
+        maxY: Int,
+        maxPressure: Int,
+        screenWidth: Int,
+        screenHeight: Int,
+        backendPreference: Int = UhidUserService.PREF_AUTO
+    ): StartResult {
+        val svc = uhidService ?: return StartResult(false, "Disconnected", "Shizuku UserService is null.")
+        return runCatching {
+            val raw = svc.startVirtualDevice(maxX, maxY, maxPressure, screenWidth, screenHeight, backendPreference)
+                ?: "ERR:Null response from UserService"
+            when {
+                raw.startsWith("OK:UHID:") -> StartResult(true, "/dev/uhid", raw.removePrefix("OK:UHID:"))
+                raw.startsWith("OK:INJECT:") -> StartResult(true, "Shizuku InputManager", raw.removePrefix("OK:INJECT:"))
+                raw.startsWith("ERR:") -> StartResult(false, "Blocked", raw.removePrefix("ERR:"))
+                else -> StartResult(false, "Error", raw)
+            }
+        }.getOrElse { err ->
+            StartResult(false, "IPC Error", "${err.javaClass.simpleName}: ${err.message}")
+        }
     }
 
     fun sendStylus(

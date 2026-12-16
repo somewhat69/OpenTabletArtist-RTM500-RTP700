@@ -139,7 +139,11 @@ class TabletService : Service() {
                 userStopped = false
                 rebindAttempts = 0
                 val deviceName = intent?.getStringExtra(EXTRA_DEVICE_NAME)
-                startForegroundWithNotification("Starting OpenTabletArtist driver...")
+                val fgsError = startForegroundSafely("Starting OpenTabletArtist driver...")
+                if (fgsError != null) {
+                    failAndStop(fgsError)
+                    return START_NOT_STICKY
+                }
                 startDriver(deviceName)
             }
         }
@@ -196,13 +200,20 @@ class TabletService : Service() {
 
             if (readerJob?.isActive == true && transport.isOpen) {
                 serviceScope.launch(Dispatchers.IO) {
-                    val recreated = uhidBackend.createVirtualTablet(activeMaxX, activeMaxY, activeMaxPressure)
-                    if (recreated) {
-                        val recoveredMsg = "Active: ${activeModel.displayName} recovered at ${nowTime()}"
+                    val dm = resources.displayMetrics
+                    val res = uhidBackend.startVirtualDevice(
+                        activeMaxX,
+                        activeMaxY,
+                        activeMaxPressure,
+                        dm.widthPixels,
+                        dm.heightPixels
+                    )
+                    if (res.success) {
+                        val recoveredMsg = "Active: ${activeModel.displayName} recovered (${res.modeLabel}) at ${nowTime()}"
                         updateState(running = true, message = recoveredMsg)
                         updateNotification(recoveredMsg)
                     } else {
-                        failAndStop("Failed to recreate /dev/uhid after rebind (${nowTime()})")
+                        failAndStop("Rebind failed (${nowTime()}): ${res.detail}")
                     }
                 }
             } else {
@@ -263,9 +274,16 @@ class TabletService : Service() {
             activeHeightMm = heightMm
             activeMaxPressure = maxPressure
 
-            val created = uhidBackend.createVirtualTablet(maxX, maxY, maxPressure)
-            if (!created) {
-                failAndStop("Failed to create /dev/uhid device.")
+            val dm = resources.displayMetrics
+            val startRes = uhidBackend.startVirtualDevice(
+                maxX,
+                maxY,
+                maxPressure,
+                dm.widthPixels,
+                dm.heightPixels
+            )
+            if (!startRes.success) {
+                failAndStop(startRes.detail)
                 return@launch
             }
 
@@ -275,7 +293,6 @@ class TabletService : Service() {
                 return@launch
             }
 
-            val dm = resources.displayMetrics
             val coordMapper = CoordinateMapper(
                 tabletMaxX = maxX,
                 tabletMaxY = maxY,
@@ -283,7 +300,7 @@ class TabletService : Service() {
                 screenHeight = dm.heightPixels
             )
 
-            val activeMsg = "Active: ${detected.displayName} (${maxX}×${maxY}, ${detected.keyCount} keys) via /dev/uhid"
+            val activeMsg = "Active: ${detected.displayName} (${maxX}×${maxY}, ${detected.keyCount} keys) via ${startRes.modeLabel}"
             updateState(running = true, message = activeMsg)
             updateNotification(activeMsg)
 
@@ -608,16 +625,21 @@ class TabletService : Service() {
             .build()
     }
 
-    private fun startForegroundWithNotification(contentText: String) {
+    private fun startForegroundSafely(contentText: String): String? {
         val notif = buildNotification(contentText)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID,
-                notif,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notif)
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notif,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notif)
+            }
+            null
+        }.getOrElse { err ->
+            "FGS blocked (${err.javaClass.simpleName}: ${err.message})"
         }
     }
 

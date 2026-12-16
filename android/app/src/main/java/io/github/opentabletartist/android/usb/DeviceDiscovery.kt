@@ -58,7 +58,8 @@ class DeviceDiscovery(private val context: Context) {
             }
         }
         val filter = IntentFilter(ACTION_USB_PERMISSION)
-        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        // Use RECEIVER_EXPORTED so OEM/HyperOS UsbPermissionActivity broadcasts are never dropped on API 34-36.
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
         return receiver
     }
 
