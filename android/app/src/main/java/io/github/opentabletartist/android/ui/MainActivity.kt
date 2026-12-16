@@ -203,9 +203,10 @@ class MainActivity : AppCompatActivity() {
         val permitted = selected != null && discovery.hasPermission(selected)
         binding.permissionButton.isEnabled = selected != null && !permitted
 
-        val huionInput = InputDevice.getDeviceIds().mapNotNull { id ->
-            InputDevice.getDevice(id)
-        }.firstOrNull { it.vendorId == DeviceDiscovery.HUION_VENDOR_ID }
+        val huionInput = InputDevice.getDeviceIds()
+            .asList()
+            .mapNotNull { id -> InputDevice.getDevice(id) }
+            .firstOrNull { dev -> dev.vendorId == DeviceDiscovery.HUION_VENDOR_ID }
 
         binding.usbStatusText.text = when {
             huion.isNotEmpty() -> {

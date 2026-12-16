@@ -83,8 +83,10 @@ class DiagnosticsActivity : AppCompatActivity() {
                     }
 
                     appendLine("\n=== Android InputDevices (External / Stylus / Vendor!=0) ===")
-                    val inputs = InputDevice.getDeviceIds().mapNotNull { InputDevice.getDevice(it) }
-                    val external = inputs.filter { it.vendorId != 0 || it.isExternal }
+                    val inputs = InputDevice.getDeviceIds()
+                        .asList()
+                        .mapNotNull { id -> InputDevice.getDevice(id) }
+                    val external = inputs.filter { d -> d.vendorId != 0 || d.isExternal }
                     if (external.isEmpty()) {
                         appendLine("(none detected)")
                     } else {
