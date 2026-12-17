@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -99,11 +100,27 @@ class DiagnosticsActivity : AppCompatActivity() {
                     }
                 }
             }
-            binding.descriptorDumpText.text = localReport
+            val shizukuRunning = shizukuBackend.isShizukuRunning()
+            val shizukuPermitted = shizukuBackend.hasShizukuPermission()
+            binding.descriptorDumpText.text =
+                "$localReport\n\n=== Shizuku ===\nRunning=$shizukuRunning Permitted=$shizukuPermitted\nBinding UserService..."
 
-            if (shizukuBackend.hasShizukuPermission()) {
+            if (shizukuPermitted) {
+                var finished = false
+                val timeoutJob = uiScope.launch {
+                    delay(4500)
+                    if (!finished) {
+                        binding.descriptorDumpText.text =
+                            "$localReport\n\n=== Shizuku ===\nRunning=$shizukuRunning Permitted=$shizukuPermitted\n" +
+                            "TIMED OUT waiting for Shizuku UserService (4.5s).\n" +
+                            "Tip on HyperOS A16: update Shizuku app to v13.6.0+, set Shizuku Battery=No restrictions, " +
+                            "and toggle OpenTabletArtist Off->On in Shizuku."
+                    }
+                }
                 shizukuBackend.bind { connected, msg ->
                     if (!connected) {
+                        finished = true
+                        timeoutJob.cancel()
                         binding.descriptorDumpText.text = "$localReport\n\n=== Shizuku ===\n$msg"
                         return@bind
                     }
@@ -111,12 +128,16 @@ class DiagnosticsActivity : AppCompatActivity() {
                         val kernelText = withContext(Dispatchers.IO) {
                             shizukuBackend.runKernelDiagnostics()
                         }
+                        finished = true
+                        timeoutJob.cancel()
                         binding.descriptorDumpText.text = "$localReport\n\n$kernelText"
                         shizukuBackend.unbind()
                     }
                 }
             } else {
-                binding.descriptorDumpText.text = "$localReport\n\n=== Shizuku ===\nShizuku not permitted."
+                binding.descriptorDumpText.text =
+                    "$localReport\n\n=== Shizuku ===\nRunning=$shizukuRunning Permitted=$shizukuPermitted\n" +
+                    "Shizuku not running or not permitted."
             }
         }
     }

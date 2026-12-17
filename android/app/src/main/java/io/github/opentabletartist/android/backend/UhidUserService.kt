@@ -259,11 +259,19 @@ class UhidUserService : IUhidService.Stub() {
         }.getOrElse { "unreadable: ${it.message}" }
         appendLine(inputProc)
 
-        appendLine("\n=== Probe /dev/uhid & INJECT_EVENTS ===")
+        appendLine("\n=== Probe /dev/uhid, /dev/hidraw*, /dev/bus/usb & INJECT_EVENTS ===")
         val uhidProbe = runCatching {
             java.io.RandomAccessFile("/dev/uhid", "rw").use { "OK (rw opened)" }
         }.getOrElse { "${it.javaClass.simpleName}: ${it.message}" }
         appendLine("/dev/uhid open: $uhidProbe")
+
+        val hidrawFiles = java.io.File("/dev").listFiles { _, name -> name.startsWith("hidraw") }.orEmpty()
+        for (hf in hidrawFiles) {
+            val res = runCatching {
+                java.io.RandomAccessFile(hf, "rw").use { "OK (rw)" }
+            }.getOrElse { "${it.javaClass.simpleName}: ${it.message}" }
+            appendLine("${hf.absolutePath} open: $res")
+        }
 
         val inj = AndroidInputInjector(1000, 1000, 8191, 1080, 2400)
         val injErr = inj.probeAvailability()
