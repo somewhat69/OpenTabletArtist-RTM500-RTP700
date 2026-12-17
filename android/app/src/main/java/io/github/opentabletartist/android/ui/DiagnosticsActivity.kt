@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.view.InputDevice
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import io.github.opentabletartist.android.backend.ShizukuProcessFallback
 import io.github.opentabletartist.android.backend.ShizukuUhidBackend
 import io.github.opentabletartist.android.databinding.ActivityDiagnosticsBinding
 import io.github.opentabletartist.android.service.TabletService
@@ -108,20 +109,32 @@ class DiagnosticsActivity : AppCompatActivity() {
             if (shizukuPermitted) {
                 var finished = false
                 val timeoutJob = uiScope.launch {
-                    delay(4500)
+                    delay(2500)
                     if (!finished) {
                         binding.descriptorDumpText.text =
                             "$localReport\n\n=== Shizuku ===\nRunning=$shizukuRunning Permitted=$shizukuPermitted\n" +
-                            "TIMED OUT waiting for Shizuku UserService (4.5s).\n" +
-                            "Tip on HyperOS A16: update Shizuku app to v13.6.0+, set Shizuku Battery=No restrictions, " +
-                            "and toggle OpenTabletArtist Off->On in Shizuku."
+                            "UserService timed out (2.5s) — running Shizuku.newProcess fallback probe..."
+                        val fallbackReport = withContext(Dispatchers.IO) {
+                            ShizukuProcessFallback.runProbe(applicationInfo.sourceDir)
+                        }
+                        if (!finished) {
+                            finished = true
+                            binding.descriptorDumpText.text =
+                                "$localReport\n\n=== Shizuku (newProcess fallback) ===\n$fallbackReport"
+                        }
                     }
                 }
-                shizukuBackend.bind { connected, msg ->
+                shizukuBackend.bind(allowPipeFallback = false) { connected, msg ->
                     if (!connected) {
                         finished = true
                         timeoutJob.cancel()
-                        binding.descriptorDumpText.text = "$localReport\n\n=== Shizuku ===\n$msg"
+                        uiScope.launch {
+                            val fallbackReport = withContext(Dispatchers.IO) {
+                                ShizukuProcessFallback.runProbe(applicationInfo.sourceDir)
+                            }
+                            binding.descriptorDumpText.text =
+                                "$localReport\n\n=== Shizuku ($msg) ===\n$fallbackReport"
+                        }
                         return@bind
                     }
                     uiScope.launch {

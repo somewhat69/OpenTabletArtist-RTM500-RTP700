@@ -3,12 +3,16 @@ package io.github.opentabletartist.android.backend
 import android.content.ComponentName
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import io.github.opentabletartist.android.BuildConfig
 import rikka.shizuku.Shizuku
 
 /**
- * Client-side manager binding to UhidUserService over Shizuku IPC.
+ * Client-side manager connecting to UhidUserService via Shizuku IPC,
+ * automatically falling back to `Shizuku.newProcess` + StandaloneDaemonMain pipe bridge
+ * when Android 16's UserServiceStarter fails/times out.
  */
 class ShizukuUhidBackend {
 
@@ -24,6 +28,15 @@ class ShizukuUhidBackend {
     @Volatile
     private var bound: Boolean = false
 
+    @Volatile
+    private var pipeSession: ShizukuProcessFallback.PipeSession? = null
+
+    @Volatile
+    private var usePipeFallback: Boolean = false
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var bindTimeoutRunnable: Runnable? = null
+    private var cachedApkPath: String = ""
     private var onStateChanged: ((Boolean, String) -> Unit)? = null
 
     private val userServiceArgs = Shizuku.UserServiceArgs(
@@ -36,9 +49,11 @@ class ShizukuUhidBackend {
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            cancelBindTimeout()
             if (service != null && service.pingBinder()) {
                 uhidService = IUhidService.Stub.asInterface(service)
                 bound = true
+                usePipeFallback = false
                 onStateChanged?.invoke(true, "Shizuku service connected")
             }
         }
@@ -65,29 +80,55 @@ class ShizukuUhidBackend {
         }
     }
 
-    fun isConnected(): Boolean = bound && uhidService != null
+    fun isConnected(): Boolean = (bound && uhidService != null) || pipeSession != null
 
-    fun bind(callback: (Boolean, String) -> Unit) {
+    fun bind(
+        apkPath: String = "",
+        allowPipeFallback: Boolean = true,
+        callback: (Boolean, String) -> Unit
+    ) {
+        if (apkPath.isNotBlank()) cachedApkPath = apkPath
         onStateChanged = callback
         if (!hasShizukuPermission()) {
             callback(false, "Shizuku permission not granted.")
             return
         }
-        if (isConnected()) {
+        if (bound && uhidService != null) {
             callback(true, "Shizuku service already connected.")
             return
         }
+
+        cancelBindTimeout()
+        if (allowPipeFallback && cachedApkPath.isNotBlank()) {
+            val timeout = Runnable {
+                if (!bound && uhidService == null) {
+                    usePipeFallback = true
+                    callback(true, "Shizuku pipe fallback active (UserService bind timed out)")
+                }
+            }
+            bindTimeoutRunnable = timeout
+            mainHandler.postDelayed(timeout, USER_SERVICE_TIMEOUT_MS)
+        }
+
         runCatching {
             Shizuku.bindUserService(userServiceArgs, serviceConnection)
         }.onFailure { err ->
-            callback(false, "Failed to bind Shizuku UserService: ${err.message}")
+            cancelBindTimeout()
+            if (allowPipeFallback && cachedApkPath.isNotBlank()) {
+                usePipeFallback = true
+                callback(true, "Shizuku pipe fallback active (${err.message})")
+            } else {
+                callback(false, "Failed to bind Shizuku UserService: ${err.message}")
+            }
         }
     }
 
-    fun rebind(callback: (Boolean, String) -> Unit) {
+    fun rebind(apkPath: String = "", callback: (Boolean, String) -> Unit) {
         uhidService = null
         bound = false
-        bind(callback)
+        pipeSession?.close()
+        pipeSession = null
+        bind(apkPath, allowPipeFallback = true, callback = callback)
     }
 
     fun startVirtualDevice(
@@ -98,19 +139,36 @@ class ShizukuUhidBackend {
         screenHeight: Int,
         backendPreference: Int = UhidUserService.PREF_AUTO
     ): StartResult {
-        val svc = uhidService ?: return StartResult(false, "Disconnected", "Shizuku UserService is null.")
-        return runCatching {
-            val raw = svc.startVirtualDevice(maxX, maxY, maxPressure, screenWidth, screenHeight, backendPreference)
-                ?: "ERR:Null response from UserService"
-            when {
-                raw.startsWith("OK:UHID:") -> StartResult(true, "/dev/uhid", raw.removePrefix("OK:UHID:"))
-                raw.startsWith("OK:INJECT:") -> StartResult(true, "Shizuku InputManager", raw.removePrefix("OK:INJECT:"))
-                raw.startsWith("ERR:") -> StartResult(false, "Blocked", raw.removePrefix("ERR:"))
-                else -> StartResult(false, "Error", raw)
-            }
-        }.getOrElse { err ->
-            StartResult(false, "IPC Error", "${err.javaClass.simpleName}: ${err.message}")
+        val svc = uhidService
+        if (svc != null && !usePipeFallback) {
+            return parseStartResult(
+                runCatching {
+                    svc.startVirtualDevice(maxX, maxY, maxPressure, screenWidth, screenHeight, backendPreference)
+                        ?: "ERR:Null response from UserService"
+                }.getOrElse { err ->
+                    "ERR:${err.javaClass.simpleName}: ${err.message}"
+                }
+            )
         }
+
+        if (cachedApkPath.isBlank()) {
+            return StartResult(false, "Disconnected", "Missing APK path for pipe fallback.")
+        }
+
+        pipeSession?.close()
+        pipeSession = null
+        val (session, raw) = ShizukuProcessFallback.startPipeBridge(
+            cachedApkPath, maxX, maxY, maxPressure, screenWidth, screenHeight, backendPreference
+        )
+        pipeSession = session
+        return parseStartResult(raw)
+    }
+
+    private fun parseStartResult(raw: String): StartResult = when {
+        raw.startsWith("OK:UHID:") -> StartResult(true, "/dev/uhid", raw.removePrefix("OK:UHID:"))
+        raw.startsWith("OK:INJECT:") -> StartResult(true, "Shizuku InputManager", raw.removePrefix("OK:INJECT:"))
+        raw.startsWith("ERR:") -> StartResult(false, "Blocked", raw.removePrefix("ERR:"))
+        else -> StartResult(false, "Error", raw)
     }
 
     fun sendStylus(
@@ -124,26 +182,45 @@ class ShizukuUhidBackend {
         btn1: Boolean,
         btn2: Boolean
     ) {
-        runCatching {
-            uhidService?.sendStylusReport(x, y, pressure, tiltX, tiltY, inRange, tipDown, btn1, btn2)
+        val svc = uhidService
+        if (svc != null && !usePipeFallback) {
+            runCatching {
+                svc.sendStylusReport(x, y, pressure, tiltX, tiltY, inRange, tipDown, btn1, btn2)
+            }
+        } else {
+            pipeSession?.sendStylus(x, y, pressure, tiltX, tiltY, inRange, tipDown, btn1, btn2)
         }
     }
 
     fun sendMouse(buttonMask: Int, dx: Int = 0, dy: Int = 0, wheelDelta: Int = 0) {
-        runCatching { uhidService?.sendMouseReport(buttonMask, dx, dy, wheelDelta) }
+        val svc = uhidService
+        if (svc != null && !usePipeFallback) {
+            runCatching { svc.sendMouseReport(buttonMask, dx, dy, wheelDelta) }
+        } else {
+            pipeSession?.sendMouse(buttonMask, dx, dy, wheelDelta)
+        }
     }
 
     fun sendKey(modifiers: Int, hidKeyCode: Int) {
-        runCatching { uhidService?.sendKeyboardReport(modifiers, hidKeyCode) }
+        val svc = uhidService
+        if (svc != null && !usePipeFallback) {
+            runCatching { svc.sendKeyboardReport(modifiers, hidKeyCode) }
+        } else {
+            pipeSession?.sendKey(modifiers, hidKeyCode)
+        }
     }
 
     fun runKernelDiagnostics(): String {
-        val svc = uhidService ?: return "Shizuku service not bound yet."
+        val svc = uhidService ?: return "Shizuku UserService not bound."
         return runCatching { svc.runKernelDiagnostics() ?: "Empty response" }
             .getOrElse { "IPC failed: ${it.javaClass.simpleName}: ${it.message}" }
     }
 
     fun unbind() {
+        cancelBindTimeout()
+        pipeSession?.close()
+        pipeSession = null
+        usePipeFallback = false
         runCatching { uhidService?.destroyDevice() }
         if (bound) {
             runCatching { Shizuku.unbindUserService(userServiceArgs, serviceConnection, true) }
@@ -152,7 +229,13 @@ class ShizukuUhidBackend {
         bound = false
     }
 
+    private fun cancelBindTimeout() {
+        bindTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+        bindTimeoutRunnable = null
+    }
+
     companion object {
         const val REQUEST_CODE_SHIZUKU = 5007
+        private const val USER_SERVICE_TIMEOUT_MS = 2500L
     }
 }

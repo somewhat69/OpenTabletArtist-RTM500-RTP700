@@ -185,7 +185,7 @@ class TabletService : Service() {
             }
         )
 
-        uhidBackend.bind { connected, msg ->
+        uhidBackend.bind(applicationInfo.sourceDir) { connected, msg ->
             handleShizukuState(device, connected, msg)
         }
     }
@@ -232,7 +232,7 @@ class TabletService : Service() {
             rebindJob = serviceScope.launch {
                 delay(REBIND_BACKOFF_MS)
                 if (!userStopped && transport.isOpen) {
-                    uhidBackend.rebind { reconnected, rebindMsg ->
+                    uhidBackend.rebind(applicationInfo.sourceDir) { reconnected, rebindMsg ->
                         handleShizukuState(device, reconnected, rebindMsg)
                     }
                 }
