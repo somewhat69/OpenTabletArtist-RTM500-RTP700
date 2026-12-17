@@ -681,9 +681,9 @@ public class TabletDetailViewModelTests
 
         var penGenTab = vm.PenButtonAppTabs.First(t => t.Key == "general");
         penGenTab.PickCommand.Execute(penGenTab);
-        var browser = vm.PenButtonPresets.First(p => p.Preset.Id == "pen-browser");
-        await browser.PickCommand.ExecuteAsync(browser);
-        Assert.True(browser.IsSelected);
+        var penBrowser = vm.PenButtonPresets.First(p => p.Preset.Id == "pen-browser");
+        await penBrowser.PickCommand.ExecuteAsync(penBrowser);
+        Assert.True(penBrowser.IsSelected);
         Assert.True(vm.PenButtonRows[0].IsShortcut);
         Assert.Equal("Right click", vm.PenButtonRows[0].Summary);
         Assert.False(vm.PenButtonRows[0].HasWarning);
