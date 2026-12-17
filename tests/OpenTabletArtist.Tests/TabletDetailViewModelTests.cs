@@ -674,9 +674,20 @@ public class TabletDetailViewModelTests
         Assert.Equal("B", vm.PenButtonRows[0].Summary);
         Assert.Equal("E", vm.PenButtonRows[1].Summary);
 
-        // General Native Default
+        // General Native Default stays adaptive Barrel Switch; all Menu/Right-Click presets use Mouse Right click.
+        Assert.All(
+            ButtonPresets.PenPresets.Where(p => p.Id != "pen-native"),
+            p => Assert.DoesNotContain(p.Slots, s => s.UseDefaultAction));
+
         var penGenTab = vm.PenButtonAppTabs.First(t => t.Key == "general");
         penGenTab.PickCommand.Execute(penGenTab);
+        var browser = vm.PenButtonPresets.First(p => p.Preset.Id == "pen-browser");
+        await browser.PickCommand.ExecuteAsync(browser);
+        Assert.True(browser.IsSelected);
+        Assert.True(vm.PenButtonRows[0].IsShortcut);
+        Assert.Equal("Right click", vm.PenButtonRows[0].Summary);
+        Assert.False(vm.PenButtonRows[0].HasWarning);
+
         var native = vm.PenButtonPresets.First(p => p.Preset.Id == "pen-native");
         await native.PickCommand.ExecuteAsync(native);
         Assert.True(native.IsSelected);

@@ -249,8 +249,8 @@ public static class ButtonPresets
             "B1: Eraser (E) · B2: Undo (Ctrl + Z) · B3: Hold Eyedropper (Alt).",
             [PenPresetSlot.Key("E"), PenPresetSlot.Key("Z", ctrl: true), PenPresetSlot.AltHold()]),
         new("pen-ps-menu-pan", "photoshop", "Menu + Pan",
-            "B1: Default (Barrel / Right-Click) · B2: Pan (Space) · B3: Eraser (E).",
-            [PenPresetSlot.Default(), PenPresetSlot.Key("Space"), PenPresetSlot.Key("E")]),
+            "B1: Right Click (Context Menu) · B2: Pan (Space) · B3: Eraser (E).",
+            [PenPresetSlot.Mouse("Right"), PenPresetSlot.Key("Space"), PenPresetSlot.Key("E")]),
         new("pen-ps-retouch", "photoshop", "Picker + Swap Color",
             "B1: Hold Eyedropper (Alt) · B2: Swap FG/BG Colors (X) · B3: Deselect (Ctrl + D).",
             [PenPresetSlot.AltHold(), PenPresetSlot.Key("X"), PenPresetSlot.Key("D", ctrl: true)]),
@@ -269,8 +269,8 @@ public static class ButtonPresets
             "B1: Swap Main/Sub Color (X) · B2: Undo (Ctrl + Z) · B3: Pan (Space).",
             [PenPresetSlot.Key("X"), PenPresetSlot.Key("Z", ctrl: true), PenPresetSlot.Key("Space")]),
         new("pen-csp-menu-picker", "csp", "Menu + Eyedropper",
-            "B1: Default (Right-Click Menu) · B2: Hold Eyedropper (Alt) · B3: Pan (Space).",
-            [PenPresetSlot.Default(), PenPresetSlot.AltHold(), PenPresetSlot.Key("Space")]),
+            "B1: Right Click (Context Menu) · B2: Hold Eyedropper (Alt) · B3: Pan (Space).",
+            [PenPresetSlot.Mouse("Right"), PenPresetSlot.AltHold(), PenPresetSlot.Key("Space")]),
 
         // Blender
         new("pen-blender-color-undo", "blender", "Sample Color + Undo",
@@ -286,8 +286,8 @@ public static class ButtonPresets
             "B1: Brush Radius (F) · B2: Brush Strength (Shift + F) · B3: Undo (Ctrl + Z).",
             [PenPresetSlot.Key("F"), PenPresetSlot.Key("F", shift: true), PenPresetSlot.Key("Z", ctrl: true)]),
         new("pen-blender-menu-undo", "blender", "Menu + Undo",
-            "B1: Default (Context Menu) · B2: Undo (Ctrl + Z) · B3: Sample Color (Shift + X).",
-            [PenPresetSlot.Default(), PenPresetSlot.Key("Z", ctrl: true), PenPresetSlot.Key("X", shift: true)]),
+            "B1: Right Click (Context Menu) · B2: Undo (Ctrl + Z) · B3: Sample Color (Shift + X).",
+            [PenPresetSlot.Mouse("Right"), PenPresetSlot.Key("Z", ctrl: true), PenPresetSlot.Key("X", shift: true)]),
 
         // GIMP
         new("pen-gimp-erase-picker", "gimp", "Erase + Color Picker",
@@ -300,8 +300,8 @@ public static class ButtonPresets
             "B1: Swap Colors (X) · B2: Undo (Ctrl + Z) · B3: Eraser (Shift + E).",
             [PenPresetSlot.Key("X"), PenPresetSlot.Key("Z", ctrl: true), PenPresetSlot.Key("E", shift: true)]),
         new("pen-gimp-default-undo", "gimp", "Menu + Undo",
-            "B1: Default (Context Menu) · B2: Undo (Ctrl + Z) · B3: Pan (Space).",
-            [PenPresetSlot.Default(), PenPresetSlot.Key("Z", ctrl: true), PenPresetSlot.Key("Space")]),
+            "B1: Right Click (Context Menu) · B2: Undo (Ctrl + Z) · B3: Pan (Space).",
+            [PenPresetSlot.Mouse("Right"), PenPresetSlot.Key("Z", ctrl: true), PenPresetSlot.Key("Space")]),
 
         // Aseprite
         new("pen-ase-erase-picker", "aseprite", "Erase + Eyedropper",
@@ -325,8 +325,8 @@ public static class ButtonPresets
             "B1: Move Tool (V) · B2: Pen Tool (P) · B3: Undo (Ctrl + Z).",
             [PenPresetSlot.Key("V"), PenPresetSlot.Key("P"), PenPresetSlot.Key("Z", ctrl: true)]),
         new("pen-figma-default-pan", "figma", "Menu + Pan",
-            "B1: Default (Context Menu) · B2: Pan (Space) · B3: Undo (Ctrl + Z).",
-            [PenPresetSlot.Default(), PenPresetSlot.Key("Space"), PenPresetSlot.Key("Z", ctrl: true)]),
+            "B1: Right Click (Context Menu) · B2: Pan (Space) · B3: Undo (Ctrl + Z).",
+            [PenPresetSlot.Mouse("Right"), PenPresetSlot.Key("Space"), PenPresetSlot.Key("Z", ctrl: true)]),
         new("pen-figma-copy-paste", "figma", "Copy + Paste",
             "B1: Copy (Ctrl + C) · B2: Paste (Ctrl + V) · B3: Undo (Ctrl + Z).",
             [PenPresetSlot.Key("C", ctrl: true), PenPresetSlot.Key("V", ctrl: true), PenPresetSlot.Key("Z", ctrl: true)]),
@@ -336,8 +336,8 @@ public static class ButtonPresets
             "Windows Ink Barrel Switch (or Right / Middle Click in Mouse Press Mode) on all pen buttons.",
             [PenPresetSlot.Default(), PenPresetSlot.Default(), PenPresetSlot.Default()]),
         new("pen-browser", "general", "Browser Back",
-            "B1: Default (Right-Click / Menu) · B2: Back (Alt + Left) · B3: Copy (Ctrl + C).",
-            [PenPresetSlot.Default(), PenPresetSlot.Key("Left", alt: true), PenPresetSlot.Key("C", ctrl: true)]),
+            "B1: Right Click (Context Menu) · B2: Back (Alt + Left) · B3: Copy (Ctrl + C).",
+            [PenPresetSlot.Mouse("Right"), PenPresetSlot.Key("Left", alt: true), PenPresetSlot.Key("C", ctrl: true)]),
         new("pen-desktop", "general", "Copy & Paste",
             "B1: Copy (Ctrl + C) · B2: Paste (Ctrl + V) · B3: Undo (Ctrl + Z).",
             [PenPresetSlot.Key("C", ctrl: true), PenPresetSlot.Key("V", ctrl: true), PenPresetSlot.Key("Z", ctrl: true)]),
@@ -345,8 +345,8 @@ public static class ButtonPresets
             "B1: Undo (Ctrl + Z) · B2: Redo (Ctrl + Y) · B3: Enter.",
             [PenPresetSlot.Key("Z", ctrl: true), PenPresetSlot.Key("Y", ctrl: true), PenPresetSlot.Key("Enter")]),
         new("pen-tabs", "general", "New + Close Tab",
-            "B1: Default (Right-Click / Menu) · B2: New Tab (Ctrl + T) · B3: Close Tab (Ctrl + W).",
-            [PenPresetSlot.Default(), PenPresetSlot.Key("T", ctrl: true), PenPresetSlot.Key("W", ctrl: true)]),
+            "B1: Right Click (Context Menu) · B2: New Tab (Ctrl + T) · B3: Close Tab (Ctrl + W).",
+            [PenPresetSlot.Mouse("Right"), PenPresetSlot.Key("T", ctrl: true), PenPresetSlot.Key("W", ctrl: true)]),
     ];
 
     public static string DescribeForButtonCount(string description, int maxSlots, int buttonCount)
