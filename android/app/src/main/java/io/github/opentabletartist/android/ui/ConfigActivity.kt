@@ -8,12 +8,15 @@ import android.view.Gravity
 import android.view.View
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
+import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import io.github.opentabletartist.android.R
 import io.github.opentabletartist.android.config.DeviceProfile
 import io.github.opentabletartist.android.config.ProfileStore
 import io.github.opentabletartist.android.databinding.ActivityConfigBinding
@@ -47,59 +50,84 @@ class ConfigActivity : AppCompatActivity() {
     private val keySpinners = LinkedHashMap<String, Spinner>()
     private val savedKeyValues = LinkedHashMap<String, String>()
     private var currentArea: ActiveAreaConfig = ActiveAreaConfig.FULL
-    private var suppressChanges = false
+    private var suppressDepth = 0
+
+    private val isSuppressed: Boolean
+        get() = suppressDepth > 0
+
+    private inline fun suppressingChanges(block: () -> Unit) {
+        suppressDepth++
+        try {
+            block()
+        } finally {
+            suppressDepth = (suppressDepth - 1).coerceAtLeast(0)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        binding = ActivityConfigBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        UiInsets.applySystemBarInsets(binding.root)
+        try {
+            binding = ActivityConfigBinding.inflate(layoutInflater)
+            setContentView(binding.root)
+            UiInsets.applySystemBarInsets(binding.root)
 
-        profileStore = ProfileStore(this)
-        val profile = profileStore.load()
-        savedKeyValues.putAll(profile.keyBindings)
+            profileStore = ProfileStore(this)
+            val profile = profileStore.load()
+            savedKeyValues.putAll(profile.keyBindings)
 
-        setupSpinners()
-        setupListeners()
-        applyProfileToUi(profile)
+            setupSpinners()
+            setupListeners()
+            applyProfileToUi(profile)
+        } catch (t: Throwable) {
+            showCrashFallback(t)
+        }
     }
 
+    private fun showCrashFallback(t: Throwable) {
+        val trace = android.util.Log.getStackTraceString(t)
+        val scroll = ScrollView(this).apply { setBackgroundColor(0xFF16111C.toInt()) }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(36, 48, 36, 48)
+        }
+        val title = TextView(this).apply {
+            text = "Config screen error (tap Copy to share)"
+            textSize = 18f
+            setTextColor(0xFFEC4899.toInt())
+        }
+        val copyBtn = Button(this).apply {
+            text = "Copy Crash Stack"
+            setOnClickListener {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("Config Crash", trace))
+                Toast.makeText(this@ConfigActivity, "Copied crash trace", Toast.LENGTH_SHORT).show()
+            }
+        }
+        val body = TextView(this).apply {
+            text = trace
+            textSize = 12f
+            setTextColor(0xFFF8F5FA.toInt())
+        }
+        box.addView(title)
+        box.addView(copyBtn)
+        box.addView(body)
+        scroll.addView(box)
+        setContentView(scroll)
+        UiInsets.applySystemBarInsets(scroll)
+    }
+
+    private fun makeSpinnerAdapter(items: List<String>): ArrayAdapter<String> =
+        ArrayAdapter(this, R.layout.spinner_item_ota, items).apply {
+            setDropDownViewResource(R.layout.spinner_item_ota)
+        }
+
     private fun setupSpinners() {
-        binding.modelSpinner.adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            modelSelectors.map { it.label }
-        )
-
-        binding.rotationSpinner.adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            rotationOptions.map { it.second }
-        )
-
-        binding.pointerModeSpinner.adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            pointerModes.map { it.label }
-        )
-
-        binding.touchStripSpinner.adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            stripModes.map { it.label }
-        )
-
-        val penAdapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            allPresets.map { it.label }
-        )
-        binding.penB1Spinner.adapter = penAdapter
-        binding.penB2Spinner.adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            allPresets.map { it.label }
-        )
+        binding.modelSpinner.adapter = makeSpinnerAdapter(modelSelectors.map { it.label })
+        binding.rotationSpinner.adapter = makeSpinnerAdapter(rotationOptions.map { it.second })
+        binding.pointerModeSpinner.adapter = makeSpinnerAdapter(pointerModes.map { it.label })
+        binding.touchStripSpinner.adapter = makeSpinnerAdapter(stripModes.map { it.label })
+        binding.penB1Spinner.adapter = makeSpinnerAdapter(allPresets.map { it.label })
+        binding.penB2Spinner.adapter = makeSpinnerAdapter(allPresets.map { it.label })
     }
 
     private fun rebuildKeySpinners(keyCount: Int, modelLabel: String) {
@@ -126,22 +154,19 @@ class ConfigActivity : AppCompatActivity() {
             val label = TextView(this).apply {
                 text = keyName
                 width = (68 * resources.displayMetrics.density).toInt()
+                setTextColor(0xFFF8F5FA.toInt())
                 setTypeface(null, android.graphics.Typeface.BOLD)
             }
             val spinner = Spinner(this).apply {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                adapter = ArrayAdapter(
-                    this@ConfigActivity,
-                    android.R.layout.simple_spinner_dropdown_item,
-                    keyOnlyPresets.map { it.label }
-                )
+                adapter = makeSpinnerAdapter(keyOnlyPresets.map { it.label })
             }
             val targetId = savedKeyValues[keyName] ?: DeviceProfile.ActionPreset.NONE.id
             val presetIdx = keyOnlyPresets.indexOfFirst { it.id == targetId }.coerceAtLeast(0)
             spinner.setSelection(presetIdx, false)
             spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
-                    if (!suppressChanges) {
+                    if (!isSuppressed && pos in keyOnlyPresets.indices) {
                         savedKeyValues[keyName] = keyOnlyPresets[pos].id
                         saveLive()
                     }
@@ -160,13 +185,15 @@ class ConfigActivity : AppCompatActivity() {
     private fun setupListeners() {
         val simpleSpinnerSave = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
-                if (suppressChanges) return
+                if (isSuppressed) return
                 if (parent == binding.modelSpinner) {
                     updateModelPreviewAndKeys()
-                } else if (parent == binding.rotationSpinner) {
+                } else if (parent == binding.rotationSpinner && pos in rotationOptions.indices) {
                     val deg = rotationOptions[pos].first
-                    if (deg == 180) binding.invertKeysCheckBox.isChecked = true
-                    else if (deg == 0) binding.invertKeysCheckBox.isChecked = false
+                    suppressingChanges {
+                        if (deg == 180) binding.invertKeysCheckBox.isChecked = true
+                        else if (deg == 0) binding.invertKeysCheckBox.isChecked = false
+                    }
                     binding.activeAreaPreview.rotationDegrees = deg
                 }
                 saveLive()
@@ -182,15 +209,15 @@ class ConfigActivity : AppCompatActivity() {
         binding.penB1Spinner.onItemSelectedListener = simpleSpinnerSave
         binding.penB2Spinner.onItemSelectedListener = simpleSpinnerSave
 
-        binding.invertKeysCheckBox.setOnCheckedChangeListener { _, _ -> if (!suppressChanges) saveLive() }
-        binding.autoStartCheckBox.setOnCheckedChangeListener { _, _ -> if (!suppressChanges) saveLive() }
+        binding.invertKeysCheckBox.setOnCheckedChangeListener { _, _ -> if (!isSuppressed) saveLive() }
+        binding.autoStartCheckBox.setOnCheckedChangeListener { _, _ -> if (!isSuppressed) saveLive() }
         binding.motionTouchCheckBox.setOnCheckedChangeListener { _, _ ->
             updateMotionLabels()
-            if (!suppressChanges) saveLive()
+            if (!isSuppressed) saveLive()
         }
         binding.cutBelowMinCheckBox.setOnCheckedChangeListener { _, _ ->
             updateCurvePreview()
-            if (!suppressChanges) saveLive()
+            if (!isSuppressed) saveLive()
         }
 
         val seekSave = object : SeekBar.OnSeekBarChangeListener {
@@ -205,7 +232,7 @@ class ConfigActivity : AppCompatActivity() {
                     binding.outputMaxSeekBar, binding.pressureSmoothSeekBar, binding.positionSmoothSeekBar ->
                         updateCurvePreview()
                 }
-                if (!suppressChanges) saveLive()
+                if (!isSuppressed) saveLive()
             }
 
             override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
@@ -231,7 +258,7 @@ class ConfigActivity : AppCompatActivity() {
         binding.activeAreaPreview.onAreaDragged = { dragged ->
             currentArea = dragged
             syncSeekBarsFromArea()
-            if (!suppressChanges) saveLive()
+            if (!isSuppressed) saveLive()
         }
 
         binding.areaFullButton.setOnClickListener {
@@ -243,7 +270,7 @@ class ConfigActivity : AppCompatActivity() {
         binding.areaMatchAspectButton.setOnClickListener {
             val model = resolveEffectiveModel()
             val dm = resources.displayMetrics
-            val rot = rotationOptions[binding.rotationSpinner.selectedItemPosition].first
+            val rot = rotationOptions.getOrElse(binding.rotationSpinner.selectedItemPosition) { 0 to "" }.first
             currentArea = ActiveAreaConfig.matchScreenAspect(
                 tabletWidthMm = model.widthMm,
                 tabletHeightMm = model.heightMm,
@@ -290,13 +317,13 @@ class ConfigActivity : AppCompatActivity() {
     }
 
     private fun applyCurvePreset(softness: Float, inMin: Float, inMax: Float, outMax: Float, cut: Boolean) {
-        suppressChanges = true
-        binding.softnessSeekBar.progress = ((softness + 0.9f) * 100f).roundToInt().coerceIn(0, 180)
-        binding.inputMinSeekBar.progress = (inMin * 100f).roundToInt().coerceIn(0, 95)
-        binding.inputMaxSeekBar.progress = ((inMax - 0.05f) * 100f).roundToInt().coerceIn(0, 95)
-        binding.outputMaxSeekBar.progress = (outMax * 100f).roundToInt().coerceIn(5, 100)
-        binding.cutBelowMinCheckBox.isChecked = cut
-        suppressChanges = false
+        suppressingChanges {
+            binding.softnessSeekBar.progress = ((softness + 0.9f) * 100f).roundToInt().coerceIn(0, 180)
+            binding.inputMinSeekBar.progress = (inMin * 100f).roundToInt().coerceIn(0, 95)
+            binding.inputMaxSeekBar.progress = ((inMax - 0.05f) * 100f).roundToInt().coerceIn(0, 95)
+            binding.outputMaxSeekBar.progress = (outMax * 100f).roundToInt().coerceIn(5, 100)
+            binding.cutBelowMinCheckBox.isChecked = cut
+        }
         updateCurvePreview()
         saveLive()
     }
@@ -329,14 +356,14 @@ class ConfigActivity : AppCompatActivity() {
 
     private fun syncSeekBarsFromArea() {
         val a = currentArea.sanitized()
-        suppressChanges = true
-        binding.areaWidthSeekBar.progress = ((a.widthFrac * 100f).roundToInt() - 10).coerceIn(0, 90)
-        binding.areaHeightSeekBar.progress = ((a.heightFrac * 100f).roundToInt() - 10).coerceIn(0, 90)
-        val maxLeft = (1f - a.widthFrac).coerceAtLeast(0.0001f)
-        val maxTop = (1f - a.heightFrac).coerceAtLeast(0.0001f)
-        binding.areaXSeekBar.progress = ((a.leftFrac / maxLeft) * 100f).roundToInt().coerceIn(0, 100)
-        binding.areaYSeekBar.progress = ((a.topFrac / maxTop) * 100f).roundToInt().coerceIn(0, 100)
-        suppressChanges = false
+        suppressingChanges {
+            binding.areaWidthSeekBar.progress = ((a.widthFrac * 100f).roundToInt() - 10).coerceIn(0, 90)
+            binding.areaHeightSeekBar.progress = ((a.heightFrac * 100f).roundToInt() - 10).coerceIn(0, 90)
+            val maxLeft = (1f - a.widthFrac).coerceAtLeast(0.0001f)
+            val maxTop = (1f - a.heightFrac).coerceAtLeast(0.0001f)
+            binding.areaXSeekBar.progress = ((a.leftFrac / maxLeft) * 100f).roundToInt().coerceIn(0, 100)
+            binding.areaYSeekBar.progress = ((a.topFrac / maxTop) * 100f).roundToInt().coerceIn(0, 100)
+        }
         updateAreaLabels()
     }
 
@@ -408,53 +435,51 @@ class ConfigActivity : AppCompatActivity() {
     }
 
     private fun applyProfileToUi(profile: DeviceProfile) {
-        suppressChanges = true
+        suppressingChanges {
+            val modelIdx = modelSelectors.indexOf(profile.modelSelector).coerceAtLeast(0)
+            binding.modelSpinner.setSelection(modelIdx, false)
 
-        val modelIdx = modelSelectors.indexOf(profile.modelSelector).coerceAtLeast(0)
-        binding.modelSpinner.setSelection(modelIdx, false)
+            val rotIdx = rotationOptions.indexOfFirst { it.first == profile.rotationDegrees }.coerceAtLeast(0)
+            binding.rotationSpinner.setSelection(rotIdx, false)
 
-        val rotIdx = rotationOptions.indexOfFirst { it.first == profile.rotationDegrees }.coerceAtLeast(0)
-        binding.rotationSpinner.setSelection(rotIdx, false)
+            binding.pointerModeSpinner.setSelection(pointerModes.indexOf(profile.pointerMode).coerceAtLeast(0), false)
+            binding.sensitivitySeekBar.progress = ((profile.pointerSensitivity * 100f).roundToInt() - 25).coerceIn(0, 275)
+            updateSensitivityLabel()
 
-        binding.pointerModeSpinner.setSelection(pointerModes.indexOf(profile.pointerMode).coerceAtLeast(0), false)
-        binding.sensitivitySeekBar.progress = ((profile.pointerSensitivity * 100f).roundToInt() - 25).coerceIn(0, 275)
-        updateSensitivityLabel()
+            binding.invertKeysCheckBox.isChecked = profile.invertKeyOrder
+            binding.autoStartCheckBox.isChecked = profile.autoStartOnUsbAttach
 
-        binding.invertKeysCheckBox.isChecked = profile.invertKeyOrder
-        binding.autoStartCheckBox.isChecked = profile.autoStartOnUsbAttach
+            currentArea = profile.toActiveArea()
+            binding.activeAreaPreview.rotationDegrees = profile.rotationDegrees
+            updateModelPreviewAndKeys()
 
-        currentArea = profile.toActiveArea()
-        binding.activeAreaPreview.rotationDegrees = profile.rotationDegrees
-        updateModelPreviewAndKeys()
+            binding.penB1Spinner.setSelection(
+                allPresets.indexOfFirst { it.id == profile.penB1Action }.coerceAtLeast(0),
+                false
+            )
+            binding.penB2Spinner.setSelection(
+                allPresets.indexOfFirst { it.id == profile.penB2Action }.coerceAtLeast(0),
+                false
+            )
 
-        binding.penB1Spinner.setSelection(
-            allPresets.indexOfFirst { it.id == profile.penB1Action }.coerceAtLeast(0),
-            false
-        )
-        binding.penB2Spinner.setSelection(
-            allPresets.indexOfFirst { it.id == profile.penB2Action }.coerceAtLeast(0),
-            false
-        )
+            binding.touchStripSpinner.setSelection(
+                stripModes.indexOf(profile.touchStripMode).coerceAtLeast(0),
+                false
+            )
+            binding.motionTouchCheckBox.isChecked = profile.enableMotionTouch
+            binding.motionSpeedSeekBar.progress = ((profile.motionTouchSpeed * 100f).roundToInt() - 25).coerceIn(0, 475)
+            binding.motionGlideSeekBar.progress = (profile.motionTouchGlide * 100f).roundToInt().coerceIn(0, 400)
+            updateMotionLabels()
 
-        binding.touchStripSpinner.setSelection(
-            stripModes.indexOf(profile.touchStripMode).coerceAtLeast(0),
-            false
-        )
-        binding.motionTouchCheckBox.isChecked = profile.enableMotionTouch
-        binding.motionSpeedSeekBar.progress = ((profile.motionTouchSpeed * 100f).roundToInt() - 25).coerceIn(0, 475)
-        binding.motionGlideSeekBar.progress = (profile.motionTouchGlide * 100f).roundToInt().coerceIn(0, 400)
-        updateMotionLabels()
-
-        binding.softnessSeekBar.progress = ((profile.pressureSoftness + 0.9f) * 100f).roundToInt().coerceIn(0, 180)
-        binding.inputMinSeekBar.progress = (profile.pressureInputMin * 100f).roundToInt().coerceIn(0, 95)
-        binding.inputMaxSeekBar.progress = ((profile.pressureInputMax - 0.05f) * 100f).roundToInt().coerceIn(0, 95)
-        binding.outputMaxSeekBar.progress = (profile.pressureOutputMax * 100f).roundToInt().coerceIn(5, 100)
-        binding.cutBelowMinCheckBox.isChecked = profile.pressureCutBelowMin
-        binding.pressureSmoothSeekBar.progress = (profile.pressureSmoothing * 100f).roundToInt().coerceIn(0, 50)
-        binding.positionSmoothSeekBar.progress = (profile.positionSmoothing * 100f).roundToInt().coerceIn(0, 25)
-        updateCurvePreview()
-
-        suppressChanges = false
+            binding.softnessSeekBar.progress = ((profile.pressureSoftness + 0.9f) * 100f).roundToInt().coerceIn(0, 180)
+            binding.inputMinSeekBar.progress = (profile.pressureInputMin * 100f).roundToInt().coerceIn(0, 95)
+            binding.inputMaxSeekBar.progress = ((profile.pressureInputMax - 0.05f) * 100f).roundToInt().coerceIn(0, 95)
+            binding.outputMaxSeekBar.progress = (profile.pressureOutputMax * 100f).roundToInt().coerceIn(5, 100)
+            binding.cutBelowMinCheckBox.isChecked = profile.pressureCutBelowMin
+            binding.pressureSmoothSeekBar.progress = (profile.pressureSmoothing * 100f).roundToInt().coerceIn(0, 50)
+            binding.positionSmoothSeekBar.progress = (profile.positionSmoothing * 100f).roundToInt().coerceIn(0, 25)
+            updateCurvePreview()
+        }
     }
 
     private fun readProfileFromUi(): DeviceProfile {
