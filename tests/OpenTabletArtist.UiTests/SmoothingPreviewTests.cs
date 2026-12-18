@@ -79,7 +79,10 @@ public class SmoothingPreviewTests
         var data = new FakeDeviceData();
         data.DigitizerSpecs["Test Tablet"] = new TabletDigitizerSpec(100, 50, 2000, 1000);   // one raw unit, one pixel
         var vm = new TabletDetailViewModel(profile, new Settings { Profiles = new ProfileCollection { profile } },
-            applyAction: _ => Task.FromResult(SettingsApplyOutcome.Live), deviceData: data, displays: () => []);
+            applyAction: _ => Task.FromResult(SettingsApplyOutcome.Live), deviceData: data)
+        {
+            Displays = [],
+        };
         var view = new PenDetailView { DataContext = vm };
         var window = new Window { Content = view, Width = 1232, Height = 600 };
         window.Show();
