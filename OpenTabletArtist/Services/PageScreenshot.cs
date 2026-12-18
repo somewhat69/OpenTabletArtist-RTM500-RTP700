@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media.Imaging;
@@ -9,6 +10,12 @@ namespace OpenTabletArtist.Services;
 
 /// <summary>Which image format(s) the developer screenshot aids write. Default is <see cref="PNG"/>.</summary>
 public enum ScreenshotFormat { PNG, JPG, Both }
+
+/// <summary>Outcome of pressing the on-page Capture button.</summary>
+public readonly record struct CaptureResult(int SavedFiles, bool Copied)
+{
+    public bool AnySucceeded => SavedFiles > 0 || Copied;
+}
 
 /// <summary>
 /// Renders app controls to image files for the developer screenshot aids (#437). Captures the live visual
@@ -43,13 +50,45 @@ public static class PageScreenshot
     /// yet). Used by the sweep, where the folder already carries the timestamp.</summary>
     public static int RenderTo(Control visual, double scale, string baseName, string dir, ScreenshotFormat format)
     {
-        if (visual.Bounds.Width < 1 || visual.Bounds.Height < 1) return 0;
+        using var rtb = RenderBitmap(visual, scale);
+        return rtb == null ? 0 : SaveFormats(rtb, baseName, dir, format);
+    }
+
+    /// <summary>Render <paramref name="visual"/> once and apply whichever actions the user enabled
+    /// (saving to <c>Pictures\OpenTabletArtist</c> and/or copying the image to the clipboard).</summary>
+    public static CaptureResult Capture(Control visual, double scale, string suffix, ScreenshotFormat format,
+        bool saveToFile, bool copyToClipboard)
+    {
+        if (!saveToFile && !copyToClipboard) return new CaptureResult(0, false);
+        using var rtb = RenderBitmap(visual, scale);
+        if (rtb == null) return new CaptureResult(0, false);
+
+        int saved = saveToFile
+            ? SaveFormats(rtb, $"OTA-{suffix}-{DateTime.Now:yyyyMMdd-HHmmss}", Directory(), format)
+            : 0;
+        bool copied = copyToClipboard && CopyToClipboard(rtb);
+        return new CaptureResult(saved, copied);
+    }
+
+    /// <summary>Render <paramref name="visual"/> to a timestamped file in the base folder, in the requested
+    /// format(s); returns the number of files written. The <paramref name="suffix"/> keeps a burst from
+    /// colliding within the same second. Used by tests and callers that always save.</summary>
+    public static int Render(Control visual, double scale, string suffix, ScreenshotFormat format) =>
+        Capture(visual, scale, suffix, format, saveToFile: true, copyToClipboard: false).SavedFiles;
+
+    private static RenderTargetBitmap? RenderBitmap(Control visual, double scale)
+    {
+        if (visual.Bounds.Width < 1 || visual.Bounds.Height < 1) return null;
         var pixels = new PixelSize(
             Math.Max(1, (int)Math.Ceiling(visual.Bounds.Width * scale)),
             Math.Max(1, (int)Math.Ceiling(visual.Bounds.Height * scale)));
-        using var rtb = new RenderTargetBitmap(pixels, new Vector(96 * scale, 96 * scale));
+        var rtb = new RenderTargetBitmap(pixels, new Vector(96 * scale, 96 * scale));
         rtb.Render(visual);
+        return rtb;
+    }
 
+    private static int SaveFormats(RenderTargetBitmap rtb, string baseName, string dir, ScreenshotFormat format)
+    {
         int saved = 0;
         if (format is ScreenshotFormat.PNG or ScreenshotFormat.Both)
         {
@@ -64,11 +103,26 @@ public static class PageScreenshot
         return saved;
     }
 
-    /// <summary>Render <paramref name="visual"/> to a timestamped file in the base folder, in the requested
-    /// format(s); returns the number of files written. The <paramref name="suffix"/> keeps a burst from
-    /// colliding within the same second. Used by the on-page Capture button.</summary>
-    public static int Render(Control visual, double scale, string suffix, ScreenshotFormat format) =>
-        RenderTo(visual, scale, $"OTA-{suffix}-{DateTime.Now:yyyyMMdd-HHmmss}", Directory(), format);
+    private static bool CopyToClipboard(RenderTargetBitmap rtb)
+    {
+        using var png = new MemoryStream();
+        rtb.Save(png, PngBitmapEncoderOptions.Default);
+        png.Position = 0;
+        using var decoded = SKBitmap.Decode(png);
+        if (decoded == null || decoded.Width <= 0 || decoded.Height <= 0) return false;
+
+        using var bgraBitmap = decoded.ColorType == SKColorType.Bgra8888
+            ? null : decoded.Copy(SKColorType.Bgra8888);
+        var source = bgraBitmap ?? decoded;
+        var src = source.GetPixels();
+        if (src == IntPtr.Zero) return false;
+
+        int w = source.Width, h = source.Height, stride = w * 4, srcStride = source.RowBytes;
+        var bgra = new byte[stride * h];
+        for (int y = 0; y < h; y++)
+            Marshal.Copy(src + (nint)((long)y * srcStride), bgra, y * stride, stride);
+        return ClipboardImage.CopyBgra(bgra, w, h);
+    }
 
     // Re-encodes through SkiaSharp (already referenced for the Test-tab paint surface) for JPEG. The PNG
     // round-trip is fine for a developer aid.

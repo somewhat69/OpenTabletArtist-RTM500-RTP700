@@ -257,6 +257,14 @@
                                      Description="Show a small Capture page button in the bottom footer bar, so you can screenshot whichever page you're currently viewing."
                                      IsChecked="{Binding Settings.OnPageScreenshot}" />
 
+                    <c:ToggleSetting Label="Save capture to file"
+                                     Description="Save the captured page image to Pictures\OpenTabletArtist when Capture page is pressed."
+                                     IsChecked="{Binding Settings.CaptureSaveToFile}" />
+
+                    <c:ToggleSetting Label="Copy capture to clipboard"
+                                     Description="Copy the captured page image to the system clipboard when Capture page is pressed."
+                                     IsChecked="{Binding Settings.CaptureCopyToClipboard}" />
+
                     <TextBlock x:Name="ScreenshotStatus" TextWrapping="Wrap"
                                Foreground="{DynamicResource TextMutedBrush}" IsVisible="False" />
                 </StackPanel>

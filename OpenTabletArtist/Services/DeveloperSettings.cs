@@ -20,6 +20,8 @@ public sealed partial class DeveloperSettings : ObservableObject
     private const string CutBelowKey = "developer.showCutBelowMinimum";
     private const string CardRoleTagsKey = "developer.showCardRoleTags";
     private const string ScreenshotFormatKey = "developer.screenshotFormat";
+    private const string CaptureSaveToFileKey = "developer.captureSaveToFile";
+    private const string CaptureCopyToClipboardKey = "developer.captureCopyToClipboard";
 
     private readonly bool _loading;
 
@@ -34,6 +36,8 @@ public sealed partial class DeveloperSettings : ObservableObject
         ShowCardRoleTags = AppSettings.Get(CardRoleTagsKey) == "true";
         ScreenshotFormat = Enum.TryParse<ScreenshotFormat>(AppSettings.Get(ScreenshotFormatKey), out var fmt)
             ? fmt : ScreenshotFormat.PNG;
+        CaptureSaveToFile = AppSettings.Get(CaptureSaveToFileKey) != "false";
+        CaptureCopyToClipboard = AppSettings.Get(CaptureCopyToClipboardKey) == "true";
         _loading = false;
     }
 
@@ -57,6 +61,10 @@ public sealed partial class DeveloperSettings : ObservableObject
     /// <summary>Image format the screenshot aids write (#437). PNG by default; JPG or both are options for
     /// smaller files / attachments.</summary>
     [ObservableProperty] private ScreenshotFormat _screenshotFormat = ScreenshotFormat.PNG;
+    /// <summary>Whether pressing the on-page Capture button saves the screenshot to disk (Pictures\OpenTabletArtist).</summary>
+    [ObservableProperty] private bool _captureSaveToFile = true;
+    /// <summary>Whether pressing the on-page Capture button copies the screenshot image to the clipboard.</summary>
+    [ObservableProperty] private bool _captureCopyToClipboard;
 
     /// <summary>The format choices for the screenshot dropdown.</summary>
     public ScreenshotFormat[] ScreenshotFormatOptions { get; } =
@@ -95,7 +103,7 @@ public sealed partial class DeveloperSettings : ObservableObject
     public static bool AffectsHealth(string? propertyName) =>
         propertyName is not (nameof(ShowFiltersTab) or nameof(ShowJsonTab) or nameof(ShowDiagnosticsTab) or nameof(OnPageScreenshot)
                              or nameof(ShowCutBelowMinimum) or nameof(ShowCardRoleTags)
-                             or nameof(ScreenshotFormat));
+                             or nameof(ScreenshotFormat) or nameof(CaptureSaveToFile) or nameof(CaptureCopyToClipboard));
 
     /// <summary>
     /// Assert the settings pause, to look at how one renders (#developer-pause).
@@ -158,6 +166,16 @@ public sealed partial class DeveloperSettings : ObservableObject
     partial void OnScreenshotFormatChanged(ScreenshotFormat value)
     {
         if (!_loading) AppSettings.Set(ScreenshotFormatKey, value.ToString());
+    }
+
+    partial void OnCaptureSaveToFileChanged(bool value)
+    {
+        if (!_loading) AppSettings.Set(CaptureSaveToFileKey, value ? "true" : "false");
+    }
+
+    partial void OnCaptureCopyToClipboardChanged(bool value)
+    {
+        if (!_loading) AppSettings.Set(CaptureCopyToClipboardKey, value ? "true" : "false");
     }
 
     /// <summary>Turn off the induced-warning flag of the given severity — the synthetic issue's Fix

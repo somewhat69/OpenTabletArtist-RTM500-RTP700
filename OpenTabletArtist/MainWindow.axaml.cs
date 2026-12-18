@@ -167,23 +167,40 @@ public partial class MainWindow : Window
     // The footer's on-page capture control: render whatever page is currently shown.
     private void OnCapturePage(object? sender, RoutedEventArgs e)
     {
-        var saved = RootVisual is { } v
-            ? PageScreenshot.Render(v, RenderScaling, "page", DeveloperSettings.Instance.ScreenshotFormat)
-            : 0;
-        _ = FlashCaptureButton(saved > 0);
+        var ds = DeveloperSettings.Instance;
+        var result = RootVisual is { } v
+            ? PageScreenshot.Capture(v, RenderScaling, "page", ds.ScreenshotFormat,
+                ds.CaptureSaveToFile, ds.CaptureCopyToClipboard)
+            : default;
+
+        if (ds.CaptureCopyToClipboard && !result.Copied)
+            ProfileToast.Show(ClipboardImage.FailureHint, "IconAlert");
+
+        var (ok, label) = FlashOutcome(ds.CaptureSaveToFile, ds.CaptureCopyToClipboard, result);
+        _ = FlashCaptureButton(ok, label);
+    }
+
+    internal static (bool Ok, string Label) FlashOutcome(bool saveRequested, bool copyRequested, CaptureResult result)
+    {
+        if (!saveRequested && !copyRequested) return (false, "Off");
+        if (result.SavedFiles > 0 && result.Copied) return (true, "Saved & copied");
+        if (result.Copied && !saveRequested) return (true, "Copied");
+        if (result.SavedFiles > 0 && !copyRequested) return (true, "Saved");
+        if (result.SavedFiles > 0) return (true, "Saved");
+        return (false, "Failed");
     }
 
     // Briefly confirm the capture on the button itself (no room for a status line in the footer).
-    private async Task FlashCaptureButton(bool ok)
+    private async Task FlashCaptureButton(bool ok, string label)
     {
         var original = CapturePageButton.Content;
-        CapturePageButton.Content = FlashContent(ok);
+        CapturePageButton.Content = FlashContent(ok, label);
         await Task.Delay(1100);
         CapturePageButton.Content = original;
     }
 
-    // Icon + label ("Saved"/"Failed") built in code, since the content is swapped transiently (#551).
-    private static Control FlashContent(bool ok)
+    // Icon + label built in code, since the content is swapped transiently (#551).
+    private static Control FlashContent(bool ok, string label)
     {
         var brushKey = ok ? "TextPrimaryBrush" : "ErrorBrush"; // #593: success is the check icon, not green
         var brush = Application.Current?.TryFindResource(brushKey, out var b) == true && b is IBrush ib
@@ -198,7 +215,7 @@ public partial class MainWindow : Window
             {
                 new PathIcon { Data = geo, Width = 13, Height = 13, Foreground = brush,
                                VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center },
-                new TextBlock { Text = ok ? "Saved" : "Failed", Foreground = brush,
+                new TextBlock { Text = label, Foreground = brush,
                                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center },
             },
         };

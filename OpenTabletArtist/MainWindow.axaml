@@ -132,7 +132,7 @@
                 <Button x:Name="CapturePageButton" Click="OnCapturePage"
                         Theme="{StaticResource GhostButton}" Padding="14,5"
                         Content="Capture page" VerticalAlignment="Center"
-                        ToolTip.Tip="Save a PNG of the current page to Pictures\OpenTabletArtist" />
+                        ToolTip.Tip="Capture the current page (save to file and/or copy to clipboard — configure in Developer → Screenshots)" />
             </Border>
         </Grid>
     </Grid>
