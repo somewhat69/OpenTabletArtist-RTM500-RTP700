@@ -211,7 +211,7 @@ public class WindowsArm64PenPointerTests : IDisposable
         if (!OperatingSystem.IsWindows()) return;
         var profile = new Profile
         {
-            Tablet = "Huion RTP-700",
+            Tablet = "Wacom PTH-660",
             OutputMode = new PluginSettingStore(WindowsPenOutput.WinInkAbsoluteModePath) { Path = WindowsPenOutput.WinInkAbsoluteModePath },
         };
         var settings = new OpenTabletDriver.Desktop.Settings
