@@ -1002,7 +1002,17 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(RotationAvailable));
         OnPropertyChanged(nameof(CanSwitchToPenPointer));
         OnPropertyChanged(nameof(CanSwitchToWinInk));
+        OnPropertyChanged(nameof(TabletUsesTouchStrip));
+        OnPropertyChanged(nameof(WheelTabTitle));
+        OnPropertyChanged(nameof(WheelAboutHeading));
     }
+
+    public bool TabletUsesTouchStrip =>
+        TabletAboutInfo.From(_deviceData?.Tablets, _profile.Tablet ?? "")?.UsesTouchStrip
+        ?? (SupportedTabletsCatalog.TryGetUsesTouchStrip(_profile.Tablet, out var usesStrip) && usesStrip);
+
+    public string WheelTabTitle => TabletUsesTouchStrip ? "Touch Strip" : "Wheels";
+    public string WheelAboutHeading => TabletUsesTouchStrip ? "About Touch Strip" : "About Wheels";
 
     /// <summary>Rebuild the ABOUT tab's fact lists from the tablet's live specs (empty when not detected).</summary>
     private void RefreshAbout()
@@ -1920,9 +1930,10 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
                 if (savedApp != null)
                     _selectedWheelAppKeys[wi] = savedApp;
             }
+            var baseTitle = TabletUsesTouchStrip ? "Touch Strip" : "Wheel";
             list.Add(new WheelEditor(
                 wheelIndex: wi,
-                title: multi ? $"Touch Strip {w + 1}" : "Touch Strip",
+                title: multi ? $"{baseTitle} {w + 1}" : baseTitle,
                 showTitle: multi,
                 clockwise: cw, counterClockwise: ccw, buttons: buttons,
                 clockwiseThreshold: ws.CounterClockwiseActivationThreshold,       // physical CW ↔ OTD CCW

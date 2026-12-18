@@ -100,7 +100,43 @@ public class TabletAboutInfoTests
         Assert.Null(a.LpMm);         // no MaxX → not computable
         Assert.Null(a.Lpi);
         Assert.Equal(0, a.WheelCount);
+        Assert.False(a.UsesTouchStrip);
         Assert.False(a.HasTouch);
         Assert.Null(a.VendorId);
+    }
+
+    [Fact]
+    public void BuildFeatures_LabelsHuionTouchStripAsTouchStrip_AndOthersAsWheels()
+    {
+        var stripTablet = new JArray
+        {
+            new JObject
+            {
+                ["Properties"] = new JObject
+                {
+                    ["Name"] = "Huion RTP-700",
+                    ["Specifications"] = new JObject
+                    {
+                        ["Digitizer"] = new JObject { ["Width"] = 279.4, ["Height"] = 174.6, ["MaxX"] = 55880, ["MaxY"] = 34920 },
+                        ["Pen"] = new JObject { ["MaxPressure"] = 8191, ["ButtonCount"] = 2 },
+                        ["AuxiliaryButtons"] = new JObject { ["ButtonCount"] = 6 },
+                        ["Wheels"] = new JArray { new JObject { ["AbsoluteWheelMax"] = 7, ["ButtonCount"] = 0 } },
+                    },
+                    ["DigitizerIdentifiers"] = new JArray
+                    {
+                        new JObject { ["ReportParser"] = "OpenTabletDriver.Configurations.Parsers.Huion.HuionTouchStripReportParser" },
+                    },
+                },
+            },
+        };
+
+        var stripInfo = TabletAboutInfo.From(stripTablet, "Huion RTP-700")!;
+        Assert.True(stripInfo.UsesTouchStrip);
+        Assert.Contains(new TabletFact("Touch strip", "Yes"), TabletAboutFacts.BuildFeatures(stripInfo));
+        Assert.DoesNotContain(TabletAboutFacts.BuildFeatures(stripInfo), f => f.Label == "Wheels");
+
+        var wheelInfo = TabletAboutInfo.From(Tablets("Wacom Intuos Pro M"), "Wacom Intuos Pro M")!;
+        Assert.False(wheelInfo.UsesTouchStrip);
+        Assert.Contains(new TabletFact("Wheels", "Yes"), TabletAboutFacts.BuildFeatures(wheelInfo));
     }
 }

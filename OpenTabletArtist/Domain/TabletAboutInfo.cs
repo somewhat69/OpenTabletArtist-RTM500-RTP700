@@ -25,6 +25,7 @@ public sealed record TabletAboutInfo
     public uint? MouseButtons { get; init; }
     public int WheelCount { get; init; }
     public int StripCount { get; init; }
+    public bool UsesTouchStrip { get; init; }
     public bool HasTouch { get; init; }
     public int? VendorId { get; init; }
     public int? ProductId { get; init; }
@@ -111,9 +112,25 @@ public sealed record TabletAboutInfo
             MouseButtons = specs?["MouseButtons"]?["ButtonCount"]?.Value<uint>(),
             WheelCount = (specs?["Wheels"] as JArray)?.Count ?? 0,
             StripCount = (specs?["Strips"] as JArray)?.Count ?? 0,
+            UsesTouchStrip = HasTouchStripParser(props["DigitizerIdentifiers"])
+                || HasTouchStripParser(t["Identifiers"]),
             HasTouch = specs?["Touch"] is { Type: not JTokenType.Null },
             VendorId = id?["VendorID"]?.Value<int>(),
             ProductId = id?["ProductID"]?.Value<int>(),
         };
+    }
+
+    private static bool HasTouchStripParser(JToken? identifiers)
+    {
+        if (identifiers is not JArray arr) return false;
+        foreach (var entry in arr)
+        {
+            var parser = entry?["ReportParser"]?.ToString();
+            if (!string.IsNullOrEmpty(parser)
+                && (parser.Contains("TouchStrip", StringComparison.OrdinalIgnoreCase)
+                    || parser.Contains("InspiroyReportParser", StringComparison.OrdinalIgnoreCase)))
+                return true;
+        }
+        return false;
     }
 }

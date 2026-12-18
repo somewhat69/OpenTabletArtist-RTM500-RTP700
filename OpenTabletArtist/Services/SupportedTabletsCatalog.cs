@@ -32,6 +32,19 @@ public static class SupportedTabletsCatalog
     public static IReadOnlyList<SupportedTablet> All => _cache ??= Load();
 
     private static readonly Lazy<IReadOnlyDictionary<string, bool>> RotationSupport = new(() =>
+        BuildPenCapabilityMap(c => c.Specifications?.Pen is { MinRotation: not null, MaxRotation: not null } pen
+            && (long)pen.MaxRotation.Value - pen.MinRotation.Value + 1L > 1L));
+
+    private static readonly Lazy<IReadOnlyDictionary<string, bool>> TouchStripSupport = new(() =>
+        BuildPenCapabilityMap(c => (c.DigitizerIdentifiers ?? [])
+            .Any(id => IsTouchStripParser(id.ReportParser))));
+
+    private static bool IsTouchStripParser(string? parser) =>
+        !string.IsNullOrEmpty(parser)
+        && (parser.Contains("TouchStrip", StringComparison.OrdinalIgnoreCase)
+            || parser.Contains("InspiroyReportParser", StringComparison.OrdinalIgnoreCase));
+
+    private static IReadOnlyDictionary<string, bool> BuildPenCapabilityMap(Func<TabletConfiguration, bool> selector)
     {
         var map = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         try
@@ -39,17 +52,15 @@ public static class SupportedTabletsCatalog
             foreach (var c in new DeviceConfigurationProvider().TabletConfigurations)
             {
                 if (c == null || string.IsNullOrWhiteSpace(c.Name)) continue;
-                bool hasRotation = c.Specifications?.Pen is { MinRotation: not null, MaxRotation: not null } pen
-                    && (long)pen.MaxRotation.Value - pen.MinRotation.Value + 1L > 1L;
-                map[c.Name] = hasRotation;
+                map[c.Name] = selector(c);
             }
         }
         catch (Exception ex)
         {
-            AppLog.Debug("Couldn't read tablet pen rotation capabilities from embedded configurations.", ex);
+            AppLog.Debug("Couldn't read tablet capabilities from embedded configurations.", ex);
         }
         return map;
-    });
+    }
 
     /// <summary>Reports whether a built-in tablet configuration declares a barrel-rotation sensor.</summary>
     public static bool TryGetPenRotationSupport(string? tabletName, out bool supported)
@@ -60,6 +71,17 @@ public static class SupportedTabletsCatalog
             return false;
         }
         return RotationSupport.Value.TryGetValue(tabletName, out supported);
+    }
+
+    /// <summary>Reports whether a built-in tablet configuration uses a touch strip rather than a wheel.</summary>
+    public static bool TryGetUsesTouchStrip(string? tabletName, out bool usesTouchStrip)
+    {
+        if (string.IsNullOrWhiteSpace(tabletName))
+        {
+            usesTouchStrip = false;
+            return false;
+        }
+        return TouchStripSupport.Value.TryGetValue(tabletName, out usesTouchStrip);
     }
 
     private static IReadOnlyList<SupportedTablet> Load()
