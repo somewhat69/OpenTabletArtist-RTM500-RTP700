@@ -28,6 +28,7 @@ public enum TabletDetailTab
     // Pen-page pivots targeted by the artist-pen-behavior health links (#artist-pen-health).
     PenInputs,
     PenDynamics,
+    PenSmoothing,
     PenTilt,
 }
 
@@ -738,10 +739,31 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     /// reach the pointer, i.e. when the pen does not press like a mouse.</summary>
     public bool PressureAndTiltAvailable => !DisableWindowsInk;
 
+    /// <summary>The orientation tab's rotation choice can change something only when the output sends barrel
+    /// rotation to apps.</summary>
+    public bool RotationAvailable => RotationNote.Length == 0;
+
+    /// <summary>Why the orientation tab's rotation choice is greyed out, or empty when it isn't.</summary>
+    public string RotationNote => RotationNoteFor(OutputModePath, OperatingSystem.IsWindows());
+
+    /// <summary>The rule behind <see cref="RotationNote"/>, pure so it can be tested. Off Windows nothing is
+    /// said: OTD's own output decides there.</summary>
+    internal static string RotationNoteFor(string? outputModePath, bool onWindows)
+    {
+        if (!onWindows) return "";
+        if (OtdHealth.WindowsPenOutput.IsPenPointerMode(outputModePath)) return "";
+        var mode = OtdHealth.WindowsPenOutput.IsWindowsPenOutputMode(outputModePath)
+            ? "Windows Ink"
+            : "make the pen press like a mouse";
+        return $"Barrel rotation is off while set to {mode} (only Windows Pen Pointer sends it).";
+    }
+
     partial void OnDisableWindowsInkChanged(bool value)
     {
         OnPropertyChanged(nameof(PressesLikeMouse));
         OnPropertyChanged(nameof(PressureAndTiltAvailable));
+        OnPropertyChanged(nameof(RotationAvailable));
+        OnPropertyChanged(nameof(RotationNote));
         OnPropertyChanged(nameof(PressureDisabledNote));
         OnPropertyChanged(nameof(SelectedPressMode));
         if (_skipOutputModeChange || !OperatingSystem.IsWindows()) return;
@@ -1119,6 +1141,9 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TiltEnabled))]
     private bool _disableTilt;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RotationEnabled))]
+    private bool _disableRotation;
     [ObservableProperty] private bool _dragBindingsEnabled;
     private bool _skipPenInputPersist;
 
@@ -1153,6 +1178,20 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     // The tilt tab's two segments. Always executable, so the lit one is never drawn greyed out (see PenSwitchCard).
     [RelayCommand] private void TurnTiltOn() => DisableTilt = false;
     [RelayCommand] private void TurnTiltOff() => DisableTilt = true;
+
+    partial void OnDisableRotationChanged(bool value)
+    {
+        if (_skipPenInputPersist) return;
+        ActionHud.Show(value ? "Pen rotation off" : "Pen rotation on");
+        _ = ApplySettingsChange(p => p.BindingSettings.DisableRotation = value);
+    }
+
+    /// <summary>The orientation tab's rotation Enabled choice: the other side of <see cref="DisableRotation"/>.</summary>
+    public bool RotationEnabled => !DisableRotation;
+
+    // The rotation choice's two segments; always executable, for the reason given on the tilt ones.
+    [RelayCommand] private void TurnRotationOn() => DisableRotation = false;
+    [RelayCommand] private void TurnRotationOff() => DisableRotation = true;
 
     partial void OnDragBindingsEnabledChanged(bool value)
     {
@@ -1204,9 +1243,12 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         _skipPenInputPersist = true;
         DisablePressure = bindings.DisablePressure;
         DisableTilt = bindings.DisableTilt;
+        DisableRotation = bindings.DisableRotation;
         DragBindingsEnabled = bindings.EnableDragBindings;
         _skipPenInputPersist = false;
         OnPropertyChanged(nameof(PressureDisabledNote));
+        OnPropertyChanged(nameof(RotationNote));
+        OnPropertyChanged(nameof(RotationAvailable));
 
         // ExpressKeys — editable single-key bindings. While mapping is suspended we show the stashed
         // bindings (greyed) so the user still sees what will come back.
@@ -2323,10 +2365,12 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     [ObservableProperty] private double? _livePressure;
     /// <summary>Live pen position (0..1 over the full tablet area) for the active-area diagram, or
     /// null when no pen is in range. (#250)</summary>
-    [ObservableProperty] private double? _livePenX;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LivePosePrompt))]
+    private double? _livePenX;
     [ObservableProperty] private double? _livePenY;
 
-    /// <summary>The pen's live tilt, for the tilt tab's two diagrams: the direction it leans (0° toward +X,
+    /// <summary>The pen's live tilt, for the orientation tab's picture: the direction it leans (0° toward +X,
     /// increasing toward +Y) and its angle above the tablet (90° upright). Null until a report carries tilt, and
     /// after the stream stops. It is what the tablet reports, before the output stage, so it moves whether or not
     /// tilt is sent to apps.</summary>
@@ -2340,6 +2384,22 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
 
     public string LiveAzimuthText => LiveAzimuth is { } v ? $"{v:0}°" : "—";
     public string LiveAltitudeText => LiveAltitude is { } v ? $"{v:0}°" : "—";
+
+    /// <summary>The pen's live barrel rotation in degrees, for the orientation tab's picture. Null until a report
+    /// carries it (few pens do), and after the stream stops. Like the tilt, it is what the tablet reports, before
+    /// the output stage.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LiveRotationText))]
+    private double? _liveRotation;
+
+    // Rounded, then wrapped: 359.8° is 0°, never 360°.
+    public string LiveRotationText => LiveRotation is { } v ? $"{Math.Round(v) % 360:0}°" : "—";
+
+    /// <summary>What the orientation tab's picture says while it has no pose to draw: no pen has been near the tablet,
+    /// or one has and it reports neither tilt nor rotation. The picture hides it once there is a pose.</summary>
+    public string LivePosePrompt => LivePenX is null
+        ? "Bring the pen near the tablet"
+        : "This pen reports no tilt or rotation";
 
     internal void SetLiveTilt(PenSample s)
     {
@@ -2414,6 +2474,7 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         LivePenX = s.X;
         LivePenY = s.Y;
         SetLiveTilt(s);
+        LiveRotation = s.HasTwist ? s.Twist : null;
         if (s.IsDown)
         {
             double raw = Clamp01(s.Pressure);
@@ -2469,6 +2530,7 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         LivePenY = null;
         LiveAzimuth = null;
         LiveAltitude = null;
+        LiveRotation = null;
         foreach (var b in AuxButtons) b.IsPressed = false;
         foreach (var w in Wheels) w.ClearLiveState();
         _ = _penInput?.StopAsync();

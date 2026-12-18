@@ -36,10 +36,11 @@ public partial class PenDetailView : UserControl, ITabbedContent
         if (Vm != null) Vm.TabRequested += OnTabRequested;
         if (Vm?.ConsumePendingTab() is { } pending) SelectTab(pending);
 
-        // Live pen-pressure stream feeds the pressure dot + live bar on the Dynamics pivot, and the tilt tab's
-        // two diagrams; run it only while one of those pivots is selected (#102).
+        // Live pen-pressure stream feeds the pressure dot + live bar on the Dynamics pivot, the smoothing
+        // tab's canvas, and the orientation tab's 3D picture; run it only while one of those pivots is selected (#102).
         DynamicsTab.IsCheckedChanged += OnDynamicsTabChanged;
-        TiltTab.IsCheckedChanged += OnDynamicsTabChanged;
+        SmoothingTab.IsCheckedChanged += OnDynamicsTabChanged;
+        OrientationTab.IsCheckedChanged += OnDynamicsTabChanged;
         ButtonsTab.PropertyChanged += OnButtonsTabPropertyChanged;
         LeaveButtonsTabIfHidden();
         UpdateLiveInput(); // start now if we opened on the dynamics pivot
@@ -51,7 +52,8 @@ public partial class PenDetailView : UserControl, ITabbedContent
         _hostObserver.Detach();
         if (Vm != null) Vm.TabRequested -= OnTabRequested;
         DynamicsTab.IsCheckedChanged -= OnDynamicsTabChanged;
-        TiltTab.IsCheckedChanged -= OnDynamicsTabChanged;
+        SmoothingTab.IsCheckedChanged -= OnDynamicsTabChanged;
+        OrientationTab.IsCheckedChanged -= OnDynamicsTabChanged;
         ButtonsTab.PropertyChanged -= OnButtonsTabPropertyChanged;
         Vm?.StopLiveInput();
     }
@@ -74,7 +76,7 @@ public partial class PenDetailView : UserControl, ITabbedContent
     private void UpdateLiveInput()
     {
         if (Vm is not { } vm) return;
-        if (_hostObserver.IsActive && (DynamicsTab.IsChecked == true || TiltTab.IsChecked == true))
+        if (_hostObserver.IsActive && (DynamicsTab.IsChecked == true || SmoothingTab.IsChecked == true || OrientationTab.IsChecked == true))
             vm.StartLiveInput();
         else vm.StopLiveInput();
     }
@@ -97,7 +99,8 @@ public partial class PenDetailView : UserControl, ITabbedContent
             case TabletDetailTab.PenBehavior:
             case TabletDetailTab.PenInputs: MovementTab.IsChecked = true; break;
             case TabletDetailTab.PenDynamics: DynamicsTab.IsChecked = true; break;
-            case TabletDetailTab.PenTilt: TiltTab.IsChecked = true; break;
+            case TabletDetailTab.PenSmoothing: SmoothingTab.IsChecked = true; break;
+            case TabletDetailTab.PenTilt: OrientationTab.IsChecked = true; break;
         }
     }
 }

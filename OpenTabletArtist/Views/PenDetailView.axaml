@@ -54,7 +54,9 @@
                          here from the tablet page (#pen-dynamics-move); x:Name kept for the code-behind. -->
                     <RadioButton Content="Pressure" x:Name="DynamicsTab"
                                  Theme="{StaticResource PivotTab}" Margin="0,1,26,1" />
-                    <RadioButton Content="Tilt" x:Name="TiltTab"
+                    <RadioButton Content="Smoothing" x:Name="SmoothingTab"
+                                 Theme="{StaticResource PivotTab}" Margin="0,1,26,1" />
+                    <RadioButton Content="Orientation" x:Name="OrientationTab"
                                  Theme="{StaticResource PivotTab}" Margin="0,1,26,1" />
                     <RadioButton Content="Buttons" x:Name="ButtonsTab"
                                  IsVisible="{Binding HasPenButtons}"
@@ -200,78 +202,110 @@
             </WrapPanel>
         </ScrollViewer>
 
-        <!-- TILT — whether apps receive the pen's tilt: Enabled or Disabled, as one bar (the same segments as the
-             tip and eraser). Tilt reaches the pointer only when the pen presses normally (Windows Ink). When it
-             presses like a mouse the output takes none, so the choice changes nothing: the bar is greyed out,
-             with the reason beneath, rather than left looking live (#1015 follow-up). The saved value is
-             untouched, so it comes back as it was. The pressure switch is the same on the pressure tab.
-             The segments are one-way: the saved setting decides which is lit, and a click is only a command
-             (#494 for Disabled: apps receive no tilt from this tablet). -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
-                      IsVisible="{Binding #TiltTab.IsChecked}">
-            <WrapPanel ItemSpacing="32" LineSpacing="20" Margin="0,12,0,0">
+        <!-- ORIENTATION — how the pen is held. On the left, whether apps receive its tilt and its barrel rotation,
+             an Enabled / Disabled bar each (the same segments as the tip and eraser). On the right, the pen itself,
+             live and in 3D, with its three angles and raw pressure under it. -->
+        <Grid Grid.Row="1" ColumnDefinitions="240,*" ColumnSpacing="32" Margin="0,12,0,0"
+              IsVisible="{Binding #OrientationTab.IsChecked}">
 
-            <!-- 1 — the Enabled / Disabled choice. -->
-            <StackPanel Width="240" VerticalAlignment="Top">
-                <TextBlock Text="Tilt" Classes="Display section" />
-                <c:Section Margin="0,12,0,0" HorizontalAlignment="Left" Width="240">
-                    <StackPanel Spacing="12">
-                        <StackPanel Spacing="12" IsEnabled="{Binding PressureAndTiltAvailable}">
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
-                                <RadioButton Classes="segment" Content="Enabled"
-                                             IsChecked="{Binding TiltEnabled, Mode=OneWay}"
-                                             Command="{Binding TurnTiltOnCommand}" />
-                                <RadioButton Classes="segment" Content="Disabled"
-                                             IsChecked="{Binding DisableTilt, Mode=OneWay}"
-                                             Command="{Binding TurnTiltOffCommand}" />
-                            </StackPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Spacing="32">
+
+                    <StackPanel x:Name="TiltChoice" Spacing="12">
+                        <TextBlock Text="Tilt" Classes="Display section" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left"
+                                    IsEnabled="{Binding PressureAndTiltAvailable}">
+                            <RadioButton Classes="segment" Content="Enabled"
+                                         IsChecked="{Binding TiltEnabled, Mode=OneWay}"
+                                         Command="{Binding TurnTiltOnCommand}" />
+                            <RadioButton Classes="segment" Content="Disabled"
+                                         IsChecked="{Binding DisableTilt, Mode=OneWay}"
+                                         Command="{Binding TurnTiltOffCommand}" />
                         </StackPanel>
                         <TextBlock Text="Tilt is off while the pen presses like a mouse."
                                    TextWrapping="Wrap" Foreground="{DynamicResource TextMutedBrush}"
                                    IsVisible="{Binding PressesLikeMouse}" />
                     </StackPanel>
-                </c:Section>
-            </StackPanel>
 
-            <!-- 2 and 3 — the pen's tilt, live from the tablet's own reports (before the output stage, so they
-                 move even with tilt disabled): which way it leans, seen from above, and how far it is tipped
-                 over, seen from the side. The stream runs while this tab is showing (PenDetailView). -->
-            <StackPanel Width="260" VerticalAlignment="Top">
-                <TextBlock Text="Azimuth" Classes="Display section" />
-                <TextBlock Text="Which way the pen leans, seen from above." TextWrapping="Wrap" Margin="0,6,0,0"
-                           Foreground="{DynamicResource TextMutedBrush}" />
-                <c:Section Padding="12,10" Margin="0,12,0,0">
-                    <StackPanel Spacing="8" HorizontalAlignment="Center">
-                        <c:TiltAzimuthDiagram Azimuth="{Binding LiveAzimuth}" Altitude="{Binding LiveAltitude}"
-                                              TrackBrush="{DynamicResource TextMutedBrush}"
-                                              LabelBrush="{DynamicResource TextMutedBrush}"
-                                              PenBrush="{DynamicResource TextPrimaryBrush}"
-                                              AccentBrush="{DynamicResource AccentBrush}" />
-                        <TextBlock Text="{Binding LiveAzimuthText}" FontSize="17" FontWeight="SemiBold"
-                                   HorizontalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <StackPanel x:Name="RotationChoice" Spacing="12">
+                        <TextBlock Text="Rotation" Classes="Display section" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left"
+                                    IsEnabled="{Binding RotationAvailable}">
+                            <RadioButton Classes="segment" Content="Enabled"
+                                         IsChecked="{Binding RotationEnabled, Mode=OneWay}"
+                                         Command="{Binding TurnRotationOnCommand}" />
+                            <RadioButton Classes="segment" Content="Disabled"
+                                         IsChecked="{Binding DisableRotation, Mode=OneWay}"
+                                         Command="{Binding TurnRotationOffCommand}" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding RotationNote}"
+                                   TextWrapping="Wrap" Foreground="{DynamicResource TextMutedBrush}"
+                                   IsVisible="{Binding !RotationAvailable}" />
                     </StackPanel>
-                </c:Section>
-            </StackPanel>
 
-            <StackPanel Width="260" VerticalAlignment="Top">
-                <TextBlock Text="Altitude" Classes="Display section" />
-                <TextBlock Text="How far the pen is tipped over, seen from the side." TextWrapping="Wrap"
-                           Margin="0,6,0,0" Foreground="{DynamicResource TextMutedBrush}" />
-                <c:Section Padding="12,10" Margin="0,12,0,0">
-                    <StackPanel Spacing="8" HorizontalAlignment="Center">
-                        <c:TiltAltitudeDiagram Altitude="{Binding LiveAltitude}"
-                                               TrackBrush="{DynamicResource TextMutedBrush}"
-                                               LabelBrush="{DynamicResource TextMutedBrush}"
-                                               PenBrush="{DynamicResource TextPrimaryBrush}"
-                                               AccentBrush="{DynamicResource AccentBrush}" />
-                        <TextBlock Text="{Binding LiveAltitudeText}" FontSize="17" FontWeight="SemiBold"
-                                   HorizontalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
-                    </StackPanel>
-                </c:Section>
-            </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
 
-            </WrapPanel>
-        </ScrollViewer>
+            <DockPanel Grid.Column="1" VerticalAlignment="Top">
+                <Grid DockPanel.Dock="Bottom" MaxWidth="720" Margin="0,10,0,4" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                    <TextBlock Text="raw pressure" FontSize="15" VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextMutedBrush}" />
+                    <c:PressureLevelBar x:Name="RawPressureBar" Grid.Column="1" Height="18" VerticalAlignment="Center"
+                                        Raw="{Binding LivePressure}" RawBrush="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Grid.Column="2" Text="{Binding LiveInputText}" MinWidth="52" VerticalAlignment="Center"
+                               FontFamily="{DynamicResource MonoFontFamily}"
+                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                </Grid>
+                <Border DockPanel.Dock="Bottom" MaxWidth="760" Margin="0,10,0,0" BorderBrush="{DynamicResource DividerBrush}"
+                        BorderThickness="0,1,0,0" Padding="0,12,0,4">
+                    <Viewbox StretchDirection="DownOnly">
+                        <UniformGrid Columns="3" Width="720">
+                            <StackPanel Orientation="Horizontal" Spacing="14" HorizontalAlignment="Center">
+                                <c:PenAngleGlyph Kind="Azimuth" Angle="{Binding LiveAzimuth}" Altitude="{Binding LiveAltitude}"
+                                                 TrackBrush="{DynamicResource TextMutedBrush}"
+                                                 PenBrush="{DynamicResource TextPrimaryBrush}"
+                                                 ArcBrush="{DynamicResource PenAzimuthBrush}" />
+                                <StackPanel VerticalAlignment="Center" MinWidth="64">
+                                    <TextBlock Text="azimuth" FontSize="15" Foreground="{DynamicResource TextMutedBrush}" />
+                                    <TextBlock Text="{Binding LiveAzimuthText}" FontSize="26" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="14" HorizontalAlignment="Center">
+                                <c:PenAngleGlyph Kind="Altitude" Angle="{Binding LiveAltitude}"
+                                                 TrackBrush="{DynamicResource TextMutedBrush}"
+                                                 PenBrush="{DynamicResource TextPrimaryBrush}"
+                                                 ArcBrush="{DynamicResource PenAltitudeBrush}" />
+                                <StackPanel VerticalAlignment="Center" MinWidth="64">
+                                    <TextBlock Text="altitude" FontSize="15" Foreground="{DynamicResource TextMutedBrush}" />
+                                    <TextBlock Text="{Binding LiveAltitudeText}" FontSize="26" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="14" HorizontalAlignment="Center">
+                                <c:PenAngleGlyph Kind="Rotation" Angle="{Binding LiveRotation}"
+                                                 TrackBrush="{DynamicResource TextMutedBrush}"
+                                                 PenBrush="{DynamicResource TextPrimaryBrush}"
+                                                 ArcBrush="{DynamicResource PenRotationBrush}" />
+                                <StackPanel VerticalAlignment="Center" MinWidth="64">
+                                    <TextBlock Text="rotation" FontSize="15" Foreground="{DynamicResource TextMutedBrush}" />
+                                    <TextBlock Text="{Binding LiveRotationText}" FontSize="26" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </UniformGrid>
+                    </Viewbox>
+                </Border>
+                <c:PenPoseDiagram Azimuth="{Binding LiveAzimuth}" Altitude="{Binding LiveAltitude}"
+                                  Rotation="{Binding LiveRotation}" Prompt="{Binding LivePosePrompt}"
+                                  TrackBrush="{DynamicResource TextMutedBrush}"
+                                  TextBrush="{DynamicResource TextPrimaryBrush}"
+                                  BarrelBrush="{DynamicResource PenDiagramFillBrush}"
+                                  RotationBrush="{DynamicResource PenRotationBrush}"
+                                  AzimuthBrush="{DynamicResource PenAzimuthBrush}"
+                                  AltitudeBrush="{DynamicResource PenAltitudeBrush}" />
+            </DockPanel>
+        </Grid>
 
         <!-- BUTTONS — the barrel buttons: the pen across the top with its buttons numbered from the tip, and one
              card per button underneath, each with its three choices in view (PenButtonsView, #1015). It replaced a
@@ -282,11 +316,16 @@
         </ScrollViewer>
 
         <!-- PRESSURE — the pressure curve + pressure smoothing (moved from the tablet page,
-             #pen-dynamics-move). Shared DynamicsView, same control the focused Pen Dynamics editor hosts.
-             Position smoothing now lives on the movement tab above. -->
+             #pen-dynamics-move). Shared DynamicsView, same control the focused Pen Dynamics editor hosts. -->
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
                       IsVisible="{Binding #DynamicsTab.IsChecked}">
             <views:DynamicsView />
+        </ScrollViewer>
+
+        <!-- SMOOTHING — of the position: how much the line is steadied, with a canvas that shows it. -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                      IsVisible="{Binding #SmoothingTab.IsChecked}">
+            <views:SmoothingView />
         </ScrollViewer>
     </Grid>
 </UserControl>
