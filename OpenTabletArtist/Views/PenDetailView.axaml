@@ -250,6 +250,18 @@
                         <TextBlock Text="{Binding RotationNote}"
                                    TextWrapping="Wrap" Foreground="{DynamicResource TextMutedBrush}"
                                    IsVisible="{Binding !RotationAvailable}" />
+                        <Button Content="Switch to Windows Pen Pointer"
+                                Command="{Binding SelectPenOutputCommand}"
+                                CommandParameter="penpointer"
+                                Theme="{StaticResource GhostButton}"
+                                Padding="12,6" HorizontalAlignment="Left"
+                                IsVisible="{Binding CanSwitchToPenPointer}" />
+                        <Button Content="Switch back to Windows Ink"
+                                Command="{Binding SelectPenOutputCommand}"
+                                CommandParameter="winink"
+                                Theme="{StaticResource GhostButton}"
+                                Padding="12,6" HorizontalAlignment="Left"
+                                IsVisible="{Binding CanSwitchToWinInk}" />
                     </StackPanel>
 
                 </StackPanel>

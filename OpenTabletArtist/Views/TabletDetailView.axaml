@@ -363,6 +363,29 @@
                         </ItemsControl>
                     </StackPanel>
                 </ctrl:Section>
+                <ctrl:Section Margin="0,20,0,0" IsVisible="{Binding CanChoosePenOutput}">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="Pen output" Classes="Display section" Margin="0,0,0,0" />
+                        <ComboBox HorizontalAlignment="Stretch"
+                                  ItemsSource="{Binding PenOutputOptions}"
+                                  SelectedItem="{Binding SelectedPenOutput, Mode=TwoWay}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Spacing="2" MaxWidth="340" Margin="0,3">
+                                        <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding Description}" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource TextMutedBrush}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                            <ComboBox.SelectionBoxItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
+                                </DataTemplate>
+                            </ComboBox.SelectionBoxItemTemplate>
+                        </ComboBox>
+                    </StackPanel>
+                </ctrl:Section>
                 </StackPanel>
                 </Grid>
             </StackPanel>
@@ -575,7 +598,7 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                    </StackPanel>
+                </StackPanel>
                 </Grid>
             </ctrl:Section>
         </ScrollViewer>

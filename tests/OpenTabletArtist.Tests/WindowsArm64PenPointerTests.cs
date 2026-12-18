@@ -147,12 +147,51 @@ public class WindowsArm64PenPointerTests : IDisposable
     }
 
     [Fact]
-    public void RotationNoteFor_UnlocksOnlyForWindowsPenPointerOnWindows()
+    public void RotationNoteFor_UnlocksOnlyWhenBothApiAndTabletSupportRotation()
     {
-        Assert.Equal("", TabletDetailViewModel.RotationNoteFor(WindowsPenOutput.WindowsPenPointerModePath, onWindows: true));
-        Assert.Contains("Windows Ink", TabletDetailViewModel.RotationNoteFor(WindowsPenOutput.WinInkAbsoluteModePath, onWindows: true));
-        Assert.Contains("mouse", TabletDetailViewModel.RotationNoteFor(OutputModePaths.NativeAbsoluteModePath, onWindows: true));
-        Assert.Equal("", TabletDetailViewModel.RotationNoteFor(OutputModePaths.LinuxArtistModePath, onWindows: false));
+        Assert.Equal("", TabletDetailViewModel.RotationNoteFor(WindowsPenOutput.WindowsPenPointerModePath, onWindows: true, tabletSupportsRotation: true));
+        Assert.Contains("doesn't support barrel rotation", TabletDetailViewModel.RotationNoteFor(WindowsPenOutput.WindowsPenPointerModePath, onWindows: true, tabletSupportsRotation: false));
+        Assert.Contains("doesn't support barrel rotation", TabletDetailViewModel.RotationNoteFor(OutputModePaths.LinuxArtistModePath, onWindows: false, tabletSupportsRotation: false));
+        Assert.Contains("Windows Ink", TabletDetailViewModel.RotationNoteFor(WindowsPenOutput.WinInkAbsoluteModePath, onWindows: true, tabletSupportsRotation: false));
+        Assert.Contains("mouse", TabletDetailViewModel.RotationNoteFor(OutputModePaths.NativeAbsoluteModePath, onWindows: true, tabletSupportsRotation: true));
+        Assert.Equal("", TabletDetailViewModel.RotationNoteFor(OutputModePaths.LinuxArtistModePath, onWindows: false, tabletSupportsRotation: true));
+    }
+
+    [Fact]
+    public void TabletSupportsRotationFor_ReadsCatalogAndLiveSpecs()
+    {
+        Assert.False(TabletDetailViewModel.TabletSupportsRotationFor(null, "Huion RTM-500"));
+        Assert.False(TabletDetailViewModel.TabletSupportsRotationFor(null, "Huion RTP-700"));
+        Assert.True(TabletDetailViewModel.TabletSupportsRotationFor(null, "Wacom PTH-660"));
+        Assert.Null(TabletDetailViewModel.TabletSupportsRotationFor(null, "Test Tablet"));
+
+        var liveTablets = Newtonsoft.Json.Linq.JArray.Parse("""
+            [
+              { "Name": "Huion RTP-700", "Specifications": { "Pen": { "MaxPressure": 8191, "ButtonCount": 2 } } },
+              { "Name": "Custom Pen Tablet", "Specifications": { "Pen": { "MaxPressure": 8191, "MinRotation": -899, "MaxRotation": 900, "ButtonCount": 2 } } }
+            ]
+            """);
+        Assert.False(TabletDetailViewModel.TabletSupportsRotationFor(liveTablets, "Huion RTP-700"));
+        Assert.True(TabletDetailViewModel.TabletSupportsRotationFor(liveTablets, "Custom Pen Tablet"));
+    }
+
+    [Fact]
+    public void TabletDetailViewModel_DisablesRotationWhenTabletDoesNotSupportIt_EvenUnderProperApi()
+    {
+        var profile = new Profile
+        {
+            Tablet = "Huion RTP-700",
+            OutputMode = new PluginSettingStore(WindowsPenOutput.WindowsPenPointerModePath) { Path = WindowsPenOutput.WindowsPenPointerModePath },
+        };
+        var settings = new OpenTabletDriver.Desktop.Settings
+        {
+            Profiles = new OpenTabletDriver.Desktop.Profiles.ProfileCollection { profile },
+        };
+        using var vm = new TabletDetailViewModel(profile, settings);
+
+        Assert.False(vm.TabletSupportsRotation);
+        Assert.False(vm.RotationAvailable);
+        Assert.Contains("doesn't support barrel rotation", vm.RotationNote);
     }
 
     [Fact]

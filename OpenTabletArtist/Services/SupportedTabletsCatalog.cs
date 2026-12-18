@@ -31,6 +31,37 @@ public static class SupportedTabletsCatalog
     /// <summary>All supported tablets, sorted by name. Empty if the catalog can't be read.</summary>
     public static IReadOnlyList<SupportedTablet> All => _cache ??= Load();
 
+    private static readonly Lazy<IReadOnlyDictionary<string, bool>> RotationSupport = new(() =>
+    {
+        var map = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var c in new DeviceConfigurationProvider().TabletConfigurations)
+            {
+                if (c == null || string.IsNullOrWhiteSpace(c.Name)) continue;
+                bool hasRotation = c.Specifications?.Pen is { MinRotation: not null, MaxRotation: not null } pen
+                    && (long)pen.MaxRotation.Value - pen.MinRotation.Value + 1L > 1L;
+                map[c.Name] = hasRotation;
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Debug("Couldn't read tablet pen rotation capabilities from embedded configurations.", ex);
+        }
+        return map;
+    });
+
+    /// <summary>Reports whether a built-in tablet configuration declares a barrel-rotation sensor.</summary>
+    public static bool TryGetPenRotationSupport(string? tabletName, out bool supported)
+    {
+        if (string.IsNullOrWhiteSpace(tabletName))
+        {
+            supported = false;
+            return false;
+        }
+        return RotationSupport.Value.TryGetValue(tabletName, out supported);
+    }
+
     private static IReadOnlyList<SupportedTablet> Load()
     {
         var support = LoadSupportTable();

@@ -694,6 +694,10 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     /// and driverless Windows Pen Pointer per tablet. Hidden on Windows ARM64 (Pen Pointer only) and off Windows.</summary>
     public bool CanChoosePenOutput => OperatingSystem.IsWindows() && !PreferPenPointer && PressureAndTiltAvailable;
 
+    public bool IsPenPointerOutputMode => OtdHealth.WindowsPenOutput.IsPenPointerMode(OutputModePath);
+    public bool CanSwitchToPenPointer => CanChoosePenOutput && !IsPenPointerOutputMode;
+    public bool CanSwitchToWinInk => CanChoosePenOutput && IsPenPointerOutputMode;
+
     /// <summary>The Pen output dropdown's selection (Windows Ink vs Windows Pen Pointer on x64).</summary>
     public ChoiceOption SelectedPenOutput
     {
@@ -774,22 +778,55 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     /// reach the pointer, i.e. when the pen does not press like a mouse.</summary>
     public bool PressureAndTiltAvailable => !DisableWindowsInk;
 
-    /// <summary>The orientation tab's rotation choice can change something only when the output sends barrel
-    /// rotation to apps.</summary>
+    /// <summary>Whether this tablet's hardware pen reports barrel rotation (false for Huion RTM-500/RTP-700,
+    /// true for tablets like Wacom PTH-660 whose specs define MinRotation..MaxRotation; unknown defaults true).</summary>
+    public bool TabletSupportsRotation => TabletSupportsRotationFor(_deviceData?.Tablets, _profile.Tablet) ?? true;
+
+    internal static bool? TabletSupportsRotationFor(JToken? tablets, string? tabletName)
+    {
+        if (string.IsNullOrWhiteSpace(tabletName)) return null;
+        if (tablets is JArray arr)
+        {
+            foreach (var t in arr)
+            {
+                var props = t["Properties"] ?? t;
+                if (!string.Equals(props["Name"]?.ToString(), tabletName, StringComparison.OrdinalIgnoreCase)) continue;
+                if (props["Specifications"]?["Pen"] is JObject pen)
+                {
+                    if (pen["MinRotation"] is not { Type: not JTokenType.Null } minTok
+                        || pen["MaxRotation"] is not { Type: not JTokenType.Null } maxTok)
+                        return false;
+                    return maxTok.Value<double>() - minTok.Value<double>() + 1 > 1;
+                }
+            }
+        }
+
+        return SupportedTabletsCatalog.TryGetPenRotationSupport(tabletName, out var supported)
+            ? supported
+            : null;
+    }
+
+    /// <summary>The orientation tab's rotation choice can change something only when both the tablet
+    /// hardware and the active output send barrel rotation to apps.</summary>
     public bool RotationAvailable => RotationNote.Length == 0;
 
     /// <summary>Why the orientation tab's rotation choice is greyed out, or empty when it isn't.</summary>
-    public string RotationNote => RotationNoteFor(OutputModePath, OperatingSystem.IsWindows());
+    public string RotationNote => RotationNoteFor(OutputModePath, OperatingSystem.IsWindows(), TabletSupportsRotation);
 
     /// <summary>The rule behind <see cref="RotationNote"/>, pure so it can be tested. Off Windows nothing is
-    /// said: OTD's own output decides there.</summary>
-    internal static string RotationNoteFor(string? outputModePath, bool onWindows)
+    /// said about Windows Ink: OTD's own output decides there, while hardware without a rotation sensor still disables it.</summary>
+    internal static string RotationNoteFor(string? outputModePath, bool onWindows, bool tabletSupportsRotation = true)
     {
-        if (!onWindows) return "";
-        if (OtdHealth.WindowsPenOutput.IsPenPointerMode(outputModePath)) return "";
-        if (OtdHealth.WindowsPenOutput.IsWindowsPenOutputMode(outputModePath))
-            return "Barrel rotation is off while set to Windows Ink. Switch Pen output to Windows Pen Pointer on Pen › Basics.";
-        return "Barrel rotation is off while the pen presses like a mouse.";
+        if (onWindows)
+        {
+            if (!OtdHealth.WindowsPenOutput.IsWindowsPenOutputMode(outputModePath))
+                return "Barrel rotation is off while the pen presses like a mouse.";
+            if (!OtdHealth.WindowsPenOutput.IsPenPointerMode(outputModePath))
+                return "Barrel rotation is off while set to Windows Ink (VMulti). Switch to Windows Pen Pointer to send it.";
+        }
+        return tabletSupportsRotation
+            ? ""
+            : "This tablet's pen doesn't support barrel rotation.";
     }
 
     partial void OnDisableWindowsInkChanged(bool value)
@@ -797,6 +834,8 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(PressesLikeMouse));
         OnPropertyChanged(nameof(PressureAndTiltAvailable));
         OnPropertyChanged(nameof(CanChoosePenOutput));
+        OnPropertyChanged(nameof(CanSwitchToPenPointer));
+        OnPropertyChanged(nameof(CanSwitchToWinInk));
         OnPropertyChanged(nameof(SelectedPenOutput));
         OnPropertyChanged(nameof(RotationAvailable));
         OnPropertyChanged(nameof(RotationNote));
@@ -958,6 +997,11 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         // area too. This self-heals "Active-area details aren't available" on reconnect — no restart.
         RefreshTabletArea();
         RefreshAbout(); // the ABOUT facts come from the same specs, so recover them on reconnect too
+        OnPropertyChanged(nameof(TabletSupportsRotation));
+        OnPropertyChanged(nameof(RotationNote));
+        OnPropertyChanged(nameof(RotationAvailable));
+        OnPropertyChanged(nameof(CanSwitchToPenPointer));
+        OnPropertyChanged(nameof(CanSwitchToWinInk));
     }
 
     /// <summary>Rebuild the ABOUT tab's fact lists from the tablet's live specs (empty when not detected).</summary>
@@ -2206,6 +2250,9 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _outputModeShort = "";
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SelectedPenOutput))]
+    [NotifyPropertyChangedFor(nameof(IsPenPointerOutputMode))]
+    [NotifyPropertyChangedFor(nameof(CanSwitchToPenPointer))]
+    [NotifyPropertyChangedFor(nameof(CanSwitchToWinInk))]
     [NotifyPropertyChangedFor(nameof(RotationAvailable))]
     [NotifyPropertyChangedFor(nameof(RotationNote))]
     private string _outputModePath = "";
