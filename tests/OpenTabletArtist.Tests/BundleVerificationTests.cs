@@ -50,6 +50,8 @@ public class BundleVerificationTests : IDisposable
         var otd = WindowsInkPluginService.OtdVersion;
         Write(Path.Combine("BundledPlugins", "WindowsInk", "metadata.json"),
             $$"""{"Name":"Windows Ink","Owner":"o","Description":"d","PluginVersion":"1.0.0","SupportedDriverVersion":"{{otd.Major}}.{{otd.Minor}}.0"}""");
+        Write(Path.Combine("BundledPlugins", "WindowsPenPointer", "metadata.json"),
+            $$"""{"Name":"Windows Pen Pointer","Owner":"o","Description":"d","PluginVersion":"0.5.6.1","SupportedDriverVersion":"{{otd.Major}}.{{otd.Minor}}.0"}""");
 
         Write(Path.Combine("Bundled", "VMulti.Driver.zip"), "pretend archive");
         var digest = VMultiInstaller.ComputeSha256(Path.Combine(_dir, "Bundled", "VMulti.Driver.zip"));

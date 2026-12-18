@@ -256,6 +256,21 @@ jobs:
           Copy-Item $pick.File.FullName (Join-Path $dest 'metadata.json')
           Write-Host "Bundled Windows Ink plugin v$($json.PluginVersion) (supports OTD $($json.SupportedDriverVersion) to $(if ($json.MaxSupportedDriverVersion) { $json.MaxSupportedDriverVersion } else { 'any' }))"
 
+      - name: Bundle the Windows Pen Pointer plugin for offline install (win-x64)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet build plugins/WindowsPenPointer/WindowsPenPointer.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw "plugins/WindowsPenPointer build failed." }
+
+          $dest = 'publish/OpenTabletArtist/BundledPlugins/WindowsPenPointer'
+          New-Item -ItemType Directory -Force $dest | Out-Null
+          Copy-Item 'plugins/WindowsPenPointer/bin/Release/net10.0/WindowsPenPointer.dll' $dest
+          Copy-Item 'plugins/WindowsPenPointer/metadata.json' (Join-Path $dest 'metadata.json')
+
+          $j = Get-Content (Join-Path $dest 'metadata.json') -Raw | ConvertFrom-Json
+          Write-Host "Bundled patched Windows Pen Pointer plugin v$($j.PluginVersion) into win-x64 (supports OTD $($j.SupportedDriverVersion)+)."
+
       # Bundle the VMulti driver so users can install it offline — the installer prefers this copy
       # (Bundled/VMulti.Driver.zip next to the app) and only downloads as a fallback (#364).
       #
@@ -331,6 +346,8 @@ jobs:
             'Daemon/OpenTabletDriver.UX.Wpf.exe',
             'BundledPlugins/OpenTabletArtistDynamics/OpenTabletArtist.Dynamics.dll',
             'BundledPlugins/WindowsInk/metadata.json',
+            'BundledPlugins/WindowsPenPointer/WindowsPenPointer.dll',
+            'BundledPlugins/WindowsPenPointer/metadata.json',
             'Bundled/VMulti.Driver.zip',
             "Bundled/VMulti.Driver.zip.sha256"
           )

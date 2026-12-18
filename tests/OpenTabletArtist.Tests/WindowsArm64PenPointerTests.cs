@@ -145,4 +145,58 @@ public class WindowsArm64PenPointerTests : IDisposable
         Assert.False(WinInkUpdateState.IsUpdateAvailable(new Version("0.5.6.1"), new Version("0.5.6")));
         Assert.True(WinInkUpdateState.IsUpdateAvailable(new Version("0.5.6.1"), new Version("0.5.7")));
     }
+
+    [Fact]
+    public void RotationNoteFor_UnlocksOnlyForWindowsPenPointerOnWindows()
+    {
+        Assert.Equal("", TabletDetailViewModel.RotationNoteFor(WindowsPenOutput.WindowsPenPointerModePath, onWindows: true));
+        Assert.Contains("Windows Ink", TabletDetailViewModel.RotationNoteFor(WindowsPenOutput.WinInkAbsoluteModePath, onWindows: true));
+        Assert.Contains("mouse", TabletDetailViewModel.RotationNoteFor(OutputModePaths.NativeAbsoluteModePath, onWindows: true));
+        Assert.Equal("", TabletDetailViewModel.RotationNoteFor(OutputModePaths.LinuxArtistModePath, onWindows: false));
+    }
+
+    [Fact]
+    public void PreferredMode_ResolvesBothWindowsInkAndPenPointer_OnWindows()
+    {
+        Assert.Equal(
+            WindowsPenOutput.WinInkAbsoluteModePath,
+            OutputModePaths.PreferredMode(absolute: true, disableWinInk: false, isWindows: true, isLinux: false, preferPenPointer: false));
+        Assert.Equal(
+            WindowsPenOutput.WindowsPenPointerModePath,
+            OutputModePaths.PreferredMode(absolute: true, disableWinInk: false, isWindows: true, isLinux: false, preferPenPointer: true));
+    }
+
+    [Fact]
+    public async Task SelectPenOutputCommand_SwitchesBetweenWindowsInkAndPenPointer()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var profile = new Profile
+        {
+            Tablet = "Huion RTP-700",
+            OutputMode = new PluginSettingStore(WindowsPenOutput.WinInkAbsoluteModePath) { Path = WindowsPenOutput.WinInkAbsoluteModePath },
+        };
+        var settings = new OpenTabletDriver.Desktop.Settings
+        {
+            Profiles = new OpenTabletDriver.Desktop.Profiles.ProfileCollection { profile },
+        };
+        var applied = new List<string?>();
+        using var vm = new TabletDetailViewModel(profile, settings, applyAction: s =>
+        {
+            applied.Add(s.Profiles[0].OutputMode?.Path);
+            return Task.FromResult(OtdInterop.SettingsApplyOutcome.Live);
+        });
+
+        Assert.Equal("winink", vm.SelectedPenOutput.Key);
+        vm.SelectPenOutputCommand.Execute("penpointer");
+        await vm.FlushPendingEditsAsync();
+        Assert.Equal(WindowsPenOutput.WindowsPenPointerModePath, applied[^1]);
+        Assert.Equal(WindowsPenOutput.WindowsPenPointerModePath, vm.OutputModePath);
+        Assert.Equal("penpointer", vm.SelectedPenOutput.Key);
+        Assert.True(vm.RotationAvailable);
+
+        vm.SelectPenOutputCommand.Execute("winink");
+        await vm.FlushPendingEditsAsync();
+        Assert.Equal(WindowsPenOutput.WinInkAbsoluteModePath, applied[^1]);
+        Assert.Equal("winink", vm.SelectedPenOutput.Key);
+    }
 }

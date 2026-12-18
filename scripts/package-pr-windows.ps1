@@ -81,6 +81,13 @@ try {
     Expand-Archive "$tmp/winink.zip" $winInkDest -Force
     Copy-Item $pick.File.FullName (Join-Path $winInkDest 'metadata.json')
 
+    & dotnet build (Join-Path $repo 'plugins/WindowsPenPointer/WindowsPenPointer.csproj') -c Release
+    if ($LASTEXITCODE -ne 0) { throw "plugins/WindowsPenPointer build failed ($LASTEXITCODE)." }
+    $wppDest = Join-Path $PublishRoot 'BundledPlugins/WindowsPenPointer'
+    New-Item -ItemType Directory -Force $wppDest | Out-Null
+    Copy-Item (Join-Path $repo 'plugins/WindowsPenPointer/bin/Release/net10.0/WindowsPenPointer.dll') $wppDest
+    Copy-Item (Join-Path $repo 'plugins/WindowsPenPointer/metadata.json') (Join-Path $wppDest 'metadata.json')
+
     $vmultiUrl = 'https://github.com/X9VoiD/vmulti-bin/releases/download/v1.0/VMulti.Driver.zip'
     $vmultiSha = 'CC34F74A6BEE7F3D1FDC3C10AAE27118A359F56A51DE2F5965B7D0D3E353D3A1'
     $bundledDest = Join-Path $PublishRoot 'Bundled'

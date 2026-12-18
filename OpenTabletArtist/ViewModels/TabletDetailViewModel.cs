@@ -53,8 +53,12 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
 {
     private static bool PreferPenPointer => OtdHealth.WindowsPenOutput.IsWindowsArm64;
 
-    private static string ModePath(bool absolute, bool disableWinInk) =>
-        OutputModePaths.PreferredMode(absolute, disableWinInk, OperatingSystem.IsWindows(), OperatingSystem.IsLinux(), PreferPenPointer);
+    private string ModePath(bool absolute, bool disableWinInk, bool? preferPenPointer = null)
+    {
+        bool penPointer = preferPenPointer
+            ?? (PreferPenPointer || (absolute && OtdHealth.WindowsPenOutput.IsPenPointerMode(OutputModePath)));
+        return OutputModePaths.PreferredMode(absolute, disableWinInk, OperatingSystem.IsWindows(), OperatingSystem.IsLinux(), penPointer);
+    }
 
     private Profile _profile;
     private Settings? _settings;
@@ -654,6 +658,12 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         new("mouse", "Presses like a mouse", "No pressure sensitivity or tilt"),
     ];
 
+    public ChoiceOption[] PenOutputOptions { get; } =
+    [
+        new("winink", "Windows Ink (VMulti)", "Default on x64. Uses VMulti driver; works with Absolute and Relative."),
+        new("penpointer", "Windows Pen Pointer", "Driverless Windows pointer API; enables Barrel Rotation (Absolute only)."),
+    ];
+
     /// <summary>The Movement dropdown's selection. Derived from the profile, and the setter only forwards a
     /// real pick to <see cref="SelectMovementCommand"/> — which no-ops when the mode is already there, so
     /// the ComboBox echoing the getter back on a reload cannot start an apply↔reload loop.</summary>
@@ -678,6 +688,31 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
             SelectPressModeCommand.Execute(value.Key);
             OnPropertyChanged();
         }
+    }
+
+    /// <summary>True on Windows x64 when pressing normally, so the user can choose between Windows Ink (VMulti)
+    /// and driverless Windows Pen Pointer per tablet. Hidden on Windows ARM64 (Pen Pointer only) and off Windows.</summary>
+    public bool CanChoosePenOutput => OperatingSystem.IsWindows() && !PreferPenPointer && PressureAndTiltAvailable;
+
+    /// <summary>The Pen output dropdown's selection (Windows Ink vs Windows Pen Pointer on x64).</summary>
+    public ChoiceOption SelectedPenOutput
+    {
+        get => PenOutputOptions[OtdHealth.WindowsPenOutput.IsPenPointerMode(OutputModePath) ? 1 : 0];
+        set
+        {
+            if (value == null) return;
+            SelectPenOutputCommand.Execute(value.Key);
+            OnPropertyChanged();
+        }
+    }
+
+    [RelayCommand]
+    private void SelectPenOutput(string method)
+    {
+        bool wantPenPointer = method == "penpointer";
+        if (OtdHealth.WindowsPenOutput.IsPenPointerMode(OutputModePath) == wantPenPointer) return;
+        bool wantAbsolute = wantPenPointer || IsAbsoluteOutputMode;
+        _ = SetOutputMode(ModePath(wantAbsolute, disableWinInk: false, preferPenPointer: wantPenPointer));
     }
 
     /// <summary>User picked a Movement card (Absolute / Relative). Fires only on a real click — unlike a
@@ -752,16 +787,17 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     {
         if (!onWindows) return "";
         if (OtdHealth.WindowsPenOutput.IsPenPointerMode(outputModePath)) return "";
-        var mode = OtdHealth.WindowsPenOutput.IsWindowsPenOutputMode(outputModePath)
-            ? "Windows Ink"
-            : "make the pen press like a mouse";
-        return $"Barrel rotation is off while set to {mode} (only Windows Pen Pointer sends it).";
+        if (OtdHealth.WindowsPenOutput.IsWindowsPenOutputMode(outputModePath))
+            return "Barrel rotation is off while set to Windows Ink. Switch Pen output to Windows Pen Pointer on Pen › Basics.";
+        return "Barrel rotation is off while the pen presses like a mouse.";
     }
 
     partial void OnDisableWindowsInkChanged(bool value)
     {
         OnPropertyChanged(nameof(PressesLikeMouse));
         OnPropertyChanged(nameof(PressureAndTiltAvailable));
+        OnPropertyChanged(nameof(CanChoosePenOutput));
+        OnPropertyChanged(nameof(SelectedPenOutput));
         OnPropertyChanged(nameof(RotationAvailable));
         OnPropertyChanged(nameof(RotationNote));
         OnPropertyChanged(nameof(PressureDisabledNote));
@@ -2168,7 +2204,11 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     public bool HasTabletBrand => TabletBrand.Length > 0;
 
     [ObservableProperty] private string _outputModeShort = "";
-    [ObservableProperty] private string _outputModePath = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectedPenOutput))]
+    [NotifyPropertyChangedFor(nameof(RotationAvailable))]
+    [NotifyPropertyChangedFor(nameof(RotationNote))]
+    private string _outputModePath = "";
     [ObservableProperty] private bool _canFixOutputMode;
     [ObservableProperty] private bool _isAbsoluteOutputMode;
     [ObservableProperty] private bool _isRelativeOutputMode;

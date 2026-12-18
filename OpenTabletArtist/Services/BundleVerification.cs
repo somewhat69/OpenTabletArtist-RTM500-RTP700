@@ -81,33 +81,16 @@ public static class BundleVerification
 
         if (checkWindows)
         {
-            // Pen-output plugin (Windows Ink on x64, Windows Pen Pointer on ARM64): present, readable, and
-            // compatible with the OTD we ship beside it (#739).
-            var pluginLabel = isWindowsArm64 ? "Windows Pen Pointer plugin" : "Windows Ink plugin";
-            var bundleFolder = WindowsPenOutput.DefaultBundleFolder(isWindowsArm64);
-            var pluginDir = Path.Combine(baseDir, "BundledPlugins", bundleFolder);
-            var pluginManifest = Path.Combine(pluginDir, "metadata.json");
-            if (!File.Exists(pluginManifest))
+            // Pen-output plugins: ARM64 ships Windows Pen Pointer; x64 ships both Windows Ink (default)
+            // and Windows Pen Pointer (so users can switch to Barrel Rotation / driverless output).
+            if (isWindowsArm64)
             {
-                checks.Add(new Check(pluginLabel, pluginManifest, false,
-                    $"offline install of {WindowsPenOutput.DefaultPluginName(isWindowsArm64)} would be unavailable"));
+                checks.Add(VerifyWindowsPlugin(baseDir, usePenPointer: true));
             }
             else
             {
-                var metadata = WindowsInkBundledInstaller.ReadBundleMetadata(pluginDir);
-                if (metadata?.SupportedDriverVersion == null)
-                {
-                    checks.Add(new Check(pluginLabel, pluginManifest, false,
-                        "its manifest is unreadable or declares no supported driver version"));
-                }
-                else
-                {
-                    var otd = WindowsInkPluginService.OtdVersion;
-                    var ok = metadata.IsSupportedBy(otd);
-                    checks.Add(new Check(pluginLabel, pluginManifest, ok, ok
-                        ? null
-                        : $"v{metadata.PluginVersion} does not support the bundled OpenTabletDriver {otd}"));
-                }
+                checks.Add(VerifyWindowsPlugin(baseDir, usePenPointer: false));
+                checks.Add(VerifyWindowsPlugin(baseDir, usePenPointer: true));
             }
 
             // VMulti is only bundled/used on x64; ARM64 injects natively through Windows Pen Pointer.
@@ -138,6 +121,32 @@ public static class BundleVerification
         }
 
         return checks;
+    }
+
+    private static Check VerifyWindowsPlugin(string baseDir, bool usePenPointer)
+    {
+        var pluginName = WindowsPenOutput.DefaultPluginName(usePenPointer);
+        var pluginLabel = $"{pluginName} plugin";
+        var pluginDir = Path.Combine(baseDir, "BundledPlugins", WindowsPenOutput.DefaultBundleFolder(usePenPointer));
+        var pluginManifest = Path.Combine(pluginDir, "metadata.json");
+        if (!File.Exists(pluginManifest))
+        {
+            return new Check(pluginLabel, pluginManifest, false,
+                $"offline install of {pluginName} would be unavailable");
+        }
+
+        var metadata = WindowsInkBundledInstaller.ReadBundleMetadata(pluginDir);
+        if (metadata?.SupportedDriverVersion == null)
+        {
+            return new Check(pluginLabel, pluginManifest, false,
+                "its manifest is unreadable or declares no supported driver version");
+        }
+
+        var otd = WindowsInkPluginService.OtdVersion;
+        var ok = metadata.IsSupportedBy(otd);
+        return new Check(pluginLabel, pluginManifest, ok, ok
+            ? null
+            : $"v{metadata.PluginVersion} does not support the bundled OpenTabletDriver {otd}");
     }
 
     private static (bool Ok, string? Detail) VerifyDynamicsArchive(string archivePath)
