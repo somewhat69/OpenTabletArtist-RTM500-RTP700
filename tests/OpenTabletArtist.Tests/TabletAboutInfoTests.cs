@@ -1,5 +1,6 @@
 using Newtonsoft.Json.Linq;
 using OpenTabletArtist.Domain;
+using OpenTabletArtist.ViewModels;
 using Xunit;
 
 namespace OpenTabletArtist.Tests;
