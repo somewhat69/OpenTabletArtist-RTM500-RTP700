@@ -204,10 +204,12 @@
              rather than a tooltip, because the thing worth knowing is what the whole page does. -->
         <StackPanel Width="400" VerticalAlignment="Top" Spacing="24">
             <c:Section Title="What a preset is">
-                <TextBlock TextWrapping="Wrap"
-                           Text="A named copy of OpenTabletDriver's whole configuration — every tablet you have set up, with its area, mapping, pen settings and filters, saved together in one file." />
-                <TextBlock TextWrapping="Wrap" IsVisible="{Binding AutoSwitchSupported}" Margin="0,10,0,0"
-                           Text="A preset can load on its own. Link it to an application from its … menu, switch on “Switch presets with the focused app”, and it loads whenever that application comes to the front. An automatic load never discards unsaved changes: it is skipped until you save or discard them." />
+                <StackPanel Spacing="10">
+                    <TextBlock TextWrapping="Wrap"
+                               Text="A named copy of OpenTabletDriver's whole configuration — every tablet you have set up, with its area, mapping, pen settings and filters, saved together in one file." />
+                    <TextBlock TextWrapping="Wrap" IsVisible="{Binding AutoSwitchSupported}"
+                               Text="A preset can load on its own. Link it to an application from its … menu, switch on “Switch presets with the focused app”, and it loads whenever that application comes to the front. An automatic load never discards unsaved changes: it is skipped until you save or discard them." />
+                </StackPanel>
             </c:Section>
             <c:Section Title="When you load one">
                 <TextBlock TextWrapping="Wrap"
