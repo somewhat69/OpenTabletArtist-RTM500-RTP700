@@ -917,6 +917,25 @@
                                Foreground="{DynamicResource TextMutedBrush}" />
                 </ctrl:Section>
             </StackPanel>
+
+            <!-- Explanatory prose beside the express keys list (matches Hotkeys & Presets WrapPanel layout). -->
+            <StackPanel Width="320" VerticalAlignment="Top" IsVisible="{Binding !NoAuxButtons}">
+                <TextBlock Classes="Display section" Text="About Buttons" Margin="0,0,0,10" />
+                <StackPanel Spacing="10">
+                    <TextBlock TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Text="The keys on the tablet itself, not on the pen. Each button can hold a keyboard shortcut, mouse click, or scroll binding for this tablet's profile." />
+                    <TextBlock TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Text="Not sure which key is which? Press a button on your tablet — its row lights up live while you hold it." />
+                    <TextBlock TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Text="Enable buttons switches every key off without deleting anything, for when a button sits where your hand rests. Turn it back on to restore your mappings." />
+                    <TextBlock TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Text="Use Default Presets below to load ready-made artist key layouts for popular drawing apps in one click, or Clear All to unbind every key." />
+                </StackPanel>
+            </StackPanel>
             </WrapPanel>
         </ScrollViewer>
 

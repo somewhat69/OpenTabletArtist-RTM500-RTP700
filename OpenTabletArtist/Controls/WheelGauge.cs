@@ -135,22 +135,22 @@ public sealed class WheelGauge : Control
         var accentBrush = new SolidColorBrush(accent);
         var b = Bounds;
         double lineX = 26;
-        double badgeX = lineX + 38;
-        double topY = 28;
-        double bottomY = b.Height - 28;
+        double badgeX = lineX + 32;
+        double topY = 38;
+        double bottomY = b.Height - 38;
         if (bottomY <= topY) return;
 
         double steps = StepCount > 1 ? StepCount : 8;
 
         // Slim hardware touch-strip capsule framing the central rail (roundish rectangle, 6px corner radius).
-        double capsuleWidth = 26;
-        var capsuleRect = new Rect(lineX - capsuleWidth / 2, topY - 10, capsuleWidth, (bottomY - topY) + 20);
+        double capsuleWidth = 24;
+        var capsuleRect = new Rect(lineX - capsuleWidth / 2, topY - 8, capsuleWidth, (bottomY - topY) + 16);
         ctx.DrawRectangle(CapsuleFill, new Pen(CapsuleStroke, 1), capsuleRect, 6, 6);
 
         // Slim central track rail.
-        var trackPen = new Pen(Track, 3, lineCap: PenLineCap.Round);
-        var tickPen = new Pen(Track, 1.5, lineCap: PenLineCap.Round);
-        var activeTickPen = new Pen(accentBrush, 2.2, lineCap: PenLineCap.Round);
+        var trackPen = new Pen(Track, 2.5, lineCap: PenLineCap.Round);
+        var tickPen = new Pen(Track, 1.2, lineCap: PenLineCap.Round);
+        var activeTickPen = new Pen(accentBrush, 1.8, lineCap: PenLineCap.Round);
         ctx.DrawLine(trackPen, new Point(lineX, topY), new Point(lineX, bottomY));
 
         // Subtle direction glow along the active half when swiping up or down.
@@ -158,11 +158,11 @@ public sealed class WheelGauge : Control
         {
             double midY = (topY + bottomY) * 0.5;
             var dirBrush = new SolidColorBrush(Color.FromArgb(0x2E, accent.R, accent.G, accent.B));
-            var dirPen = new Pen(dirBrush, 5, lineCap: PenLineCap.Round);
+            var dirPen = new Pen(dirBrush, 4.5, lineCap: PenLineCap.Round);
             ctx.DrawLine(dirPen, new Point(lineX, midY), new Point(lineX, TurningCounterClockwise ? topY : bottomY));
         }
 
-        // 1..8 touch strip ticks & numbers (mapped across 0..7/7 endpoints).
+        // 1..8 touch strip ticks & numbers (mapped across 0..7/7 endpoints), compact step styling.
         int? activeStep = Position is double activeNorm
             ? Math.Clamp((int)Math.Floor(Clamp01(activeNorm) * 8.0) + 1, 1, 8)
             : null;
@@ -175,24 +175,24 @@ public sealed class WheelGauge : Control
 
             if (isStepActive)
             {
-                // Connector line linking the track dot to the highlighted zone badge.
-                ctx.DrawLine(activeTickPen, new Point(lineX + 7, y), new Point(badgeX - 15, y));
-                var pill = new Rect(badgeX - 14, y - 10, 28, 20);
-                ctx.DrawRectangle(accentBrush, null, pill, 10, 10);
+                // Connector line linking the track dot to the compact highlighted zone badge.
+                ctx.DrawLine(activeTickPen, new Point(lineX + 5, y), new Point(badgeX - 13, y));
+                var pill = new Rect(badgeX - 11, y - 8, 22, 16);
+                ctx.DrawRectangle(accentBrush, null, pill, 8, 8);
                 DrawCentered(ctx, new Point(badgeX, y), labelNum.ToString(CultureInfo.InvariantCulture),
-                    12, Brushes.White, FontWeight.Bold);
+                    10.5, Brushes.White, FontWeight.Bold);
             }
             else
             {
-                ctx.DrawLine(tickPen, new Point(lineX - 6, y), new Point(lineX + 6, y));
+                ctx.DrawLine(tickPen, new Point(lineX - 3.5, y), new Point(lineX + 3.5, y));
                 DrawCentered(ctx, new Point(badgeX, y), labelNum.ToString(CultureInfo.InvariantCulture),
-                    11.5, Muted, FontWeight.Normal);
+                    10, Muted, FontWeight.Normal);
             }
         }
 
-        // Top / bottom slide indicators.
-        DrawCentered(ctx, new Point(lineX, 11), "↑", 14, TurningCounterClockwise ? accentBrush : Muted, FontWeight.SemiBold);
-        DrawCentered(ctx, new Point(lineX, b.Height - 11), "↓", 14, TurningClockwise ? accentBrush : Muted, FontWeight.SemiBold);
+        // Top / bottom slide indicators with clear spacing outside the capsule border.
+        DrawCentered(ctx, new Point(lineX, 12), "↑", 13, TurningCounterClockwise ? accentBrush : Muted, FontWeight.SemiBold);
+        DrawCentered(ctx, new Point(lineX, b.Height - 12), "↓", 13, TurningClockwise ? accentBrush : Muted, FontWeight.SemiBold);
 
         // Fading motion trail along the track.
         foreach (var dot in _trail)
@@ -200,7 +200,7 @@ public sealed class WheelGauge : Control
             double y = PointY(topY, bottomY, MapToTrack(dot.Norm, steps));
             byte a = (byte)(dot.Life * (0x55 + 0x65 * _speed));
             var brush = new SolidColorBrush(Color.FromArgb(a, accent.R, accent.G, accent.B));
-            double r = (2 + 2.5 * dot.Life) * (1 + 0.3 * _speed);
+            double r = (1.8 + 2.2 * dot.Life) * (1 + 0.3 * _speed);
             ctx.DrawEllipse(brush, null, new Point(lineX, y), r, r);
         }
 
@@ -212,15 +212,15 @@ public sealed class WheelGauge : Control
             if (_speed > 0.02)
             {
                 byte g = (byte)(0x50 * _speed);
-                double gr = 9 + 8 * _speed;
+                double gr = 8 + 7 * _speed;
                 ctx.DrawEllipse(new SolidColorBrush(Color.FromArgb(g, accent.R, accent.G, accent.B)), null, marker, gr, gr);
             }
-            ctx.DrawEllipse(accentBrush, new Pen(DotRing, 1.8), marker, 5.5, 5.5);
+            ctx.DrawEllipse(accentBrush, new Pen(DotRing, 1.6), marker, 4.5, 4.5);
         }
         else if (TurningClockwise || TurningCounterClockwise)
         {
             double y = TurningClockwise ? bottomY - 12 : topY + 12;
-            ctx.DrawEllipse(accentBrush, new Pen(DotRing, 1.8), new Point(lineX, y), 5.5, 5.5);
+            ctx.DrawEllipse(accentBrush, new Pen(DotRing, 1.6), new Point(lineX, y), 4.5, 4.5);
         }
     }
 

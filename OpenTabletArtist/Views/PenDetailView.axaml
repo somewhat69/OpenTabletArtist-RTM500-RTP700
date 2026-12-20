@@ -43,15 +43,86 @@
             </Grid>
         </Border>
 
-        <!-- TIP & ERASER, and BUTTONS — the pen with a line from each part to what it does. -->
+        <!-- TIP (& ERASER), and BUTTONS — the pen with a line from each part to what it does. -->
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
                       IsVisible="{Binding #EndsTab.IsChecked}">
-            <views:PenPartsView Shown="Ends" Margin="0,12,0,0" />
+            <StackPanel Margin="0,12,0,0" Spacing="24">
+                <views:PenPartsView Shown="Ends" />
+
+                <StackPanel MaxWidth="620" Spacing="6" Margin="0,4,0,0">
+                    <TextBlock Text="ABOUT PEN ENDS" Classes="SectionLabel" />
+                    <TextBlock TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Text="Default action lets drawing apps handle pen nib contact normally (with pressure and tilt when a pen output mode is active on Tablet › Basics). Choose Disabled if you only want hover tracking without drawing or clicking." />
+                </StackPanel>
+            </StackPanel>
         </ScrollViewer>
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
                       IsVisible="{Binding #ButtonsTab.IsChecked}">
-            <StackPanel Margin="0,12,0,0" Spacing="32">
+            <StackPanel Margin="0,12,0,0" Spacing="22">
                 <views:PenPartsView Shown="Buttons" />
+
+                <!-- Quick presets + button swap, matching v0.87.13 PenButtonsView. -->
+                <StackPanel Spacing="8" IsVisible="{Binding CanEditPenButtonPresets}">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                        <TextBlock Grid.Column="0" Text="QUICK PRESETS" Classes="SectionLabel" VerticalAlignment="Center" />
+                        <ItemsControl Grid.Column="1" ItemsSource="{Binding PenButtonAppTabs}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel ItemSpacing="5" LineSpacing="4" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Theme="{StaticResource PresetButton}"
+                                            Classes.selected="{Binding IsSelected}"
+                                            Command="{Binding PickCommand}" CommandParameter="{Binding}"
+                                            ctrl:ButtonIcon.Data="{Binding Key, Converter={x:Static otac:AppIconConverter.Instance}}"
+                                            Content="{Binding Name}"
+                                            FontWeight="SemiBold"
+                                            FontSize="{DynamicResource TypeCaptionSize}"
+                                            Padding="8,3" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top"
+                                    IsVisible="{Binding CanSwapPenButtons}">
+                            <Button Content="Swap B1 ↔ B2"
+                                    Command="{Binding SwapPenButtons1And2Command}"
+                                    Theme="{StaticResource GhostButton}" Padding="8,3"
+                                    FontSize="{DynamicResource TypeCaptionSize}"
+                                    ToolTip.Tip="Swap Button 1 and Button 2 bindings." />
+                            <Button Content="Swap B2 ↔ B3"
+                                    Command="{Binding SwapPenButtons2And3Command}"
+                                    IsVisible="{Binding CanSwapPenButtons2And3}"
+                                    Theme="{StaticResource GhostButton}" Padding="8,3"
+                                    FontSize="{DynamicResource TypeCaptionSize}"
+                                    ToolTip.Tip="Swap Button 2 and Button 3 bindings." />
+                        </StackPanel>
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding PenButtonPresets}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Theme="{StaticResource PresetButton}"
+                                        Classes.selected="{Binding IsSelected}"
+                                        Command="{Binding PickCommand}" CommandParameter="{Binding}"
+                                        Content="{Binding Title}"
+                                        ToolTip.Tip="{Binding Description}"
+                                        FontWeight="SemiBold"
+                                        FontSize="{DynamicResource TypeCaptionSize}"
+                                        Padding="9,4" Margin="0,0,6,6" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+
+                <StackPanel MaxWidth="620" Spacing="6">
+                    <TextBlock Text="ABOUT PEN BUTTONS" Classes="SectionLabel" />
+                    <TextBlock TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Text="Button 1 sits closest to the nib. Use Shortcut or mouse click to bind tools (like E for Eraser or Right click for hover palette/color picker), or pick a Quick Preset above and swap Button 1 and Button 2 in one click." />
+                </StackPanel>
 
                 <!-- Drag bindings hidden for now (#492); the binding + apply wiring stays. -->
                 <ctrl:ToggleSetting Label="Drag bindings" IsVisible="False"
