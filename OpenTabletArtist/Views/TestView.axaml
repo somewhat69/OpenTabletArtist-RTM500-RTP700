@@ -79,17 +79,15 @@
                             </ComboBox.SelectionBoxItemTemplate>
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                         <TextBlock Grid.Column="0" Text="{Binding Name}" VerticalAlignment="Center" />
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5"
-                                                    VerticalAlignment="Center" IsVisible="{Binding !IsEnabled}">
+                                        <Border Grid.Column="1" Background="Transparent" Padding="2"
+                                                VerticalAlignment="Center" IsVisible="{Binding !IsEnabled}"
+                                                ToolTip.Tip="{Binding UnavailableReason}"
+                                                ToolTip.ShowOnDisabled="True">
                                             <PathIcon Data="{StaticResource IconAlertCircle}" Width="14" Height="14"
                                                       Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center" />
-                                            <TextBlock Text="{Binding UnavailableReason}"
-                                                       FontSize="{DynamicResource TypeCaptionSize}"
-                                                       Foreground="{DynamicResource TextMutedBrush}"
-                                                       VerticalAlignment="Center" />
-                                        </StackPanel>
+                                        </Border>
                                     </Grid>
                                 </DataTemplate>
                             </ComboBox.ItemTemplate>
