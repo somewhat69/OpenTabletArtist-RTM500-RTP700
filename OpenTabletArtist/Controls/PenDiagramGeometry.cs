@@ -90,13 +90,13 @@ public static class PenDiagramGeometry
     public static double ButtonCenterX(int number) => FirstButtonX + ButtonPitch * (number - 1);
 
     /// <summary>The columns for these parts of a pen with this many barrel buttons, in a page this wide.</summary>
-    public static PartsLayout Layout(double width, PenPartsShown shown, int buttonCount)
+    public static PartsLayout Layout(double width, PenPartsShown shown, int buttonCount, bool hasEraser = true)
     {
-        int parts = shown == PenPartsShown.Ends ? 2 : Math.Max(buttonCount, 0);
+        int parts = shown == PenPartsShown.Ends ? (hasEraser ? 2 : 1) : Math.Max(buttonCount, 0);
         if (parts == 0) return new(PartsArrangement.Wide, []);
         if (width < MinSideBySideWidth) return Stacked(width, parts);
 
-        // Half the page each, so the eraser's column is near the eraser and not up against the tip's.
+        // Half the page each, so the eraser's column is near the eraser and not up against the tip's (or half the page for tip alone).
         if (shown == PenPartsShown.Ends) return new(PartsArrangement.Wide, Equal((width - WideGap) / 2, WideGap));
 
         double wide = (width - (parts - 1) * WideGap) / parts;
@@ -128,9 +128,9 @@ public static class PenDiagramGeometry
     /// lower. That ordering is what keeps them from crossing, because the parts come along the pen in the same order
     /// as the columns across the page.
     /// </summary>
-    public static IReadOnlyList<Connector> Connectors(double width, PenPartsShown shown, int buttonCount)
+    public static IReadOnlyList<Connector> Connectors(double width, PenPartsShown shown, int buttonCount, bool hasEraser = true)
     {
-        var layout = Layout(width, shown, buttonCount);
+        var layout = Layout(width, shown, buttonCount, hasEraser);
         if (!layout.IsSideBySide) return [];
 
         var heads = layout.Columns.Select((column, part) =>

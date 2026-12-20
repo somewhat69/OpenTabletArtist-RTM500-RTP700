@@ -47,7 +47,7 @@ public class PenButtonRowViewModelTests
         Assert.Equal("Disabled", row.Summary);
         Assert.Equal("Disabled", row.StateText);
         Assert.False(row.HasWarning);
-        Assert.Equal("button 1", row.Heading);
+        Assert.Equal("Button 1", row.Heading);
     }
 
     [Fact]

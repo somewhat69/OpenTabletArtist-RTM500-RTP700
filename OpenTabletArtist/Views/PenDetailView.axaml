@@ -28,7 +28,7 @@
                      How the pen moves and presses is on the tablet page's basics tab (#1127): it is a property of the
                      tablet, and it decides which of these apply. -->
                 <WrapPanel Orientation="Horizontal" x:Name="TabRail" VerticalAlignment="Center">
-                    <RadioButton Content="tip &amp; eraser" IsChecked="True" x:Name="EndsTab"
+                    <RadioButton Content="{Binding PenEndsTabTitle}" IsChecked="True" x:Name="EndsTab"
                                  Theme="{StaticResource PivotTab}" />
                     <RadioButton Content="buttons" x:Name="ButtonsTab" IsVisible="{Binding HasPenButtons}"
                                  Theme="{StaticResource PivotTab}" />
@@ -60,13 +60,13 @@
             </StackPanel>
         </ScrollViewer>
 
-        <Grid Grid.Row="1" ColumnDefinitions="240,*" ColumnSpacing="32" Margin="0,12,0,0"
+        <Grid Grid.Row="1" ColumnDefinitions="270,*" ColumnSpacing="32" Margin="0,12,0,0"
               IsVisible="{Binding #OrientationTab.IsChecked}">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel Spacing="32">
 
                     <StackPanel x:Name="TiltChoice" Spacing="12">
-                        <TextBlock Text="tilt" Classes="Display section" />
+                        <TextBlock Text="Tilt" Classes="Display section" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Left"
                                     IsEnabled="{Binding PressureAndTiltAvailable}">
                             <RadioButton Classes="segment" Content="Enabled"
@@ -82,7 +82,7 @@
                     </StackPanel>
 
                     <StackPanel x:Name="RotationChoice" Spacing="12">
-                        <TextBlock Text="rotation" Classes="Display section" />
+                        <TextBlock Text="Rotation" Classes="Display section" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Left"
                                     IsEnabled="{Binding RotationAvailable}">
                             <RadioButton Classes="segment" Content="Enabled"
@@ -95,18 +95,20 @@
                         <TextBlock Text="{Binding RotationNote}"
                                    TextWrapping="Wrap" Foreground="{DynamicResource TextMutedBrush}"
                                    IsVisible="{Binding !RotationAvailable}" />
-                        <Button Content="Switch to Windows Pen Pointer"
-                                Command="{Binding SelectPenOutputCommand}"
+                        <Button Command="{Binding SelectPenOutputCommand}"
                                 CommandParameter="penpointer"
                                 Theme="{StaticResource GhostButton}"
                                 Padding="12,6" HorizontalAlignment="Left"
-                                IsVisible="{Binding CanSwitchToPenPointer}" />
-                        <Button Content="Switch back to Windows Ink"
-                                Command="{Binding SelectPenOutputCommand}"
+                                IsVisible="{Binding CanSwitchToPenPointer}">
+                            <TextBlock Text="Switch to Windows Pen Pointer" TextWrapping="Wrap" />
+                        </Button>
+                        <Button Command="{Binding SelectPenOutputCommand}"
                                 CommandParameter="winink"
                                 Theme="{StaticResource GhostButton}"
                                 Padding="12,6" HorizontalAlignment="Left"
-                                IsVisible="{Binding CanSwitchToWinInk}" />
+                                IsVisible="{Binding CanSwitchToWinInk}">
+                            <TextBlock Text="Switch back to Windows Ink" TextWrapping="Wrap" />
+                        </Button>
                     </StackPanel>
 
                 </StackPanel>
@@ -114,7 +116,7 @@
 
             <DockPanel Grid.Column="1" VerticalAlignment="Top">
                 <Grid DockPanel.Dock="Bottom" MaxWidth="720" Margin="0,10,0,4" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                    <TextBlock Text="raw pressure" FontSize="15" VerticalAlignment="Center"
+                    <TextBlock Text="Raw Pressure" FontSize="15" VerticalAlignment="Center"
                                Foreground="{DynamicResource TextMutedBrush}" />
                     <c:PressureLevelBar x:Name="RawPressureBar" Grid.Column="1" Height="18" VerticalAlignment="Center"
                                         Raw="{Binding LivePressure}" RawBrush="{DynamicResource TextPrimaryBrush}" />
@@ -134,7 +136,7 @@
                                                  ArcBrush="{DynamicResource PenAzimuthBrush}" />
                                 <!-- Wide enough for "360°", so the charts stand still as the numbers change. -->
                                 <StackPanel VerticalAlignment="Center" MinWidth="64">
-                                    <TextBlock Text="azimuth" FontSize="15" Foreground="{DynamicResource TextMutedBrush}" />
+                                    <TextBlock Text="Azimuth" FontSize="15" Foreground="{DynamicResource TextMutedBrush}" />
                                     <TextBlock Text="{Binding LiveAzimuthText}" FontSize="26" FontWeight="SemiBold"
                                                Foreground="{DynamicResource TextPrimaryBrush}" />
                                 </StackPanel>
@@ -145,7 +147,7 @@
                                                  PenBrush="{DynamicResource TextPrimaryBrush}"
                                                  ArcBrush="{DynamicResource PenAltitudeBrush}" />
                                 <StackPanel VerticalAlignment="Center" MinWidth="64">
-                                    <TextBlock Text="altitude" FontSize="15" Foreground="{DynamicResource TextMutedBrush}" />
+                                    <TextBlock Text="Altitude" FontSize="15" Foreground="{DynamicResource TextMutedBrush}" />
                                     <TextBlock Text="{Binding LiveAltitudeText}" FontSize="26" FontWeight="SemiBold"
                                                Foreground="{DynamicResource TextPrimaryBrush}" />
                                 </StackPanel>
@@ -156,7 +158,7 @@
                                                  PenBrush="{DynamicResource TextPrimaryBrush}"
                                                  ArcBrush="{DynamicResource PenRotationBrush}" />
                                 <StackPanel VerticalAlignment="Center" MinWidth="64">
-                                    <TextBlock Text="rotation" FontSize="15" Foreground="{DynamicResource TextMutedBrush}" />
+                                    <TextBlock Text="Rotation" FontSize="15" Foreground="{DynamicResource TextMutedBrush}" />
                                     <TextBlock Text="{Binding LiveRotationText}" FontSize="26" FontWeight="SemiBold"
                                                Foreground="{DynamicResource TextPrimaryBrush}" />
                                 </StackPanel>

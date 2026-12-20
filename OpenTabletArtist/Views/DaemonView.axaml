@@ -206,7 +206,7 @@
                  WrapPanel, so a column with nothing in it leaves no gap and a narrow window stacks them. -->
             <WrapPanel>
                 <StackPanel x:Name="DaemonFacts" Width="264" Margin="0,20,40,0" IsVisible="{Binding ShowDaemonFacts}">
-                    <TextBlock Classes="Display section" Text="the daemon" Margin="0" />
+                    <TextBlock Classes="Display section" Text="The Daemon" Margin="0" />
                     <TextBlock Classes="fact" IsVisible="{Binding Status.HasDaemonVersion}"
                                Text="{Binding Status.DaemonVersion, StringFormat='OpenTabletDriver {0}'}" />
                     <TextBlock Classes="fact quiet" IsVisible="{Binding Process.ShowProcessUptime}"
@@ -217,7 +217,7 @@
                 </StackPanel>
 
                 <StackPanel x:Name="AppFacts" Width="264" Margin="0,20,40,0">
-                    <TextBlock Classes="Display section" Text="this app" Margin="0" />
+                    <TextBlock Classes="Display section" Text="This App" Margin="0" />
                     <TextBlock Classes="fact" Text="{Binding AppLine}" />
                     <TextBlock Classes="fact quiet" Text="{Binding BuildLine}" />
                 </StackPanel>
@@ -225,7 +225,7 @@
                 <!-- Which OpenTabletDriver this is, named the way a person would: the .app bundle, not the
                      binary four levels inside it. The full path is the link's tooltip. -->
                 <StackPanel x:Name="LocationFacts" Width="380" Margin="0,20,0,0" IsVisible="{Binding Status.HasDaemonSourcePath}">
-                    <TextBlock Classes="Display section" Text="where it is" Margin="0" />
+                    <TextBlock Classes="Display section" Text="Where It Is" Margin="0" />
                     <TextBlock Classes="fact pathText" Text="{Binding LocationText}" />
                     <Button Theme="{StaticResource LinkButton}" Margin="0,8,0,0" HorizontalAlignment="Left"
                             Command="{Binding OpenContainingFolderCommand}"
@@ -308,7 +308,7 @@
                     <c:Section MaxWidth="440" HorizontalAlignment="Left" VerticalAlignment="Top"
                                IsVisible="{Binding ShowDriverCard}">
                         <StackPanel>
-                            <TextBlock Classes="Display section" Text="OTD daemon" TextWrapping="Wrap" Margin="0,0,0,0" />
+                            <TextBlock Classes="Display section" Text="OTD Daemon" TextWrapping="Wrap" Margin="0,0,0,0" />
 
                             <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,10,0,0">
                                 <Button Content="{Binding InstallVersion, StringFormat='Install v{0}'}"
@@ -353,7 +353,7 @@
                         <StackPanel>
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                                 <StackPanel Grid.Column="0" MinWidth="0">
-                                    <TextBlock Classes="Display section" Text="system-installed daemon" TextWrapping="Wrap" Margin="0,0,0,0" />
+                                    <TextBlock Classes="Display section" Text="System-Installed Daemon" TextWrapping="Wrap" Margin="0,0,0,0" />
 
                                     <!-- property: value list -->
                                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14"

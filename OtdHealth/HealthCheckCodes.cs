@@ -19,6 +19,8 @@ public static class HealthCheckCodes
     public const string PenPointerFailed = "penpointer.failed";
     /// <summary>The windows.penPointerUnsupported diagnostic: this Windows cannot run Windows Pen Pointer.</summary>
     public const string WindowsPenPointerUnsupported = "windows.penPointerUnsupported";
+    /// <summary>The windows.penPointerNoSubpixel diagnostic: Windows Pen Pointer runs without CreateSyntheticPointerDevice2, so there is no sub-pixel support.</summary>
+    public const string WindowsPenPointerNoSubpixel = "windows.penPointerNoSubpixel";
     /// <summary>The driver.conflict diagnostic.</summary>
     public const string DriverConflict = "driver.conflict";
     /// <summary>The process.elevated diagnostic.</summary>

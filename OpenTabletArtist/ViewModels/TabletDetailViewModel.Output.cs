@@ -34,6 +34,10 @@ public partial class TabletDetailViewModel
         "The new method.", SelectPenMethodCommand,
         ["Requires VMulti: No", "Movement: Normal only", "Rotation: Yes"]);
 
+    private bool PenPointerNoSubpixel =>
+        PcPenOutput?.PenPointer.NoSubpixelSupport == true
+        || (PcPenOutput == null && PenOutputMethod.PenPointerSubpixelSupported == false);
+
     // Made on first use, because each needs its command, which a field initializer can't reach.
     private ChoiceCardViewModel? _normalMovementCard, _mouseLikeMovementCard, _pressNormallyCard, _pressLikeMouseCard,
         _windowsInkCard, _penPointerCard;
@@ -56,11 +60,27 @@ public partial class TabletDetailViewModel
 
     private void NotifyOutputStatus()
     {
+        UpdatePenPointerCardCopy();
         OnPropertyChanged(nameof(OutputStatus));
         OnPropertyChanged(nameof(HasOutputStatus));
         OnPropertyChanged(nameof(AppsGetFacts));
         OnPropertyChanged(nameof(OutputSetupFacts));
         OnPropertyChanged(nameof(HasOutputSetupFacts));
+    }
+
+    private void UpdatePenPointerCardCopy()
+    {
+        string rotationNote = TabletSupportsRotation ? "Yes" : "No (unsupported)";
+        string pointerDesc = PenPointerNoSubpixel
+            ? "No sub-pixel support on this Windows (not recommended)."
+            : "The new method.";
+        var pointerNotes = PenPointerNoSubpixel
+            ? new[] { "Requires VMulti: No", "Movement: Normal only", $"Rotation: {rotationNote}", "Sub-pixel support: No (not recommended)" }
+            : new[] { "Requires VMulti: No", "Movement: Normal only", $"Rotation: {rotationNote}" };
+        PenPointerCard.UpdateCopy(
+            PenPointerNoSubpixel ? $"{PenOutputStatus.PenPointerName} (not recommended)" : PenOutputStatus.PenPointerName,
+            pointerDesc,
+            pointerNotes);
     }
 
     /// <summary>Set by the shell; null where there is nowhere to go.</summary>
@@ -70,7 +90,9 @@ public partial class TabletDetailViewModel
 
     /// <summary>The "features" rows: what apps get from the configuration, and what stands in the way of each.</summary>
     public IReadOnlyList<TabletFact> AppsGetFacts =>
-        AppsGet(PenMethod, DisablePressure, DisableTilt, DisableRotation, PenMethodReady, IsRelativeOutputMode);
+        AppsGet(PenMethod, DisablePressure, DisableTilt, DisableRotation, PenMethodReady, IsRelativeOutputMode,
+            TabletSupportsRotation, TabletSupportsEraser, WheelBindings.HasWheels && TabletUsesTouchStrip,
+            PenPointerNoSubpixel);
 
     /// <summary>The highest pressure each method sends to Windows, read from the plugins themselves: Windows Ink sends
     /// 0 to 8191 through VMulti, and Windows Pen Pointer 0 to 1024, the range of Windows' pointer pen pressure
@@ -90,31 +112,39 @@ public partial class TabletDetailViewModel
     /// hedged on every row: it says what the method sends.
     /// </remarks>
     internal static IReadOnlyList<TabletFact> AppsGet(PenOutputBackend? method, bool pressureOff, bool tiltOff, bool rotationOff,
-        bool? ready = null, bool relative = false)
+        bool? ready = null, bool relative = false,
+        bool tabletSupportsRotation = true, bool tabletSupportsEraser = true,
+        bool hasTouchStrip = false, bool penPointerNoSubpixel = false)
     {
         const string off = "No, turned off on the pen page";
         // The sentence beside these rows says the PC isn't ready, so a yes here would contradict it.
         bool notReady = ready == false;
         string yes = notReady ? "Not yet, needs setting up" : "Yes";
-        return
-        [
+        var facts = new List<TabletFact>
+        {
             new("Pressure", method == null ? "No" : pressureOff ? off : yes),
             new("Pressure range", method is not { } sent || pressureOff ? "None" : $"0 to {MaxPressureSent(sent)}"),
             new("Tilt", method == null ? "No" : tiltOff ? off : yes),
-            new("Rotation", method is not { } m ? "No"
+            new("Rotation", !tabletSupportsRotation ? "No (not supported on pen tablet)"
+                : method is not { } m ? "No"
                 : !PenOutput.SendsRotation(m) ? "No (needs Windows Pen Pointer)"
                 : rotationOff ? off : yes),
-            new("Eraser", method == null ? "No" : yes),
-            new("Pen buttons", method switch
-            {
-                null => "Mouse clicks only",
-                _ when notReady => yes,
-                PenOutputBackend.PenPointer => "Yes, and as mouse clicks (hover right-click)",
-                _ => "Yes, and as mouse clicks",
-            }),
-            new("Mouse-like movement", method == PenOutputBackend.PenPointer ? "No (needs Windows Ink)" : "Yes"),
-            new("Display mapping", relative ? "No (needs Normal movement)" : "Yes"),
-        ];
+            new("Eraser", !tabletSupportsEraser ? "No (not supported on pen tablet)" : method == null ? "No" : yes),
+        };
+        if (hasTouchStrip)
+            facts.Add(new("Touch strip", "Yes"));
+        facts.Add(new("Pen buttons", method switch
+        {
+            null => "Mouse clicks only",
+            _ when notReady => yes,
+            PenOutputBackend.PenPointer => "Yes, and as mouse clicks (hover right-click)",
+            _ => "Yes, and as mouse clicks",
+        }));
+        facts.Add(new("Mouse-like movement", method == PenOutputBackend.PenPointer ? "No (needs Windows Ink)" : "Yes"));
+        facts.Add(new("Display mapping", relative ? "No (needs Normal movement)" : "Yes"));
+        if (method == PenOutputBackend.PenPointer && penPointerNoSubpixel)
+            facts.Add(new("Sub-pixel support", "No (not recommended)"));
+        return facts;
     }
 
     /// <summary>What the picked method rests on, each with its state: its plugin, its driver if it needs one, and
@@ -142,6 +172,7 @@ public partial class TabletDetailViewModel
             facts.Add(otherPlugin with
             {
                 Value = other.Unavailable ? "This Windows can't run it"
+                    : other.NoSubpixelSupport && otherPlugin.Ok == true ? "Installed, no sub-pixel support"
                     : otherPlugin.Ok == true ? "Installed, not in use"
                     : otherPlugin.Value,
                 Ok = null,
@@ -154,7 +185,7 @@ public partial class TabletDetailViewModel
     /// <summary>The sentence under "features": why a choice above is dimmed, or that this PC isn't ready
     /// for the method picked. Empty when there is nothing to explain.</summary>
     public string OutputStatus => OutputStatusFor(PenMethod, IsRelativeOutputMode, PenOutputMethod.PenPointerSupported,
-        PenMethodReady);
+        PenMethodReady, PenPointerNoSubpixel);
 
     /// <summary>Whether this PC has what the picked method needs; null when off or not checked yet.</summary>
     private bool? PenMethodReady => PenMethod switch
@@ -168,7 +199,8 @@ public partial class TabletDetailViewModel
 
     /// <summary>The rule behind <see cref="OutputStatus"/>, pure so it can be tested.</summary>
     /// <param name="ready">Whether the PC has what the method needs; null when it isn't known.</param>
-    internal static string OutputStatusFor(PenOutputBackend? method, bool relative, bool? penPointerSupported, bool? ready)
+    internal static string OutputStatusFor(PenOutputBackend? method, bool relative, bool? penPointerSupported, bool? ready,
+        bool penPointerNoSubpixel = false)
     {
         if (method == null) return "Pen output is off because pressing like a mouse sends clicks only.";
         bool windowsInk = method == PenOutputBackend.VMultiWindowsInk;
@@ -177,6 +209,8 @@ public partial class TabletDetailViewModel
             return windowsInk
                 ? "Windows Ink isn't ready on this PC, so your apps may get no pressure or tilt. Set it up on the driver page."
                 : "Windows Pen Pointer isn't ready on this PC, so your apps may get no pressure or tilt. Set it up on the driver page.";
+        if (!windowsInk && penPointerNoSubpixel)
+            return "Windows Pen Pointer runs without CreateSyntheticPointerDevice2 on this Windows, so there is no sub-pixel support (not recommended). Use Windows Ink (VMulti) for full precision.";
         if (windowsInk && penPointerSupported == false) return "This version of Windows can't run Windows Pen Pointer.";
         if (windowsInk && relative) return "Windows Pen Pointer is off because it works with Normal movement only.";
         return "";

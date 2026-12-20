@@ -117,6 +117,8 @@ public sealed record HealthSnapshot
     /// <summary>Whether this Windows can run Windows Pen Pointer. Null means it has not been established.
     /// There is no PC-wide pen-output method: each tablet's own mode says which it uses.</summary>
     public bool? PenPointerSupported { get; init; }
+    /// <summary>Whether Windows Pen Pointer has sub-pixel (<c>CreateSyntheticPointerDevice2</c>) support. Null when unknown.</summary>
+    public bool? PenPointerSubpixelSupported { get; init; }
     /// <summary>The observed Windows version, such as "26H2 (build 26300.10075)", for explanations only.
     /// Empty when unknown.</summary>
     public string WindowsVersion { get; init; } = "";

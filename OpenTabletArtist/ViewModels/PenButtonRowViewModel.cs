@@ -53,7 +53,7 @@ public partial class PenButtonRowViewModel : ObservableObject
     /// <summary>The button's number, as drawn on the pen picture.</summary>
     public int Number => _index;
 
-    public string Heading => $"button {_index}";
+    public string Heading => $"Button {_index}";
 
     /// <summary>Where the button sits on the pen, in words: buttons are numbered from the tip. Null for a pen
     /// with a single button, where there is nothing to tell apart.</summary>

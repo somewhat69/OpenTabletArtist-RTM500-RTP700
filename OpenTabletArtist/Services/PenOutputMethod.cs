@@ -49,6 +49,9 @@ public static class PenOutputMethod
     /// <summary>Whether this PC can run Windows Pen Pointer; null when unknown.</summary>
     public static bool? PenPointerSupported => Capability?.PenPointerSupported;
 
+    /// <summary>Whether Windows Pen Pointer has sub-pixel HIMETRIC support (CreateSyntheticPointerDevice2); null when unknown.</summary>
+    public static bool? PenPointerSubpixelSupported => Capability?.PenPointerSubpixelSupported;
+
     private static WindowsPointerCapability? LiveProbe() =>
         OperatingSystem.IsWindows() ? WindowsPointerCapabilityProbe.Observe() : null;
 }

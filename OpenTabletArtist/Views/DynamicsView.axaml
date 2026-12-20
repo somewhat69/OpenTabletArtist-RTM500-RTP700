@@ -23,7 +23,7 @@
                      back as it was (#1015 follow-up). The segments are one-way: the saved setting decides which
                      is lit, and a click is only a command. -->
                 <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,12">
-                    <TextBlock Text="pressure" Classes="Display section" VerticalAlignment="Center" />
+                    <TextBlock Text="Pressure" Classes="Display section" VerticalAlignment="Center" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal"
                                 IsEnabled="{Binding PressureAndTiltAvailable}">
                         <RadioButton Classes="segment" Content="Enabled"

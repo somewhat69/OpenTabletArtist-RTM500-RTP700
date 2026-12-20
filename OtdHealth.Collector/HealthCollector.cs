@@ -143,6 +143,7 @@ public static class HealthCollector
             WinInkVersionMismatch = ink?.VersionMismatch == true,
             VMultiInstalled = vmulti?.Installed,
             PenPointerSupported = pointer?.PenPointerSupported,
+            PenPointerSubpixelSupported = pointer?.PenPointerSubpixelSupported,
             WindowsVersion = pointer?.VersionText ?? "",
             PenPointerInstalled = penPointer?.Installed,
             PenPointerVersionMismatch = penPointer?.VersionMismatch == true,

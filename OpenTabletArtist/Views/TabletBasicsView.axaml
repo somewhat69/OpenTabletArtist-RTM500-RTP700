@@ -128,7 +128,7 @@
             <!-- What the tablet is: its specifications, and the area of it that is mapped. -->
             <StackPanel Grid.Column="0">
                 <StackPanel x:Name="AboutTablet" Grid.IsSharedSizeScope="True">
-                    <TextBlock Text="about this tablet" Classes="Display section" Margin="0,0,0,8" />
+                    <TextBlock Text="About This Tablet" Classes="Display section" Margin="0,0,0,8" />
                     <!-- Each row is included only when the value is known, and all of them only while the tablet is detected. -->
                     <ItemsControl ItemsSource="{Binding TabletFacts}" ItemTemplate="{StaticResource FactRow}" />
                     <ItemsControl ItemsSource="{Binding TabletFeatures}" ItemTemplate="{StaticResource FactRow}" />
@@ -138,7 +138,7 @@
                 </StackPanel>
                 <StackPanel x:Name="ActiveArea" Margin="0,22,0,0" Grid.IsSharedSizeScope="True"
                             IsVisible="{Binding HasActiveAreaFacts}">
-                    <TextBlock Text="active area" Classes="Display section" Margin="0,0,0,8" />
+                    <TextBlock Text="Active Area" Classes="Display section" Margin="0,0,0,8" />
                     <ItemsControl ItemsSource="{Binding ActiveAreaFacts}" ItemTemplate="{StaticResource FactRow}" />
                     <!-- To scale: the numbers are above, and what this adds is the shape. Scaled on its longer edge by the VM,
                          so tablets of different proportions are drawn at comparable weight. Width sits under the rectangle,
@@ -167,7 +167,7 @@
                  its left. The labels share one width, so the three dropdowns line up at the same width. Under them, the
                  plugins and drivers the configuration rests on. -->
             <StackPanel Grid.Column="1" x:Name="Configuration">
-                <TextBlock Text="configuration" Classes="Display section" Margin="0,0,0,12" />
+                <TextBlock Text="Configuration" Classes="Display section" Margin="0,0,0,12" />
                 <Grid Grid.IsSharedSizeScope="True">
                     <StackPanel Spacing="10">
                         <Grid x:Name="Movement">
@@ -217,7 +217,7 @@
                 <!-- What the configuration rests on. Off Windows there is nothing to show. -->
                 <StackPanel x:Name="PluginsAndDrivers" Margin="0,22,0,0" Grid.IsSharedSizeScope="True"
                             IsVisible="{Binding HasOutputSetupFacts}">
-                    <TextBlock Text="plugins and drivers" Classes="Display section" Margin="0,0,0,8" />
+                    <TextBlock Text="Plugins and Drivers" Classes="Display section" Margin="0,0,0,8" />
                     <ItemsControl x:Name="SetupRows" ItemsSource="{Binding OutputSetupFacts}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
@@ -241,7 +241,7 @@
             <!-- What apps get as a result of the configuration. Off Windows it doesn't apply. -->
             <StackPanel Grid.Column="2" Grid.IsSharedSizeScope="True" IsVisible="{Binding CanDisableWindowsInk}">
                 <StackPanel x:Name="AppsGet">
-                    <TextBlock Text="features" Classes="Display section" Margin="0,0,0,8" />
+                    <TextBlock Text="Features" Classes="Display section" Margin="0,0,0,8" />
                     <ItemsControl x:Name="AppsGetRows" ItemsSource="{Binding AppsGetFacts}" ItemTemplate="{StaticResource FactRow}" />
                     <TextBlock x:Name="Status" Text="{Binding OutputStatus}" TextWrapping="Wrap" Margin="0,4,0,0"
                                Foreground="{DynamicResource TextPrimaryBrush}" IsVisible="{Binding HasOutputStatus}" />

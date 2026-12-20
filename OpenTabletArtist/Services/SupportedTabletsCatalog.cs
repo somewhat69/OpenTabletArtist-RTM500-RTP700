@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Reflection.Emit;
 using OpenTabletDriver.Configurations;
 using OpenTabletDriver.Plugin.Tablet;
 
@@ -35,9 +37,139 @@ public static class SupportedTabletsCatalog
         BuildPenCapabilityMap(c => c.Specifications?.Pen is { MinRotation: not null, MaxRotation: not null } pen
             && (long)pen.MaxRotation.Value - pen.MinRotation.Value + 1L > 1L));
 
+    private static readonly Lazy<IReadOnlyDictionary<string, bool>> EraserSupport = new(() =>
+        BuildPenCapabilityMap(c => ParserNamesSupportEraser((c.DigitizerIdentifiers ?? [])
+            .Select(id => id.ReportParser)) ?? true));
+
     private static readonly Lazy<IReadOnlyDictionary<string, bool>> TouchStripSupport = new(() =>
         BuildPenCapabilityMap(c => (c.DigitizerIdentifiers ?? [])
             .Any(id => IsTouchStripParser(id.ReportParser))));
+
+    /// <summary>Reports whether a built-in tablet configuration has a tail eraser (checked via its OTD report parsers).</summary>
+    public static bool TryGetPenEraserSupport(string? tabletName, out bool supported)
+    {
+        if (string.IsNullOrWhiteSpace(tabletName))
+        {
+            supported = false;
+            return false;
+        }
+        return EraserSupport.Value.TryGetValue(tabletName, out supported);
+    }
+
+    /// <summary>Determines whether any named OTD report parser constructs an <see cref="IEraserReport"/>. Returns null if no parser resolved.</summary>
+    public static bool? ParserNamesSupportEraser(IEnumerable<string?> parserNames)
+    {
+        bool resolvedAny = false;
+        var visited = new HashSet<Type>();
+        foreach (var name in parserNames)
+        {
+            if (string.IsNullOrWhiteSpace(name)) continue;
+            var type = typeof(DeviceConfigurationProvider).Assembly.GetType(name)
+                ?? typeof(TabletReportParser).Assembly.GetType(name);
+            if (type == null) continue;
+            resolvedAny = true;
+            if (TypeConstructsEraserReport(type, visited)) return true;
+        }
+        return resolvedAny ? false : null;
+    }
+
+    private static bool TypeConstructsEraserReport(Type type, HashSet<Type> visited)
+    {
+        if (!visited.Add(type)) return false;
+
+        foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
+        {
+            if (MethodConstructsEraserReport(method, visited)) return true;
+        }
+
+        foreach (var field in type.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
+        {
+            if (IsParserLike(field.FieldType) && TypeConstructsEraserReport(field.FieldType, visited))
+                return true;
+        }
+
+        return type.BaseType is { } baseType && baseType != typeof(object) && TypeConstructsEraserReport(baseType, visited);
+    }
+
+    private static bool IsParserLike(Type t) =>
+        t.IsClass && !t.IsAbstract && t.GetInterfaces().Any(i => i.IsGenericType && i.GetGenericTypeDefinition().Name.StartsWith("IReportParser", StringComparison.Ordinal));
+
+    private static readonly Lazy<(OpCode[] Single, OpCode[] TwoByte)> IlOpCodes = new(() =>
+    {
+        var single = new OpCode[256];
+        var two = new OpCode[256];
+        foreach (var f in typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static))
+        {
+            if (f.GetValue(null) is not OpCode op) continue;
+            ushort v = unchecked((ushort)op.Value);
+            if (v < 0x100) single[v] = op;
+            else if ((v & 0xFF00) == 0xFE00) two[v & 0xFF] = op;
+        }
+        return (single, two);
+    });
+
+    private static bool MethodConstructsEraserReport(MethodInfo method, HashSet<Type> visited)
+    {
+        var il = method.GetMethodBody()?.GetILAsByteArray();
+        if (il == null || il.Length == 0) return false;
+        var module = method.Module;
+        var (single, two) = IlOpCodes.Value;
+        int i = 0;
+        while (i < il.Length)
+        {
+            OpCode op;
+            byte b = il[i++];
+            if (b == 0xFE && i < il.Length)
+                op = two[il[i++]];
+            else
+                op = single[b];
+
+            if (op.OperandType == OperandType.InlineSwitch)
+            {
+                if (i + 4 > il.Length) break;
+                int count = BitConverter.ToInt32(il, i);
+                i += 4 + count * 4;
+                continue;
+            }
+
+            int operandSize = op.OperandType switch
+            {
+                OperandType.InlineNone => 0,
+                OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
+                OperandType.InlineVar => 2,
+                OperandType.InlineBrTarget or OperandType.InlineField or OperandType.InlineI
+                    or OperandType.InlineMethod or OperandType.InlineSig or OperandType.InlineString
+                    or OperandType.InlineTok or OperandType.InlineType or OperandType.ShortInlineR => 4,
+                OperandType.InlineI8 or OperandType.InlineR => 8,
+                _ => -1,
+            };
+            if (operandSize < 0 || i + operandSize > il.Length) break;
+
+            if ((op == OpCodes.Newobj || op == OpCodes.Initobj || op == OpCodes.Call || op == OpCodes.Callvirt) && operandSize == 4)
+            {
+                int token = BitConverter.ToInt32(il, i);
+                try
+                {
+                    if (op == OpCodes.Initobj)
+                    {
+                        var t = module.ResolveType(token);
+                        if (typeof(IEraserReport).IsAssignableFrom(t)) return true;
+                    }
+                    else
+                    {
+                        var mb = module.ResolveMethod(token);
+                        if (op == OpCodes.Newobj && mb?.DeclaringType is { } dt && typeof(IEraserReport).IsAssignableFrom(dt))
+                            return true;
+                        if (mb is MethodInfo sub && sub.DeclaringType == method.DeclaringType && MethodConstructsEraserReport(sub, visited))
+                            return true;
+                    }
+                }
+                catch { /* ignore unresolvable generic tokens */ }
+            }
+            i += operandSize;
+        }
+        return false;
+    }
 
     private static bool IsTouchStripParser(string? parser) =>
         !string.IsNullOrEmpty(parser)

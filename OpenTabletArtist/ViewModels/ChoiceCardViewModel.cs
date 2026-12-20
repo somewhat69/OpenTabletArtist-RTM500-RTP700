@@ -12,11 +12,14 @@ public sealed class ChoiceCardViewModel(string key, string title, string descrip
     IReadOnlyList<string>? notes = null) : ObservableObject
 {
     public string Key { get; } = key;
-    public string Title { get; } = title;
-    public string Description { get; } = description;
+    private string _title = title;
+    public string Title { get => _title; private set => SetProperty(ref _title, value); }
+    private string _description = description;
+    public string Description { get => _description; private set => SetProperty(ref _description, value); }
 
     /// <summary>Bullet points under the description; empty for most cards.</summary>
-    public IReadOnlyList<string> Notes { get; } = notes ?? [];
+    private IReadOnlyList<string> _notes = notes ?? [];
+    public IReadOnlyList<string> Notes { get => _notes; private set { if (SetProperty(ref _notes, value)) OnPropertyChanged(nameof(HasNotes)); } }
     public bool HasNotes => Notes.Count > 0;
 
     /// <summary>What a screen reader hears after the title: the description, then each note.</summary>
@@ -36,5 +39,13 @@ public sealed class ChoiceCardViewModel(string key, string title, string descrip
         IsAvailable = available;
         OnPropertyChanged(nameof(IsSelected));
         OnPropertyChanged(nameof(IsAvailable));
+    }
+
+    public void UpdateCopy(string title, string description, IReadOnlyList<string> notes)
+    {
+        Title = title;
+        Description = description;
+        Notes = notes;
+        OnPropertyChanged(nameof(HelpText));
     }
 }

@@ -25,7 +25,7 @@
                 <!-- The folder actions sit behind one "…", as on the configs, daemon, VMulti and driver-cleanup cards. -->
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                     <StackPanel Grid.Column="0" Spacing="4">
-                        <TextBlock Text="plugins" Classes="Display section" />
+                        <TextBlock Text="Plugins" Classes="Display section" />
                         <TextBlock Text="Set up once for this PC. Each tablet picks its pen output under tablet, basics."
                                    Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap"
                                    IsVisible="{Binding HasPenOutput}" />

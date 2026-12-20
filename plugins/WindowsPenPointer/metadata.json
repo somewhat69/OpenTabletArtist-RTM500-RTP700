@@ -2,7 +2,7 @@
   "Name": "Windows Pen Pointer",
   "Owner": "Kuuuube",
   "Description": "Windows Pen Pointer Output Mode with cursor-safe mouse button routing",
-  "PluginVersion": "0.5.6.1",
+  "PluginVersion": "0.5.6.2",
   "SupportedDriverVersion": "0.6.8.0",
   "RepositoryUrl": "https://github.com/Kuuuube/VoiDPlugins",
   "DownloadUrl": null,

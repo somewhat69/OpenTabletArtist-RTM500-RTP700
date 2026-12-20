@@ -925,19 +925,19 @@
              button anchored directly between the Up and Down strip ends. -->
         <Grid Grid.Row="2" ColumnDefinitions="Auto,*,360" IsVisible="{Binding #WheelsTab.IsChecked}">
 
-            <!-- Left sub-tab rail (matches DeveloperView / ThemeView SubtabRail). -->
+            <!-- Left sub-tab rail: flat accent-bar tabs without circular radio buttons. -->
             <Border Grid.Column="0" Margin="0,0,18,0" BorderThickness="0,0,1,0"
                     BorderBrush="{DynamicResource DividerBrush}">
-                <StackPanel x:Name="WheelSubtabRail" Width="152" Spacing="2">
+                <StackPanel x:Name="WheelSubtabRail" Width="158" Spacing="2">
                     <RadioButton Content="BINDINGS" IsChecked="True" x:Name="WheelBindingsSubtab"
-                                 Theme="{StaticResource SubtabRadioButton}" />
+                                 Theme="{StaticResource LeftRailTab}" />
                     <RadioButton Content="APP PRESETS" x:Name="WheelPresetsSubtab"
-                                 Theme="{StaticResource SubtabRadioButton}" />
+                                 Theme="{StaticResource LeftRailTab}" />
                     <RadioButton Content="MOTION &amp; TUNING" x:Name="WheelTuningSubtab"
-                                 Theme="{StaticResource SubtabRadioButton}" />
+                                 Theme="{StaticResource LeftRailTab}" />
                     <RadioButton Content="MODE CYCLING" x:Name="WheelCycleSubtab"
                                  IsVisible="{Binding ShowTouchStripCycle}"
-                                 Theme="{StaticResource SubtabRadioButton}" />
+                                 Theme="{StaticResource LeftRailTab}" />
                 </StackPanel>
             </Border>
 
@@ -985,11 +985,24 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
-                        <StackPanel Spacing="6" Margin="2,4,0,0"
+                        <StackPanel Spacing="10" Margin="2,6,0,0"
                                     DataContext="{Binding $parent[UserControl].DataContext}">
                             <TextBlock Classes="Display section" Text="{Binding WheelAboutHeading}" Margin="0,0,0,2" />
-                            <TextBlock Classes="Detail" TextWrapping="Wrap"
-                                       Text="Slide along the strip on your tablet to test live movement on the visualizer. Use Swap next to the slider to flip Slide Up and Slide Down." />
+                            <TextBlock TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Text="A touch strip, scrollbar or dial on the tablet. Slide Down and Slide Up are bound separately, or you can apply a matching pair under App Presets in one click." />
+                            <TextBlock TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Text="Slide along the strip on your tablet and the vertical bar on the right follows it live — use Swap ↓ ↔ ↑ beside the slider to flip Slide Up and Slide Down." />
+                            <TextBlock TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Text="Enable turns all bindings off without deleting them. Turn it back on and your mappings return." />
+                            <TextBlock TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Text="Use Motion &amp; Tuning to adjust activation thresholds or turn on Motion-based touch and Phone Glide for momentum scrolling like a phone screen." />
+                            <TextBlock TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Text="Use Mode Cycling to step the strip through multiple jobs with an express key or pen button." />
                         </StackPanel>
                     </StackPanel>
 
@@ -1003,8 +1016,9 @@
                                             <TextBlock Text="{Binding Title}" Classes="SectionLabel"
                                                        IsVisible="{Binding ShowTitle}" />
                                             <TextBlock Text="APP PRESETS" Classes="SectionLabel" />
-                                            <TextBlock Classes="Detail" TextWrapping="Wrap"
-                                                       Text="Pick an app to apply a matched Slide down and Slide up action pair in one click." />
+                                            <TextBlock TextWrapping="Wrap"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       Text="Pick an app to apply a matched Slide Down and Slide Up pair in one click. Choosing an app here also selects which modes appear in Mode Cycling." />
                                             <ItemsControl ItemsSource="{Binding AppTabs}">
                                                 <ItemsControl.ItemsPanel>
                                                     <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
@@ -1062,6 +1076,9 @@
                                             <TextBlock Text="{Binding Title}" Classes="SectionLabel"
                                                        IsVisible="{Binding ShowTitle}" />
                                             <TextBlock Text="ACTIVATION THRESHOLDS" Classes="SectionLabel" />
+                                            <TextBlock TextWrapping="Wrap"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       Text="Controls how far you must slide along the strip before Slide Down or Slide Up triggers another step." />
                                             <ctrl:LabeledSlider Label="Slide Down Threshold" LabelWidth="148"
                                                                 Minimum="{Binding ThresholdMin}"
                                                                 Maximum="{Binding ThresholdMax}"
@@ -1133,6 +1150,9 @@
                     <StackPanel IsVisible="{Binding #WheelCycleSubtab.IsChecked}" Spacing="10">
                         <StackPanel Spacing="10" IsVisible="{Binding ShowTouchStripCycle}">
                             <TextBlock Classes="SectionLabel" Text="MODE CYCLING" Margin="2,0,0,0" />
+                            <TextBlock TextWrapping="Wrap" Margin="2,0,0,2"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Text="Give the strip multiple jobs: tick the modes you want below (for the app selected in App Presets), then assign a shortcut or put it on a tablet/pen button to cycle through them." />
                             <ctrl:Entity>
                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                                     <StackPanel Grid.Column="0" VerticalAlignment="Center" MinWidth="0">

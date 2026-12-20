@@ -55,7 +55,7 @@
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
                         <controls:NavTab Classes="page" Theme="{StaticResource WordmarkNav}" GroupName="Wordmarks"
-                                         Content="{Binding Label, Converter={x:Static conv:LowerCaseConverter.Instance}}"
+                                         Content="{Binding Label}"
                                          IsVisible="{Binding IsVisible}"
                                          IsChecked="{Binding IsSelected, Mode=OneWay}"
                                          Command="{Binding $parent[ItemsControl].DataContext.NavigateCommand}"

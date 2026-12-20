@@ -645,7 +645,7 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
 
     public bool CanChoosePenOutput => OperatingSystem.IsWindows() && !PreferPenPointer && PressureAndTiltAvailable;
     public bool IsPenPointerOutputMode => OtdHealth.WindowsPenOutput.IsPenPointerMode(OutputModePath);
-    public bool CanSwitchToPenPointer => CanChoosePenOutput && !IsPenPointerOutputMode;
+    public bool CanSwitchToPenPointer => CanChoosePenOutput && !IsPenPointerOutputMode && TabletSupportsRotation;
     public bool CanSwitchToWinInk => CanChoosePenOutput && IsPenPointerOutputMode;
 
     public ChoiceOption SelectedPenOutput
@@ -728,6 +728,34 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     /// reach the pointer, i.e. when the pen does not press like a mouse.</summary>
     public bool PressureAndTiltAvailable => !DisableWindowsInk;
 
+    /// <summary>Whether this tablet's hardware pen reports a tail eraser (false for pens with nib + barrel
+    /// buttons only, e.g. Huion RTM-500/RTP-700; unknown tablets default true).</summary>
+    public bool TabletSupportsEraser => TabletSupportsEraserFor(_deviceData?.Tablets, _profile.Tablet) ?? true;
+
+    /// <summary>Tab title for the pen ends tab: "tip" when no eraser is present, "tip &amp; eraser" otherwise.</summary>
+    public string PenEndsTabTitle => TabletSupportsEraser ? "tip & eraser" : "tip";
+
+    internal static bool? TabletSupportsEraserFor(JToken? tablets, string? tabletName)
+    {
+        if (string.IsNullOrWhiteSpace(tabletName)) return null;
+        if (tablets is JArray arr)
+        {
+            foreach (var t in arr)
+            {
+                var props = t["Properties"] ?? t;
+                if (!string.Equals(props["Name"]?.ToString(), tabletName, StringComparison.OrdinalIgnoreCase)) continue;
+                var parsers = (props["DigitizerIdentifiers"] as JArray ?? t["Identifiers"] as JArray)?
+                    .Select(id => id?["ReportParser"]?.ToString()) ?? [];
+                if (SupportedTabletsCatalog.ParserNamesSupportEraser(parsers) is { } liveResult)
+                    return liveResult;
+            }
+        }
+
+        return SupportedTabletsCatalog.TryGetPenEraserSupport(tabletName, out var supported)
+            ? supported
+            : null;
+    }
+
     /// <summary>Whether this tablet's hardware pen reports barrel rotation (false for Huion RTM-500/RTP-700,
     /// true for tablets like Wacom PTH-660 whose specs define MinRotation..MaxRotation; unknown defaults true).</summary>
     public bool TabletSupportsRotation => TabletSupportsRotationFor(_deviceData?.Tablets, _profile.Tablet) ?? true;
@@ -765,6 +793,8 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
 
     internal static string RotationNoteFor(PenOutputBackend? method, bool onWindows, bool tabletSupportsRotation = true)
     {
+        if (!tabletSupportsRotation)
+            return "Not supported on this pen tablet.";
         if (onWindows)
         {
             if (method == null)
@@ -772,13 +802,13 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
             if (!PenOutput.SendsRotation(method.Value))
                 return "The output mode is set to Windows Ink. Only Windows Pen Pointer supports rotation.";
         }
-        return tabletSupportsRotation
-            ? ""
-            : "This tablet's pen doesn't support barrel rotation.";
+        return "";
     }
 
     internal static string RotationNoteFor(string? outputModePath, bool onWindows, bool tabletSupportsRotation = true)
     {
+        if (!tabletSupportsRotation)
+            return "Not supported on this pen tablet.";
         if (onWindows)
         {
             if (!OtdHealth.WindowsPenOutput.IsWindowsPenOutputMode(outputModePath))
@@ -786,9 +816,7 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
             if (!OtdHealth.WindowsPenOutput.IsPenPointerMode(outputModePath))
                 return "Barrel rotation is off while set to Windows Ink (VMulti). Switch to Windows Pen Pointer to send it.";
         }
-        return tabletSupportsRotation
-            ? ""
-            : "This tablet's pen doesn't support barrel rotation.";
+        return "";
     }
 
     partial void OnDisableWindowsInkChanged(bool value)
@@ -992,6 +1020,8 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         // area too. This self-heals "Active-area details aren't available" on reconnect — no restart.
         Mapping.Refresh();
         RefreshAbout(); // the ABOUT facts come from the same specs, so recover them on reconnect too
+        OnPropertyChanged(nameof(TabletSupportsEraser));
+        OnPropertyChanged(nameof(PenEndsTabTitle));
         OnPropertyChanged(nameof(TabletSupportsRotation));
         OnPropertyChanged(nameof(RotationNote));
         OnPropertyChanged(nameof(RotationAvailable));
@@ -1000,6 +1030,7 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(TabletUsesTouchStrip));
         OnPropertyChanged(nameof(WheelTabTitle));
         OnPropertyChanged(nameof(WheelAboutHeading));
+        NotifyOutputStatus();
     }
 
     public bool TabletUsesTouchStrip =>
@@ -1414,12 +1445,12 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         PenButtonRows = buttons;
 
         PenTipRow = tip;
-        PenEraserRow = eraser;
+        PenEraserRow = TabletSupportsEraser ? eraser : null;
         PenButton1Row = buttons.ElementAtOrDefault(0);
         PenButton2Row = buttons.ElementAtOrDefault(1);
         PenButton3Row = buttons.ElementAtOrDefault(2);
         SyncPenButtonPresets(bindings.PenButtons);
-        PenEnds = [tip, eraser];
+        PenEnds = TabletSupportsEraser ? [tip, eraser] : [tip];
     }
 
     /// <summary>Under Windows Ink every barrel button is the same Barrel bit, so two buttons both set to the

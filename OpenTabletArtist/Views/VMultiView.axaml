@@ -13,7 +13,7 @@
         <c:Section>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                 <StackPanel Grid.Column="0" MinWidth="0" Spacing="4">
-                    <TextBlock Classes="Display section" Text="vmulti driver" TextWrapping="Wrap" />
+                    <TextBlock Classes="Display section" Text="VMulti Driver" TextWrapping="Wrap" />
                     <Grid ColumnDefinitions="Auto,*">
                         <TextBlock Classes="warning" IsVisible="{Binding VmultiProblem}" VerticalAlignment="Top" />
                         <TextBlock Grid.Column="1" Text="{Binding VmultiMessage}" FontWeight="SemiBold" TextWrapping="Wrap"
@@ -41,7 +41,7 @@
                                Foreground="{DynamicResource AccentBrush}" IsVisible="{Binding VmultiInstalling}" />
 
                     <!-- The two places Windows was asked, for when they disagree. -->
-                    <TextBlock Classes="Display section" Text="what windows reports" Margin="0,16,0,0" />
+                    <TextBlock Classes="Display section" Text="What Windows Reports" Margin="0,16,0,0" />
                     <TextBlock Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap">
                         <Run Text="Setup API: " /><Run Text="{Binding VmultiSetupApiStatus}" />
                     </TextBlock>

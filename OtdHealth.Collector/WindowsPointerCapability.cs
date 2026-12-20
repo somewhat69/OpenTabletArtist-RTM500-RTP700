@@ -4,19 +4,35 @@ using Microsoft.Win32;
 namespace OtdHealth.Collector;
 
 /// <summary>
-/// Whether this Windows PC can run the Windows Pen Pointer plugin, and which Windows it is.
+/// Whether this Windows PC can run the Windows Pen Pointer plugin (and whether sub-pixel
+/// <c>CreateSyntheticPointerDevice2</c> is available), and which Windows version it is.
 /// </summary>
 /// <param name="SyntheticPointerDevice2">Whether <c>user32.dll</c> exports
-/// <c>CreateSyntheticPointerDevice2</c>, the call the plugin depends on (with no fallback) on Windows 11.
-/// Microsoft added it for Windows 11 24H2 and later through a 2026 update, so the export, not the version
-/// number, is the test. Null when it could not be determined.</param>
+/// <c>CreateSyntheticPointerDevice2</c> (Windows 11 24H2+ update, needed for sub-pixel precision).
+/// Null when it could not be determined.</param>
 /// <param name="DisplayVersion">The Windows version name, such as "26H2". For display only.</param>
 /// <param name="Build">The OS build, such as 26300. For display only.</param>
 /// <param name="Ubr">The update build revision, such as 10075. For display only.</param>
-public sealed record WindowsPointerCapability(bool? SyntheticPointerDevice2, string? DisplayVersion, int? Build, int? Ubr)
+/// <param name="SyntheticPointerDevice">Whether <c>user32.dll</c> exports the fallback
+/// <c>CreateSyntheticPointerDevice</c> (Windows 10+, pixel precision only). Null when not probed.</param>
+public sealed record WindowsPointerCapability(
+    bool? SyntheticPointerDevice2,
+    string? DisplayVersion,
+    int? Build,
+    int? Ubr,
+    bool? SyntheticPointerDevice = null)
 {
-    /// <summary>Whether the Windows Pen Pointer plugin can work here. Null when unknown.</summary>
-    public bool? PenPointerSupported => SyntheticPointerDevice2;
+    /// <summary>Whether the Windows Pen Pointer plugin can work here (via CreateSyntheticPointerDevice2 or fallback CreateSyntheticPointerDevice). Null when unknown.</summary>
+    public bool? PenPointerSupported =>
+        SyntheticPointerDevice2 == true ? true
+        : SyntheticPointerDevice2 == false ? (SyntheticPointerDevice ?? false)
+        : null;
+
+    /// <summary>Whether Windows Pen Pointer has sub-pixel HIMETRIC support (<c>CreateSyntheticPointerDevice2</c>). False on Windows 10 / unpatched Windows 11 fallback.</summary>
+    public bool? PenPointerSubpixelSupported =>
+        SyntheticPointerDevice2 == true ? true
+        : SyntheticPointerDevice2 == false ? false
+        : null;
 
     /// <summary>The build as Windows shows it, such as "26300.10075", or null when unknown.</summary>
     public string? BuildText => Build is { } b ? (Ubr is { } u ? $"{b}.{u}" : b.ToString()) : null;
@@ -31,8 +47,11 @@ public sealed record WindowsPointerCapability(bool? SyntheticPointerDevice2, str
 /// registry values. Nothing is created and no elevation is needed.</summary>
 public static class WindowsPointerCapabilityProbe
 {
-    /// <summary>The export the Windows Pen Pointer plugin calls on Windows 11.</summary>
+    /// <summary>The export the Windows Pen Pointer plugin calls for sub-pixel pointer injection (Windows 11 24H2+).</summary>
     public const string RequiredExport = "CreateSyntheticPointerDevice2";
+
+    /// <summary>The fallback export used on Windows 10 and earlier Windows 11 builds (pixel coordinates only, no sub-pixel support).</summary>
+    public const string FallbackExport = "CreateSyntheticPointerDevice";
 
     private const string CurrentVersionKey = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
 
@@ -48,14 +67,25 @@ public static class WindowsPointerCapabilityProbe
     public static WindowsPointerCapability Build(Func<string, bool> hasUser32Export,
         Func<string, object?> readCurrentVersionValue)
     {
-        bool? export;
-        try { export = hasUser32Export(RequiredExport); }
-        catch { export = null; }
+        bool? export2;
+        bool? export1 = null;
+        try
+        {
+            export2 = hasUser32Export(RequiredExport);
+            if (export2 == false)
+                export1 = hasUser32Export(FallbackExport);
+        }
+        catch
+        {
+            export2 = null;
+            export1 = null;
+        }
 
-        return new(export,
+        return new(export2,
             Read(readCurrentVersionValue, "DisplayVersion") as string,
             ParseInt(Read(readCurrentVersionValue, "CurrentBuildNumber") ?? Read(readCurrentVersionValue, "CurrentBuild")),
-            ParseInt(Read(readCurrentVersionValue, "UBR")));
+            ParseInt(Read(readCurrentVersionValue, "UBR")),
+            export1);
     }
 
     private static object? Read(Func<string, object?> read, string name)

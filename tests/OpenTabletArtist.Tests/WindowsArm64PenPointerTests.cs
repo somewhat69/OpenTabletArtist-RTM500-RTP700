@@ -149,9 +149,9 @@ public class WindowsArm64PenPointerTests : IDisposable
     public void RotationNoteFor_UnlocksOnlyWhenBothApiAndTabletSupportRotation()
     {
         Assert.Equal("", TabletDetailViewModel.RotationNoteFor(WindowsPenOutput.WindowsPenPointerModePath, onWindows: true, tabletSupportsRotation: true));
-        Assert.Contains("doesn't support barrel rotation", TabletDetailViewModel.RotationNoteFor(WindowsPenOutput.WindowsPenPointerModePath, onWindows: true, tabletSupportsRotation: false));
-        Assert.Contains("doesn't support barrel rotation", TabletDetailViewModel.RotationNoteFor(OutputModePaths.LinuxArtistModePath, onWindows: false, tabletSupportsRotation: false));
-        Assert.Contains("Windows Ink", TabletDetailViewModel.RotationNoteFor(WindowsPenOutput.WinInkAbsoluteModePath, onWindows: true, tabletSupportsRotation: false));
+        Assert.Contains("Not supported on this pen tablet", TabletDetailViewModel.RotationNoteFor(WindowsPenOutput.WindowsPenPointerModePath, onWindows: true, tabletSupportsRotation: false));
+        Assert.Contains("Not supported on this pen tablet", TabletDetailViewModel.RotationNoteFor(OutputModePaths.LinuxArtistModePath, onWindows: false, tabletSupportsRotation: false));
+        Assert.Contains("Not supported on this pen tablet", TabletDetailViewModel.RotationNoteFor(WindowsPenOutput.WinInkAbsoluteModePath, onWindows: true, tabletSupportsRotation: false));
         Assert.Contains("mouse", TabletDetailViewModel.RotationNoteFor(OutputModePaths.NativeAbsoluteModePath, onWindows: true, tabletSupportsRotation: true));
         Assert.Equal("", TabletDetailViewModel.RotationNoteFor(OutputModePaths.LinuxArtistModePath, onWindows: false, tabletSupportsRotation: true));
     }
@@ -190,7 +190,20 @@ public class WindowsArm64PenPointerTests : IDisposable
 
         Assert.False(vm.TabletSupportsRotation);
         Assert.False(vm.RotationAvailable);
-        Assert.Contains("doesn't support barrel rotation", vm.RotationNote);
+        Assert.Contains("Not supported on this pen tablet", vm.RotationNote);
+        Assert.False(vm.TabletSupportsEraser);
+        Assert.Null(vm.PenEraserRow);
+        Assert.Single(vm.PenEnds);
+        Assert.Equal("tip", vm.PenEndsTabTitle);
+    }
+
+    [Fact]
+    public void TabletSupportsEraserFor_ReadsCatalogParsers()
+    {
+        Assert.False(TabletDetailViewModel.TabletSupportsEraserFor(null, "Huion RTM-500"));
+        Assert.False(TabletDetailViewModel.TabletSupportsEraserFor(null, "Huion RTP-700"));
+        Assert.True(TabletDetailViewModel.TabletSupportsEraserFor(null, "Wacom PTH-660"));
+        Assert.Null(TabletDetailViewModel.TabletSupportsEraserFor(null, "Test Tablet"));
     }
 
     [Fact]

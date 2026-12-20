@@ -14,9 +14,12 @@ namespace VoiDPlugins.Library.PenPointer
         private readonly POINTER_TYPE_INFO[] _pointer;
 
         /// <summary>
-        /// True when the current OS is Windows 11 (>= 10.0.22000).
+        /// True when running on Windows 11 (&gt;= 10.0.22000) and <c>CreateSyntheticPointerDevice2</c> is exported
+        /// by <c>user32.dll</c> (which enables HIMETRIC sub-pixel precision). Falls back to
+        /// <c>CreateSyntheticPointerDevice</c> (pixel coordinates, no sub-pixel support) otherwise.
         /// </summary>
-        public readonly bool UseModernPointer = Environment.OSVersion.Version.Build >= 22000;
+        public readonly bool UseModernPointer =
+            Environment.OSVersion.Version.Build >= 22000 && NativeMethods.HasCreateSyntheticPointerDevice2();
 
         public PointerDevice(POINTER_INPUT_TYPE pointerType, uint width = 65535, uint height = 65535)
         {

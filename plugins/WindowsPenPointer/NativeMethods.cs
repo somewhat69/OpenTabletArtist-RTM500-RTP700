@@ -209,5 +209,12 @@ namespace VoiDPlugins.Library.PenPointer
 
         [DllImport("user32.dll", SetLastError = true, CallingConvention = CallingConvention.StdCall)]
         public static extern IntPtr GetForegroundWindow();
+
+        public static bool HasCreateSyntheticPointerDevice2()
+        {
+            if (!NativeLibrary.TryLoad("user32.dll", out var lib)) return false;
+            try { return NativeLibrary.TryGetExport(lib, "CreateSyntheticPointerDevice2", out _); }
+            finally { NativeLibrary.Free(lib); }
+        }
     }
 }

@@ -32,6 +32,9 @@ public sealed record PenOutputStatus(string Name, bool? Ready, string Summary,
     /// <summary>This version of Windows can't run the method, so nothing installed would help.</summary>
     public bool Unavailable { get; init; }
 
+    /// <summary>Windows Pen Pointer can run on this PC via fallback, but lacks sub-pixel support (not recommended).</summary>
+    public bool NoSubpixelSupport { get; init; }
+
     /// <summary>The VMulti driver, for the method that needs it; null for one that needs no driver. Kept apart from
     /// <see cref="Lines"/> because it leads to the vmulti tab.</summary>
     public PenOutputStatusLine? Driver { get; init; }
@@ -98,6 +101,7 @@ public sealed record PenOutputStatus(string Name, bool? Ready, string Summary,
     public static PenOutputStatus PenPointer(HealthSnapshot? s)
     {
         var supported = s?.PenPointerSupported;
+        var noSubpixel = supported == true && s?.PenPointerSubpixelSupported == false;
         var plugin = s?.PenPointerInstalled;
         var failed = s?.PenPointerFailed == true;
         bool mismatch = plugin == true && s!.PenPointerVersionMismatch;
@@ -107,17 +111,21 @@ public sealed record PenOutputStatus(string Name, bool? Ready, string Summary,
         {
             new("This version of Windows", s == null ? Checking : supported switch
             {
+                true when noSubpixel => "No sub-pixel support (not recommended)" + version,
                 true => "Can run it" + version,
                 false => "Can't run it" + version,
                 null => "Couldn't check",
-            }, supported),
+            }, noSubpixel ? null : supported),
         };
         if (failed) lines.Add(new("Virtual pen", "Couldn't start", false));
 
         bool? ready = supported == false || plugin == false || failed || mismatch ? false
             : supported == true && plugin == true ? true : null;
         string summary;
-        if (ready == true) summary = "Ready. Tablets set to Windows Pen Pointer get pressure and tilt, with no driver.";
+        if (ready == true)
+            summary = noSubpixel
+                ? "Ready, without sub-pixel support (not recommended). Use Windows Ink (VMulti) for full precision."
+                : "Ready. Tablets set to Windows Pen Pointer get pressure and tilt, with no driver.";
         else if (supported == false) summary = "Not available: this version of Windows can't run it. Use Windows Ink.";
         else if (failed) summary = "Not working: Windows couldn't start its virtual pen. Installing Windows updates usually fixes this.";
         else if (plugin == false) summary = "Not ready: install the Windows Pen Pointer plugin.";
@@ -126,7 +134,7 @@ public sealed record PenOutputStatus(string Name, bool? Ready, string Summary,
 
         return new PenOutputStatus(PenPointerName, ready, summary, lines,
             TabletsOn(s, t => t.OutputModeIsPenPointer))
-            { Unavailable = supported == false, Plugin = PluginLine("Pen Pointer plugin", plugin, mismatch) };
+            { Unavailable = supported == false, NoSubpixelSupport = noSubpixel, Plugin = PluginLine("Pen Pointer plugin", plugin, mismatch) };
     }
 
     private static PenOutputStatusLine PluginLine(string label, bool? installed, bool mismatch) =>

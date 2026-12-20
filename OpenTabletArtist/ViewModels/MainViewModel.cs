@@ -362,13 +362,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
         // PRESETS is a page of its own, not a settings tab: a preset holds every tablet's setup (#1127).
         // Selection is synced in OnCurrentPageChanged. TABLET's page carries a placeholder when no tablet is
         // known; DRIVER and APP each open a tabbed page.
-        NavSections.Add(new NavLeafViewModel("HOME", Dashboard));
-        NavSections.Add(new NavLeafViewModel("TABLET", TabletPage));
-        NavSections.Add(new NavLeafViewModel("PEN", PenPage));
-        NavSections.Add(new NavLeafViewModel("SCRIBBLE", Test));
-        NavSections.Add(new NavLeafViewModel("PRESETS", Presets));
+        NavSections.Add(new NavLeafViewModel("Home", Dashboard));
+        NavSections.Add(new NavLeafViewModel("Tablet", TabletPage));
+        NavSections.Add(new NavLeafViewModel("Pen", PenPage));
+        NavSections.Add(new NavLeafViewModel("Scribble", Test));
+        NavSections.Add(new NavLeafViewModel("Presets", Presets));
         NavSections.Add(new NavLeafViewModel("DRIVER", DriverPage, inCorner: true));
-        NavSections.Add(new NavLeafViewModel("APP", AppPage, inCorner: true));
+        NavSections.Add(new NavLeafViewModel("SETTINGS", AppPage, inCorner: true));
         // HEALTH sits right-most: it is a status indicator (badge) rather than a place you configure.
         NavSections.Add(new NavLeafViewModel("HEALTH", HealthPage, badge: HealthBadge, inCorner: true));
 

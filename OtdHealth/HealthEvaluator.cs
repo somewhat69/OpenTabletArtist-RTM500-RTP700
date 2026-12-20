@@ -49,6 +49,8 @@ public static class HealthEvaluator
                 Add(HealthCheckCodes.WindowsPenPointerUnsupported, HealthSeverity.Information, evidence: WindowsEvidence());
             else
             {
+                if (snapshot.PenPointerSupported == true && snapshot.PenPointerSubpixelSupported == false)
+                    Add(HealthCheckCodes.WindowsPenPointerNoSubpixel, HealthSeverity.Information, evidence: WindowsEvidence());
                 if (snapshot.PenPointerInstalled == false)
                     Add(HealthCheckCodes.PenPointerNotInstalled, usesPenPointer ? HealthSeverity.Broken : HealthSeverity.Recommendation);
                 else if (snapshot.PenPointerInstalled == true && snapshot.PenPointerVersionMismatch)

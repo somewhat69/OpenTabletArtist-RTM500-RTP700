@@ -116,6 +116,17 @@ public class OutputChoicesTests
         Assert.Equal("Not yet, needs setting up", Row("Eraser", Pointer, ready: false));
     }
 
+    [Fact]
+    public void Features_ReflectUnsupportedHardwareTouchStripAndNoSubpixel()
+    {
+        var rows = TabletDetailViewModel.AppsGet(Pointer, false, false, false,
+            tabletSupportsRotation: false, tabletSupportsEraser: false, hasTouchStrip: true, penPointerNoSubpixel: true);
+        Assert.Equal("No (not supported on pen tablet)", rows.Single(r => r.Label == "Rotation").Value);
+        Assert.Equal("No (not supported on pen tablet)", rows.Single(r => r.Label == "Eraser").Value);
+        Assert.Equal("Yes", rows.Single(r => r.Label == "Touch strip").Value);
+        Assert.Equal("No (not recommended)", rows.Single(r => r.Label == "Sub-pixel support").Value);
+    }
+
     /// <summary>Only Windows Ink also turns a pen button into a mouse click (BindingSafety); pressing like a mouse
     /// makes them nothing but clicks.</summary>
     [Fact]

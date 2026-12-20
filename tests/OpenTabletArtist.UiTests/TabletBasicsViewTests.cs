@@ -198,9 +198,9 @@ public class TabletBasicsViewTests
         string[] Headings(string panel) => view.FindControl<StackPanel>(panel)!.GetVisualDescendants().OfType<TextBlock>()
             .Where(t => t.Classes.Contains("section") && t.IsEffectivelyVisible).Select(t => t.Text!).ToArray();
 
-        Assert.Equal(["configuration", "plugins and drivers"], Headings("Configuration"));
-        Assert.Equal(["features"], Headings("AppsGet"));
-        Assert.Equal(["plugins and drivers"], Headings("PluginsAndDrivers"));
+        Assert.Equal(["Configuration", "Plugins and Drivers"], Headings("Configuration"));
+        Assert.Equal(["Features"], Headings("AppsGet"));
+        Assert.Equal(["Plugins and Drivers"], Headings("PluginsAndDrivers"));
         foreach (var (label, picker) in new[] { ("MovementLabel", "MovementPicker"), ("PressingLabel", "PressingPicker"), ("PenOutputLabel", "PenOutputPicker") })
         {
             var text = view.FindControl<TextBlock>(label)!;
@@ -229,8 +229,17 @@ public class TabletBasicsViewTests
         string[] Texts(string card) => Card(view, card).GetVisualDescendants().OfType<TextBlock>()
             .Where(t => t.IsEffectivelyVisible).Select(t => t.Text!).ToArray();
 
-        Assert.Equal(["Windows Pen Pointer", "The new method.", "\u2022", "Requires VMulti: No",
-            "\u2022", "Movement: Normal only", "\u2022", "Rotation: Yes"], Texts("PenPointerCard"));
+        if (OpenTabletArtist.Services.PenOutputMethod.PenPointerSubpixelSupported == false)
+        {
+            Assert.Equal(["Windows Pen Pointer (not recommended)", "No sub-pixel support on this Windows (not recommended).",
+                "\u2022", "Requires VMulti: No", "\u2022", "Movement: Normal only", "\u2022", "Rotation: Yes",
+                "\u2022", "Sub-pixel support: No (not recommended)"], Texts("PenPointerCard"));
+        }
+        else
+        {
+            Assert.Equal(["Windows Pen Pointer", "The new method.", "\u2022", "Requires VMulti: No",
+                "\u2022", "Movement: Normal only", "\u2022", "Rotation: Yes"], Texts("PenPointerCard"));
+        }
         Assert.Equal(["Windows Ink (VMulti)", "The proven method.", "\u2022", "Requires VMulti: Yes",
             "\u2022", "Movement: Normal and Mouse-like", "\u2022", "Rotation: No"], Texts("WindowsInkCard"));
         window.Close();

@@ -407,6 +407,9 @@ public sealed partial class HealthService : ObservableObject, IDisposable
             PenPointerSupported = dev.ForcePenPointerSupported ? true
                 : dev.ForcePenPointerUnsupported || dev.ForceTabletPenPointerUnavailable ? false
                 : inputs.PenPointerSupported,
+            PenPointerSubpixelSupported = dev.ForcePenPointerSupported ? true
+                : dev.ForcePenPointerUnsupported || dev.ForceTabletPenPointerUnavailable ? false
+                : inputs.PenPointerSubpixelSupported,
             PenPointerInstalled = dev.ForcePenPointerNotInstalled ? false
                 : (dev.ForcePenPointerSupported && inputs.PenPointerInstalled == null) ? true : inputs.PenPointerInstalled,
             PenPointerVersionMismatch = inputs.PenPointerVersionMismatch || dev.ForcePenPointerVersionMismatch,

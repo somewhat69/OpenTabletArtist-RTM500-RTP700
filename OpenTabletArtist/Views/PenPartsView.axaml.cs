@@ -53,7 +53,8 @@ public partial class PenPartsView : UserControl
 
     private void OnVmChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(TabletDetailViewModel.PenButtonRows)) Relayout();
+        if (e.PropertyName is nameof(TabletDetailViewModel.PenButtonRows) or nameof(TabletDetailViewModel.TabletSupportsEraser))
+            Relayout();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -65,7 +66,8 @@ public partial class PenPartsView : UserControl
 
     private void Relayout()
     {
-        var arrangement = PenDiagramGeometry.Layout(Bounds.Width, Shown, _vm?.PenButtonRows.Count ?? 0).Arrangement;
+        var arrangement = PenDiagramGeometry.Layout(Bounds.Width, Shown, _vm?.PenButtonRows.Count ?? 0,
+            _vm?.TabletSupportsEraser ?? true).Arrangement;
         Diagram.ShowConnectors = arrangement != PartsArrangement.Stacked;
         Parts.Classes.Set("compact", arrangement == PartsArrangement.Compact);
     }

@@ -17,10 +17,25 @@ public class WindowsPointerCapabilityTests
 
         Assert.Equal("CreateSyntheticPointerDevice2", asked);
         Assert.True(c.PenPointerSupported);
+        Assert.True(c.PenPointerSubpixelSupported);
         Assert.Equal("26H2", c.DisplayVersion);
         Assert.Equal(26300, c.Build);
         Assert.Equal(10075, c.Ubr);
         Assert.Equal("26300.10075", c.BuildText);
+    }
+
+    [Fact]
+    public void FallbackExportPresent_WhenV2Missing_IsSupportedWithoutSubpixel()
+    {
+        var asked = new List<string>();
+        var c = WindowsPointerCapabilityProbe.Build(
+            name => { asked.Add(name); return name == WindowsPointerCapabilityProbe.FallbackExport; },
+            Registry(("DisplayVersion", "22H2"), ("CurrentBuildNumber", "19045"), ("UBR", 7807)));
+
+        Assert.Equal(["CreateSyntheticPointerDevice2", "CreateSyntheticPointerDevice"], asked);
+        Assert.True(c.PenPointerSupported);
+        Assert.False(c.PenPointerSubpixelSupported);
+        Assert.Equal("22H2 (build 19045.7807)", c.VersionText);
     }
 
     [Fact]

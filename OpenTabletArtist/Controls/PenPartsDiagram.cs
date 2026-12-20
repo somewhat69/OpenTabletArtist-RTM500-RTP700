@@ -15,6 +15,8 @@ public sealed class PenPartsDiagram : Control
 {
     public static readonly StyledProperty<int> ButtonCountProperty =
         AvaloniaProperty.Register<PenPartsDiagram, int>(nameof(ButtonCount), 3);
+    public static readonly StyledProperty<bool> HasEraserProperty =
+        AvaloniaProperty.Register<PenPartsDiagram, bool>(nameof(HasEraser), true);
     public static readonly StyledProperty<bool> ShowConnectorsProperty =
         AvaloniaProperty.Register<PenPartsDiagram, bool>(nameof(ShowConnectors));
     public static readonly StyledProperty<IBrush?> FillBrushProperty =
@@ -33,6 +35,8 @@ public sealed class PenPartsDiagram : Control
     public PenPartsShown Shown { get => GetValue(ShownProperty); set => SetValue(ShownProperty, value); }
     /// <summary>How many barrel buttons the pen has (none to 3).</summary>
     public int ButtonCount { get => GetValue(ButtonCountProperty); set => SetValue(ButtonCountProperty, value); }
+    /// <summary>Whether the pen has a tail eraser end.</summary>
+    public bool HasEraser { get => GetValue(HasEraserProperty); set => SetValue(HasEraserProperty, value); }
     /// <summary>Draw the lines to the columns. Off when the parts are stacked, where the lines would mean nothing.</summary>
     public bool ShowConnectors { get => GetValue(ShowConnectorsProperty); set => SetValue(ShowConnectorsProperty, value); }
     public IBrush? FillBrush { get => GetValue(FillBrushProperty); set => SetValue(FillBrushProperty, value); }
@@ -45,7 +49,7 @@ public sealed class PenPartsDiagram : Control
 
     static PenPartsDiagram()
     {
-        AffectsRender<PenPartsDiagram>(ShownProperty, ButtonCountProperty, ShowConnectorsProperty,
+        AffectsRender<PenPartsDiagram>(ShownProperty, ButtonCountProperty, HasEraserProperty, ShowConnectorsProperty,
             FillBrushProperty, StrokeBrushProperty, AccentBrushProperty, EndFillBrushProperty);
         AffectsMeasure<PenPartsDiagram>(ShowConnectorsProperty);
     }
@@ -89,11 +93,10 @@ public sealed class PenPartsDiagram : Control
             // The body's own outline, filled again inside a band across each end: the shape stays exact, and the
             // outline is drawn over it again so the colour does not cover the edge.
             double top = PenDiagramGeometry.PenCenterY - 40, height = 80;
-            foreach (var (end, fill) in new[]
-                     {
-                         (PenArtwork.Nib(PenDiagramGeometry.PenLength), EndFillBrush),
-                         (PenArtwork.Eraser(PenDiagramGeometry.PenLength), tint),
-                     })
+            var ends = HasEraser
+                ? new[] { (PenArtwork.Nib(PenDiagramGeometry.PenLength), EndFillBrush), (PenArtwork.Eraser(PenDiagramGeometry.PenLength), tint) }
+                : new[] { (PenArtwork.Nib(PenDiagramGeometry.PenLength), EndFillBrush) };
+            foreach (var (end, fill) in ends)
                 using (ctx.PushClip(new Rect(PenDiagramGeometry.PenLeft + end.From, top, end.To - end.From, height)))
                     ctx.DrawGeometry(fill, outline, PenBody);
         }
@@ -118,7 +121,7 @@ public sealed class PenPartsDiagram : Control
     {
         if (AccentBrush is null) return;
         var line = new Pen(AccentBrush, 1.5, lineJoin: PenLineJoin.Round);
-        foreach (var connector in PenDiagramGeometry.Connectors(width, Shown, ButtonCount))
+        foreach (var connector in PenDiagramGeometry.Connectors(width, Shown, ButtonCount, HasEraser))
         {
             var geometry = new StreamGeometry();
             using (var c = geometry.Open())

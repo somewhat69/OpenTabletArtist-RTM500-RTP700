@@ -62,8 +62,8 @@ public class PageMenuTests
     private sealed class Shell(ScopeKind kind, string selected = "TABLET", string tablet = "Wacom PTH-660")
     {
         private Leaf[] Leaves(params string[] labels) => labels.Select(l => new Leaf(l, l == selected)).ToArray();
-        public IReadOnlyList<Leaf> MainPages => Leaves("HOME", "TABLET", "PEN", "SCRIBBLE", "PRESETS");
-        public IReadOnlyList<Leaf> CornerPages => Leaves("DRIVER", "APP", "HEALTH");
+        public IReadOnlyList<Leaf> MainPages => Leaves("Home", "Tablet", "Pen", "Scribble", "Presets");
+        public IReadOnlyList<Leaf> CornerPages => Leaves("DRIVER", "SETTINGS", "HEALTH");
         public List<object?> Went { get; } = [];
         public ICommand NavigateCommand => new Run(Went.Add);
         public PageScope Scope { get; } = new(kind);
@@ -97,7 +97,7 @@ public class PageMenuTests
         using var errors = BindingErrors.Capture();
         var (view, window) = Show(new Shell(ScopeKind.ThisPc, "DRIVER"), 1100);
 
-        Assert.Equal(["DRIVER", "APP", "HEALTH", "home", "tablet", "pen", "scribble", "presets"],
+        Assert.Equal(["DRIVER", "SETTINGS", "HEALTH", "Home", "Tablet", "Pen", "Scribble", "Presets"],
             Words(view).Select(w => Word(w).Text));
         Assert.All(Words(view), w => Assert.Equal(w.Classes.Contains("page") ? 34 : 13, Word(w).FontSize));
         // Clear of the window's own four buttons (not drawn headless; measured live at 187), and level with them.
@@ -110,7 +110,7 @@ public class PageMenuTests
     /// <summary>The page on screen is marked by color alone, in the large words and in the small ones: a change of weight
     /// looks like a change of size.</summary>
     [AvaloniaTheory]
-    [InlineData("TABLET", nameof(FontWeight.Light))]
+    [InlineData("Tablet", nameof(FontWeight.Light))]
     [InlineData("DRIVER", nameof(FontWeight.Bold))]
     public void ThePageOnScreen_IsMarked(string page, string weight)
     {
@@ -138,9 +138,9 @@ public class PageMenuTests
             return places;
         }
 
-        var expected = Places(ScopeKind.None, "HOME", "Wacom PTH-660");
+        var expected = Places(ScopeKind.None, "Home", "Wacom PTH-660");
         foreach (var kind in Enum.GetValues<ScopeKind>())
-            foreach (var page in new[] { "TABLET", "DRIVER", "APP", "HEALTH" })
+            foreach (var page in new[] { "Tablet", "DRIVER", "SETTINGS", "HEALTH" })
                 foreach (var tablet in new[] { "Wacom PTH-660", Long })
                     Assert.Equal(expected, Places(kind, page, tablet));
     }
@@ -152,10 +152,10 @@ public class PageMenuTests
     [InlineData(800, Long, false)]
     public void TheTabletsName_SharesTheLine_AndIsCutShortOnlyWhenItMust(double width, string tablet, bool whole)
     {
-        var (view, window) = Show(new Shell(ScopeKind.Tablet, tablet: tablet), width);
+        var (view, window) = Show(new Shell(ScopeKind.Tablet, selected: "Tablet", tablet: tablet), width);
 
         var slot = In(view.GetVisualDescendants().OfType<ScopeSlotView>().Single(), window);
-        var last = In(Words(view).Single(w => Word(w).Text == "presets"), window);
+        var last = In(Words(view).Single(w => Word(w).Text == "Presets"), window);
         Assert.True(slot.X >= last.Right, $"the name at {slot.X} runs into the menu, which ends at {last.Right}");
         Assert.True(slot.Right <= width - 20);
         Assert.True(slot.Y < last.Bottom, "the name is on a line of its own");
@@ -202,11 +202,11 @@ public class PageMenuTests
     [AvaloniaFact]
     public void EveryWord_OpensItsPage_AndHealthKeepsItsCount()
     {
-        var shell = new Shell(ScopeKind.None, "HOME");
+        var shell = new Shell(ScopeKind.None, "Home");
         var (view, window) = Show(shell, 800);
 
         foreach (var word in Words(view)) Click(window, word);
-        Assert.Equal(["DRIVER", "APP", "HEALTH", "HOME", "TABLET", "PEN", "SCRIBBLE", "PRESETS"], shell.Went);
+        Assert.Equal(["DRIVER", "SETTINGS", "HEALTH", "Home", "Tablet", "Pen", "Scribble", "Presets"], shell.Went);
 
         var badge = view.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "PART_Badge" && b.IsEffectivelyVisible);
         Assert.Contains(badge.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "2");

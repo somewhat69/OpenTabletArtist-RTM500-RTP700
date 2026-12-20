@@ -579,6 +579,46 @@
             </Style>
         </ControlTheme>
 
+        <!-- LeftRailTab: vertical sub-tab bar item (e.g. Touch Strip rail) with a crisp left accent indicator
+             and tinted active fill, without circular radio dots. -->
+        <ControlTheme x:Key="LeftRailTab" TargetType="RadioButton">
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="FontFamily" Value="{DynamicResource DisplayFontFamily}" />
+            <Setter Property="FontSize" Value="{DynamicResource TypeCaptionSize}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="Padding" Value="12,9" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                            BorderThickness="3,0,0,0" BorderBrush="Transparent"
+                            Padding="{TemplateBinding Padding}">
+                        <TextBlock x:Name="Word" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   FontWeight="{TemplateBinding FontWeight}"
+                                   FontFamily="{TemplateBinding FontFamily}"
+                                   FontSize="{TemplateBinding FontSize}"
+                                   Text="{TemplateBinding Content}" />
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^ /template/ TextBlock#Word"><Setter Property="LetterSpacing" Value="0.8" /></Style>
+            <Style Selector="^:pointerover /template/ Border#Bd">
+                <Setter Property="Background" Value="{DynamicResource GlassBgHoverBrush}" />
+            </Style>
+            <Style Selector="^:pointerover /template/ TextBlock#Word">
+                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            </Style>
+            <Style Selector="^:checked /template/ Border#Bd">
+                <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                <Setter Property="Background" Value="{DynamicResource NavActiveBrush}" />
+            </Style>
+            <Style Selector="^:checked /template/ TextBlock#Word">
+                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+            </Style>
+        </ControlTheme>
+
         <!-- CapsComboBox: a dropdown drawn as words and a small triangle, no box, for the menu area (the tablet switcher).
              A long name is cut short rather than pushing the page menu. -->
         <ControlTheme x:Key="CapsComboBox" TargetType="ComboBox">

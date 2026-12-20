@@ -50,7 +50,7 @@ public partial class PenSwitchRowViewModel : ObservableObject
     public string SectionLabel { get; }
 
     /// <summary>The part's name over its column.</summary>
-    public string Heading => _kind == PenSwitchKind.Eraser ? "eraser" : "tip";
+    public string Heading => _kind == PenSwitchKind.Eraser ? "Eraser" : "Tip";
 
     /// <summary>What the lit choice means, or empty where there is nothing sure to say.</summary>
     public string Detail => IsDisabled ? "Touching the tablet with it does nothing."

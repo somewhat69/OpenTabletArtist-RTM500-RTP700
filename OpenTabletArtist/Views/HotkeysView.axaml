@@ -135,7 +135,7 @@
         </StackPanel>
         <!-- What these shortcuts are and the on-screen HUD toggles. -->
         <StackPanel Width="320" VerticalAlignment="Top">
-            <TextBlock Classes="Display section" Text="about shortcuts" Margin="0,0,0,12" />
+            <TextBlock Classes="Display section" Text="About Shortcuts" Margin="0,0,0,12" />
             <StackPanel Spacing="10">
                 <TextBlock TextWrapping="Wrap"
                            Text="These are global shortcuts: they work whenever OpenTabletArtist is running, even when another application is focused." />
@@ -143,7 +143,7 @@
                            Text="A tablet button can press one. Bind an express key or pen button to the same key combination and the button runs the action." />
             </StackPanel>
 
-            <TextBlock Classes="Display section" Text="on-screen hud" Margin="0,26,0,12" />
+            <TextBlock Classes="Display section" Text="On-Screen HUD" Margin="0,26,0,12" />
             <StackPanel Spacing="10">
                 <c:ToggleSetting Label="Show a HUD for tablet actions"
                                  Description="A small pill at the bottom of the screen names what just happened: express keys or the touch strip switched on or off, pen pressure or tilt toggled, left-handed mode."

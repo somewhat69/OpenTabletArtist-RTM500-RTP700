@@ -50,7 +50,7 @@
              same column as the rows' Load/"…", so the whole page shares one rhythm. -->
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,0,0,12">
             <StackPanel Grid.Column="0" VerticalAlignment="Center" MinWidth="0">
-                <TextBlock Classes="Display section" Text="presets" />
+                <TextBlock Classes="Display section" Text="Presets" />
                 <TextBlock Text="{Binding PresetDirectory}"
                            Foreground="{DynamicResource TextMutedBrush}"
                            TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />

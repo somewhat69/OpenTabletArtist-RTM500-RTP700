@@ -118,6 +118,14 @@ public class PenPointerHealthTests
     public void UnknownSupport_RaisesNothingAboutIt() =>
         Assert.Empty(Codes(Healthy() with { PenPointerSupported = null }));
 
+    [Fact]
+    public void FallbackWithoutSubpixelSupport_EmitsInformationFinding()
+    {
+        var f = Only(Healthy() with { PenPointerSupported = true, PenPointerSubpixelSupported = false, WindowsVersion = "22H2 (build 19045.7807)", Tablets = [OnInk()] });
+        Assert.Equal((HealthCheckCodes.WindowsPenPointerNoSubpixel, HealthSeverity.Information), (f.Code, f.Severity));
+        Assert.Equal("22H2 (build 19045.7807)", f.Evidence?.WindowsVersion);
+    }
+
     // --- Each tablet on its own method ---
 
     [Fact]

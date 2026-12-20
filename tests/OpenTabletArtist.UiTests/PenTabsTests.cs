@@ -81,9 +81,9 @@ public class PenTabsTests
         var (window, view) = Page(Vm(WinInkAbsolute));
         IEnumerable<string?> Headings() => Visible<TextBlock>(view).Where(t => t.Classes.Contains("section")).Select(t => t.Text);
 
-        Assert.Equal(new[] { "tip", "eraser" }, Headings());
+        Assert.Equal(new[] { "Tip", "Eraser" }, Headings());
         Select(view, "ButtonsTab");
-        Assert.Equal(new[] { "button 1", "button 2", "button 3" }, Headings());
+        Assert.Equal(new[] { "Button 1", "Button 2", "Button 3" }, Headings());
         window.Close();
     }
 
@@ -121,7 +121,7 @@ public class PenTabsTests
 
         var tip = Card(view, "PEN TIP");
 
-        Assert.True(Top(view, Heading(view, "tip")) < Top(view, PenButtonCardTests.Segments(tip)["Disabled"]), "the choices are under the heading");
+        Assert.True(Top(view, Heading(view, "Tip")) < Top(view, PenButtonCardTests.Segments(tip)["Disabled"]), "the choices are under the heading");
         Assert.Equal(new[] { "Default action", "Disabled" }, PenButtonCardTests.Segments(tip).Keys.ToArray());
         Assert.Equal(new[] { "Default action" }, PenButtonCardTests.Lit(tip));
         Assert.DoesNotContain(Visible<ToggleSetting>(view), t => t.Label == "Disable pen tip");
@@ -135,7 +135,7 @@ public class PenTabsTests
     {
         var (window, view) = Page(Vm(WinInkAbsolute));
 
-        foreach (var (heading, label) in new[] { ("tip", "PEN TIP"), ("eraser", "ERASER") })
+        foreach (var (heading, label) in new[] { ("Tip", "PEN TIP"), ("Eraser", "ERASER") })
         {
             var bar = PenButtonCardTests.Segments(Card(view, label))["Default action"];
             Assert.Equal(Left(view, Heading(view, heading)), Left(view, bar), 1);
@@ -242,7 +242,7 @@ public class PenTabsTests
             .Select(x => ((PenButtonRowViewModel)x.Card.DataContext!).Heading)
             .ToArray();
 
-        Assert.Equal(new[] { "button 1", "button 2", "button 3" }, labels);
+        Assert.Equal(new[] { "Button 1", "Button 2", "Button 3" }, labels);
         window.Close();
     }
 
@@ -299,7 +299,7 @@ public class PenTabsTests
 
         Assert.Equal(new[] { "Enabled", "Disabled" }, segments.Keys.ToArray());
         Assert.Equal(new[] { "Enabled" }, segments.Where(x => x.Value.IsChecked == true).Select(x => x.Key).ToArray());
-        Assert.Contains(Visible<TextBlock>(view), t => t.Text == "tilt");
+        Assert.Contains(Visible<TextBlock>(view), t => t.Text == "Tilt");
         Assert.DoesNotContain(Visible<ToggleSetting>(view), t => t.Label == "Disable tilt");
         window.Close();
     }

@@ -82,6 +82,12 @@ internal static class HealthIssuePresenter
                 "use Windows Ink with the VMulti driver. Windows 11 version 24H2 or later, with recent updates, " +
                 "can run it.",
                 Remediation: null),
+        HealthCheckCodes.WindowsPenPointerNoSubpixel => new HealthIssue("windows.penPointerNoSubpixel", Severity(f.Severity),
+                "Windows Pen Pointer has no sub-pixel support (not recommended)",
+                "This version of Windows" + WindowsVersionSuffix(f) + " does not support CreateSyntheticPointerDevice2, so " +
+                "Windows Pen Pointer falls back to pixel-only input without sub-pixel precision (not recommended). " +
+                "Use Windows Ink with the VMulti driver for full precision, or Windows 11 24H2 or later.",
+                Remediation: null),
         HealthCheckCodes.DriverConflict => new HealthIssue("driver.conflict",
             Severity(f.Severity),
             "Conflicting tablet driver detected",

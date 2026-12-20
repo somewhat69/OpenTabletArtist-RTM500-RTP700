@@ -112,7 +112,7 @@ public class PenPartsViewTests
         var (window, view) = Show(ThreeDefaults(), width);
 
         var parts = Parts(view);
-        Assert.Equal(new[] { "button 1", "button 2", "button 3" }, parts.Select(Name));
+        Assert.Equal(new[] { "Button 1", "Button 2", "Button 3" }, parts.Select(Name));
         Assert.Single(parts.Select(p => At(p, view).Y).Distinct());
         Assert.Equal(parts.Select(p => At(p, view).X).OrderBy(x => x), parts.Select(p => At(p, view).X));
         Assert.True(Diagram(view).ShowConnectors);
@@ -127,7 +127,7 @@ public class PenPartsViewTests
     {
         var (window, view) = Show(ThreeDefaults(), width, shown: PenPartsShown.Ends);
 
-        Assert.Equal(new[] { "tip", "eraser" }, Parts(view).Select(Name));
+        Assert.Equal(new[] { "Tip", "Eraser" }, Parts(view).Select(Name));
         Assert.All(Parts(view), p => Assert.True(ChoicesInARow(p)));
         Assert.Equal(PenPartsShown.Ends, Diagram(view).Shown);
         Assert.Equal(3, Diagram(view).ButtonCount);
@@ -225,7 +225,7 @@ public class PenPartsViewTests
         vm.PenButtonRows = vm.PenButtonRows.Take(2).ToList();
         Relayout(window, 1232, 900);
 
-        Assert.Equal(new[] { "button 1", "button 2" }, Parts(view).Select(Name));
+        Assert.Equal(new[] { "Button 1", "Button 2" }, Parts(view).Select(Name));
         Assert.Equal(2, Diagram(view).ButtonCount);
         window.Close();
     }
