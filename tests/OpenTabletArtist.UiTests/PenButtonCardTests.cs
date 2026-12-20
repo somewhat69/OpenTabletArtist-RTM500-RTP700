@@ -82,7 +82,7 @@ public class PenButtonCardTests
     {
         var (window, card, _, _) = Show(null, index: 2);
 
-        Assert.True(Shown(card, "button 2"));                   // the number drawn on the pen
+        Assert.True(Shown(card, "Button 2"));                   // the number drawn on the pen
         Assert.True(ShownContaining(card, "In the middle."));   // button 2 of a pen's three
         window.Close();
     }

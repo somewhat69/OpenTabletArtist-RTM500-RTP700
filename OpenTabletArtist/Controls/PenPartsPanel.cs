@@ -21,7 +21,8 @@ public sealed class PenPartsPanel : Panel
 
     private List<Control> Parts() => Children.Where(c => c.IsVisible).ToList();
 
-    private PenDiagramGeometry.PartsLayout Plan(double width, int parts) => PenDiagramGeometry.Layout(width, Shown, parts);
+    private PenDiagramGeometry.PartsLayout Plan(double width, int parts) =>
+        PenDiagramGeometry.Layout(width, Shown, parts, hasEraser: parts > 1);
 
     protected override Size MeasureOverride(Size availableSize)
     {

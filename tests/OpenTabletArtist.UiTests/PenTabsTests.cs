@@ -176,7 +176,7 @@ public class PenTabsTests
 
         var bar = TiltSegments(view)["Enabled"];
 
-        Assert.Equal(Left(view, Heading(view, "tilt")), Left(view, bar), 1);
+        Assert.Equal(Left(view, Heading(view, "Tilt")), Left(view, bar), 1);
         window.Close();
     }
 
@@ -435,7 +435,7 @@ public class PenTabsTests
 
         var pen = Visible<PenPoseDiagram>(view).Single();
         var charts = Visible<PenAngleGlyph>(view).ToList();
-        Assert.True(Top(view, Heading(view, "tilt")) < Top(view, Heading(view, "rotation")));
+        Assert.True(Top(view, Heading(view, "Tilt")) < Top(view, Heading(view, "Rotation")));
         Assert.DoesNotContain(Visible<TextBlock>(view), t => t.Text == "barrel rotation");
         Assert.Equal(new[] { PenAngleKind.Azimuth, PenAngleKind.Altitude, PenAngleKind.Rotation }, charts.Select(g => g.Kind));
         Assert.All(charts, g => Assert.True(Top(view, g) >= Top(view, pen) + pen.Bounds.Height));
