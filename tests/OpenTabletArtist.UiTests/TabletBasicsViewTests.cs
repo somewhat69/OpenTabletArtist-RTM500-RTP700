@@ -140,6 +140,7 @@ public class TabletBasicsViewTests
         Assert.Equal(X("Movement"), X("Pressing"));
         Assert.Equal(X("Movement"), X("PenOutput"));
         Assert.Equal(X("Movement"), X("PluginsAndDrivers"));
+        Assert.Equal(Y("ActiveArea"), Y("PluginsAndDrivers"));
         Assert.True(Y("PenOutput") < Y("PluginsAndDrivers"));
         Assert.True(X("AboutTablet") < X("Movement") && X("Movement") < X("AppsGet"));
         Assert.True(Y("AboutTablet") < Y("ActiveArea") && Y("Movement") < Y("Pressing") && Y("Pressing") < Y("PenOutput"));
@@ -198,7 +199,7 @@ public class TabletBasicsViewTests
         string[] Headings(string panel) => view.FindControl<StackPanel>(panel)!.GetVisualDescendants().OfType<TextBlock>()
             .Where(t => t.Classes.Contains("section") && t.IsEffectivelyVisible).Select(t => t.Text!).ToArray();
 
-        Assert.Equal(["Configuration", "Plugins and Drivers"], Headings("Configuration"));
+        Assert.Equal(["Configuration"], Headings("Configuration"));
         Assert.Equal(["Features"], Headings("AppsGet"));
         Assert.Equal(["Plugins and Drivers"], Headings("PluginsAndDrivers"));
         foreach (var (label, picker) in new[] { ("MovementLabel", "MovementPicker"), ("PressingLabel", "PressingPicker"), ("PenOutputLabel", "PenOutputPicker") })

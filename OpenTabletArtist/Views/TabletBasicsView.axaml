@@ -123,51 +123,52 @@
             </Grid>
         </ctrl:Alert>
 
-        <!-- Three columns: what the tablet is, its configuration, and what apps get as a result. -->
-        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="24">
+        <!-- Three columns: what the tablet is, its configuration, and what apps get as a result.
+             Two rows so Active Area and Plugins and Drivers start on the same baseline.
+             The outer shared-size scope aligns About This Tablet and Active Area fact labels;
+             Plugins and Drivers and Features keep their own scopes so columns stay independent. -->
+        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="24" RowDefinitions="Auto,Auto" RowSpacing="22"
+              Grid.IsSharedSizeScope="True">
             <!-- What the tablet is: its specifications, and the area of it that is mapped. -->
-            <StackPanel Grid.Column="0">
-                <StackPanel x:Name="AboutTablet" Grid.IsSharedSizeScope="True">
-                    <TextBlock Text="About This Tablet" Classes="Display section" Margin="0,0,0,8" />
-                    <!-- Each row is included only when the value is known, and all of them only while the tablet is detected. -->
-                    <ItemsControl ItemsSource="{Binding TabletFacts}" ItemTemplate="{StaticResource FactRow}" />
-                    <ItemsControl ItemsSource="{Binding TabletFeatures}" ItemTemplate="{StaticResource FactRow}" />
-                    <TextBlock x:Name="ConnectHint" Text="Connect this tablet to see its specifications."
-                               Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap"
-                               IsVisible="{Binding !HasTabletFacts}" />
-                </StackPanel>
-                <StackPanel x:Name="ActiveArea" Margin="0,22,0,0" Grid.IsSharedSizeScope="True"
-                            IsVisible="{Binding HasActiveAreaFacts}">
-                    <TextBlock Text="Active Area" Classes="Display section" Margin="0,0,0,8" />
-                    <ItemsControl ItemsSource="{Binding ActiveAreaFacts}" ItemTemplate="{StaticResource FactRow}" />
-                    <!-- To scale: the numbers are above, and what this adds is the shape. Scaled on its longer edge by the VM,
-                         so tablets of different proportions are drawn at comparable weight. Width sits under the rectangle,
-                         height beside it, and the diagonal is labelled on the line it measures. -->
-                    <Grid ColumnDefinitions="Auto,10,Auto" RowDefinitions="Auto,6,Auto"
-                          HorizontalAlignment="Left" Margin="0,8,0,2" IsVisible="{Binding HasAboutDiagram}">
-                        <Panel Grid.Row="0" Grid.Column="0"
-                               Width="{Binding AboutDiagramWidth}" Height="{Binding AboutDiagramHeight}">
-                            <Border Background="{DynamicResource AccentMutedBrush}"
-                                    BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1.5" />
-                            <!-- Dashed so it reads as a measurement over the area rather than an edge of it. -->
-                            <Path Data="{Binding AboutDiagramDiagonal}"
-                                  Stroke="{DynamicResource AccentBrush}" StrokeThickness="1" StrokeDashArray="3,3" />
-                            <TextBlock Text="{Binding AboutDiagramDiagonalLabel}" Classes="Detail"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                                       Padding="4,1" Background="{DynamicResource GlassBgBrush}" />
-                        </Panel>
-                        <TextBlock Grid.Row="0" Grid.Column="2" Classes="Detail"
-                                   Text="{Binding AboutDiagramHeightLabel}" VerticalAlignment="Center" />
-                        <TextBlock Grid.Row="2" Grid.Column="0" Classes="Detail"
-                                   Text="{Binding AboutDiagramWidthLabel}" HorizontalAlignment="Center" />
-                    </Grid>
-                </StackPanel>
+            <StackPanel Grid.Row="0" Grid.Column="0" x:Name="AboutTablet">
+                <TextBlock Text="About This Tablet" Classes="Display section" Margin="0,0,0,8" />
+                <!-- Each row is included only when the value is known, and all of them only while the tablet is detected. -->
+                <ItemsControl ItemsSource="{Binding TabletFacts}" ItemTemplate="{StaticResource FactRow}" />
+                <ItemsControl ItemsSource="{Binding TabletFeatures}" ItemTemplate="{StaticResource FactRow}" />
+                <TextBlock x:Name="ConnectHint" Text="Connect this tablet to see its specifications."
+                           Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap"
+                           IsVisible="{Binding !HasTabletFacts}" />
+            </StackPanel>
+            <StackPanel Grid.Row="1" Grid.Column="0" x:Name="ActiveArea"
+                        IsVisible="{Binding HasActiveAreaFacts}">
+                <TextBlock Text="Active Area" Classes="Display section" Margin="0,0,0,8" />
+                <ItemsControl ItemsSource="{Binding ActiveAreaFacts}" ItemTemplate="{StaticResource FactRow}" />
+                <!-- To scale: the numbers are above, and what this adds is the shape. Scaled on its longer edge by the VM,
+                     so tablets of different proportions are drawn at comparable weight. Width sits under the rectangle,
+                     height beside it, and the diagonal is labelled on the line it measures. -->
+                <Grid ColumnDefinitions="Auto,10,Auto" RowDefinitions="Auto,6,Auto"
+                      HorizontalAlignment="Left" Margin="0,8,0,2" IsVisible="{Binding HasAboutDiagram}">
+                    <Panel Grid.Row="0" Grid.Column="0"
+                           Width="{Binding AboutDiagramWidth}" Height="{Binding AboutDiagramHeight}">
+                        <Border Background="{DynamicResource AccentMutedBrush}"
+                                BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1.5" />
+                        <!-- Dashed so it reads as a measurement over the area rather than an edge of it. -->
+                        <Path Data="{Binding AboutDiagramDiagonal}"
+                              Stroke="{DynamicResource AccentBrush}" StrokeThickness="1" StrokeDashArray="3,3" />
+                        <TextBlock Text="{Binding AboutDiagramDiagonalLabel}" Classes="Detail"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Padding="4,1" Background="{DynamicResource GlassBgBrush}" />
+                    </Panel>
+                    <TextBlock Grid.Row="0" Grid.Column="2" Classes="Detail"
+                               Text="{Binding AboutDiagramHeightLabel}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Row="2" Grid.Column="0" Classes="Detail"
+                               Text="{Binding AboutDiagramWidthLabel}" HorizontalAlignment="Center" />
+                </Grid>
             </StackPanel>
             <!-- How the pen moves, presses and reaches Windows: three dropdowns under one heading, each with its label on
-                 its left. The labels share one width, so the three dropdowns line up at the same width. Under them, the
-                 plugins and drivers the configuration rests on. -->
-            <StackPanel Grid.Column="1" x:Name="Configuration">
-                <TextBlock Text="Configuration" Classes="Display section" Margin="0,0,0,12" />
+                 its left. The labels share one width, so the three dropdowns line up at the same width. -->
+            <StackPanel Grid.Row="0" Grid.Column="1" x:Name="Configuration">
+                <TextBlock Text="Configuration" Classes="Display section" Margin="0,0,0,8" />
                 <Grid Grid.IsSharedSizeScope="True">
                     <StackPanel Spacing="10">
                         <Grid x:Name="Movement">
@@ -214,32 +215,32 @@
                         </Grid>
                     </StackPanel>
                 </Grid>
-                <!-- What the configuration rests on. Off Windows there is nothing to show. -->
-                <StackPanel x:Name="PluginsAndDrivers" Margin="0,22,0,0" Grid.IsSharedSizeScope="True"
-                            IsVisible="{Binding HasOutputSetupFacts}">
-                    <TextBlock Text="Plugins and Drivers" Classes="Display section" Margin="0,0,0,8" />
-                    <ItemsControl x:Name="SetupRows" ItemsSource="{Binding OutputSetupFacts}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Grid Margin="0,0,0,6">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" SharedSizeGroup="FactLabel" />
-                                        <ColumnDefinition Width="16" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="{Binding Label}" Foreground="{DynamicResource TextMutedBrush}" />
-                                    <TextBlock Grid.Column="2" Classes="warning" IsVisible="{Binding IsProblem}" VerticalAlignment="Top" />
-                                    <TextBlock Grid.Column="3" x:Name="Value" Text="{Binding Value}" FontWeight="SemiBold" TextWrapping="Wrap"
-                                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
+            </StackPanel>
+            <!-- What the configuration rests on. Off Windows there is nothing to show. -->
+            <StackPanel Grid.Row="1" Grid.Column="1" x:Name="PluginsAndDrivers" Grid.IsSharedSizeScope="True"
+                        IsVisible="{Binding HasOutputSetupFacts}">
+                <TextBlock Text="Plugins and Drivers" Classes="Display section" Margin="0,0,0,8" />
+                <ItemsControl x:Name="SetupRows" ItemsSource="{Binding OutputSetupFacts}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="FactLabel" />
+                                    <ColumnDefinition Width="16" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{Binding Label}" Foreground="{DynamicResource TextMutedBrush}" />
+                                <TextBlock Grid.Column="2" Classes="warning" IsVisible="{Binding IsProblem}" VerticalAlignment="Top" />
+                                <TextBlock Grid.Column="3" x:Name="Value" Text="{Binding Value}" FontWeight="SemiBold" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </StackPanel>
             <!-- What apps get as a result of the configuration. Off Windows it doesn't apply. -->
-            <StackPanel Grid.Column="2" Grid.IsSharedSizeScope="True" IsVisible="{Binding CanDisableWindowsInk}">
+            <StackPanel Grid.Row="0" Grid.RowSpan="2" Grid.Column="2" Grid.IsSharedSizeScope="True" IsVisible="{Binding CanDisableWindowsInk}">
                 <StackPanel x:Name="AppsGet">
                     <TextBlock Text="Features" Classes="Display section" Margin="0,0,0,8" />
                     <ItemsControl x:Name="AppsGetRows" ItemsSource="{Binding AppsGetFacts}" ItemTemplate="{StaticResource FactRow}" />
