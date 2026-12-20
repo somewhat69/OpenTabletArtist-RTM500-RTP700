@@ -61,11 +61,36 @@
                     <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock Text="Brush" VerticalAlignment="Center" Margin="0,0,6,0"
                                    Foreground="{DynamicResource TextSecondaryBrush}" />
-                        <ComboBox ItemsSource="{Binding BrushModes}" SelectedItem="{Binding BrushMode}"
-                                  MinWidth="200" VerticalAlignment="Center">
+                        <ComboBox x:Name="BrushPicker"
+                                  ItemsSource="{Binding BrushOptions}"
+                                  SelectedItem="{Binding SelectedBrushOption, Mode=TwoWay}"
+                                  MinWidth="210" VerticalAlignment="Center">
+                            <ComboBox.Styles>
+                                <Style Selector="ComboBoxItem">
+                                    <Setter Property="IsEnabled" Value="{Binding IsEnabled}" />
+                                    <Setter Property="ToolTip.Tip" Value="{Binding UnavailableReason}" />
+                                    <Setter Property="ToolTip.ShowOnDisabled" Value="True" />
+                                </Style>
+                            </ComboBox.Styles>
+                            <ComboBox.SelectionBoxItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Name}" />
+                                </DataTemplate>
+                            </ComboBox.SelectionBoxItemTemplate>
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding Converter={x:Static conv:PenBrushModeNameConverter.Instance}}" />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                        <TextBlock Grid.Column="0" Text="{Binding Name}" VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5"
+                                                    VerticalAlignment="Center" IsVisible="{Binding !IsEnabled}">
+                                            <PathIcon Data="{StaticResource IconAlertCircle}" Width="14" Height="14"
+                                                      Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding UnavailableReason}"
+                                                       FontSize="{DynamicResource TypeCaptionSize}"
+                                                       Foreground="{DynamicResource TextMutedBrush}"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Grid>
                                 </DataTemplate>
                             </ComboBox.ItemTemplate>
                         </ComboBox>

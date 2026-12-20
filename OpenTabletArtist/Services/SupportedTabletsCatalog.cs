@@ -38,7 +38,11 @@ public static class SupportedTabletsCatalog
             && (long)pen.MaxRotation.Value - pen.MinRotation.Value + 1L > 1L));
 
     private static readonly Lazy<IReadOnlyDictionary<string, bool>> EraserSupport = new(() =>
-        BuildPenCapabilityMap(c => ParserNamesSupportEraser((c.DigitizerIdentifiers ?? [])
+        BuildPenCapabilityMap(c => ParserNamesSupportReport<IEraserReport>((c.DigitizerIdentifiers ?? [])
+            .Select(id => id.ReportParser)) ?? true));
+
+    private static readonly Lazy<IReadOnlyDictionary<string, bool>> TiltSupport = new(() =>
+        BuildPenCapabilityMap(c => ParserNamesSupportReport<ITiltReport>((c.DigitizerIdentifiers ?? [])
             .Select(id => id.ReportParser)) ?? true));
 
     private static readonly Lazy<IReadOnlyDictionary<string, bool>> TouchStripSupport = new(() =>
@@ -56,8 +60,23 @@ public static class SupportedTabletsCatalog
         return EraserSupport.Value.TryGetValue(tabletName, out supported);
     }
 
+    /// <summary>Reports whether a built-in tablet configuration reports pen tilt (checked via its OTD report parsers).</summary>
+    public static bool TryGetPenTiltSupport(string? tabletName, out bool supported)
+    {
+        if (string.IsNullOrWhiteSpace(tabletName))
+        {
+            supported = false;
+            return false;
+        }
+        return TiltSupport.Value.TryGetValue(tabletName, out supported);
+    }
+
     /// <summary>Determines whether any named OTD report parser constructs an <see cref="IEraserReport"/>. Returns null if no parser resolved.</summary>
-    public static bool? ParserNamesSupportEraser(IEnumerable<string?> parserNames)
+    public static bool? ParserNamesSupportEraser(IEnumerable<string?> parserNames) =>
+        ParserNamesSupportReport<IEraserReport>(parserNames);
+
+    /// <summary>Determines whether any named OTD report parser constructs a <typeparamref name="TReport"/>. Returns null if no parser resolved.</summary>
+    public static bool? ParserNamesSupportReport<TReport>(IEnumerable<string?> parserNames)
     {
         bool resolvedAny = false;
         var visited = new HashSet<Type>();
@@ -68,27 +87,27 @@ public static class SupportedTabletsCatalog
                 ?? typeof(TabletReportParser).Assembly.GetType(name);
             if (type == null) continue;
             resolvedAny = true;
-            if (TypeConstructsEraserReport(type, visited)) return true;
+            if (TypeConstructsReport(type, typeof(TReport), visited)) return true;
         }
         return resolvedAny ? false : null;
     }
 
-    private static bool TypeConstructsEraserReport(Type type, HashSet<Type> visited)
+    private static bool TypeConstructsReport(Type type, Type targetInterface, HashSet<Type> visited)
     {
         if (!visited.Add(type)) return false;
 
         foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
         {
-            if (MethodConstructsEraserReport(method, visited)) return true;
+            if (MethodConstructsReport(method, targetInterface, visited)) return true;
         }
 
         foreach (var field in type.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
         {
-            if (IsParserLike(field.FieldType) && TypeConstructsEraserReport(field.FieldType, visited))
+            if (IsParserLike(field.FieldType) && TypeConstructsReport(field.FieldType, targetInterface, visited))
                 return true;
         }
 
-        return type.BaseType is { } baseType && baseType != typeof(object) && TypeConstructsEraserReport(baseType, visited);
+        return type.BaseType is { } baseType && baseType != typeof(object) && TypeConstructsReport(baseType, targetInterface, visited);
     }
 
     private static bool IsParserLike(Type t) =>
@@ -108,7 +127,7 @@ public static class SupportedTabletsCatalog
         return (single, two);
     });
 
-    private static bool MethodConstructsEraserReport(MethodInfo method, HashSet<Type> visited)
+    private static bool MethodConstructsReport(MethodInfo method, Type targetInterface, HashSet<Type> visited)
     {
         var il = method.GetMethodBody()?.GetILAsByteArray();
         if (il == null || il.Length == 0) return false;
@@ -153,14 +172,14 @@ public static class SupportedTabletsCatalog
                     if (op == OpCodes.Initobj)
                     {
                         var t = module.ResolveType(token);
-                        if (typeof(IEraserReport).IsAssignableFrom(t)) return true;
+                        if (targetInterface.IsAssignableFrom(t)) return true;
                     }
                     else
                     {
                         var mb = module.ResolveMethod(token);
-                        if (op == OpCodes.Newobj && mb?.DeclaringType is { } dt && typeof(IEraserReport).IsAssignableFrom(dt))
+                        if (op == OpCodes.Newobj && mb?.DeclaringType is { } dt && targetInterface.IsAssignableFrom(dt))
                             return true;
-                        if (mb is MethodInfo sub && sub.DeclaringType == method.DeclaringType && MethodConstructsEraserReport(sub, visited))
+                        if (mb is MethodInfo sub && sub.DeclaringType == method.DeclaringType && MethodConstructsReport(sub, targetInterface, visited))
                             return true;
                     }
                 }

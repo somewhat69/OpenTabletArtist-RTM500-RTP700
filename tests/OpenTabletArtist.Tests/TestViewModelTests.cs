@@ -496,4 +496,30 @@ public class TestViewModelTests
         vm.PublishReadouts();
         Assert.Equal("92.4°", vm.TwistText);
     }
+
+    [Fact]
+    public void BrushOptions_DisableUnsupportedBrushes_WithExplanation()
+    {
+        var rtm = DetectedWith(new Profile { OutputMode = TestOtd.Output(), Tablet = "Huion RTM-500" });
+        using var vm = NewVm(rtm);
+        vm.BrushMode = PenBrushMode.TwistToRotation;
+        rtm.RaiseDataLoaded();
+
+        var rot = vm.BrushOptions.Single(o => o.Mode == PenBrushMode.TwistToRotation);
+        var tilt = vm.BrushOptions.Single(o => o.Mode == PenBrushMode.AzimuthToRotation);
+        Assert.False(rot.IsEnabled);
+        Assert.Equal("Barrel rotation not supported on this pen tablet", rot.UnavailableReason);
+        Assert.True(tilt.IsEnabled);
+        Assert.Equal(PenBrushMode.PressureToSize, vm.BrushMode);
+
+        // Selecting a disabled option is ignored.
+        vm.SelectedBrushOption = rot;
+        Assert.Equal(PenBrushMode.PressureToSize, vm.BrushMode);
+
+        // Tablet with both tilt and rotation enables all brushes.
+        var pth = DetectedWith(new Profile { OutputMode = TestOtd.Output(), Tablet = "Wacom PTH-660" });
+        using var pthVm = NewVm(pth);
+        pth.RaiseDataLoaded();
+        Assert.All(pthVm.BrushOptions, o => Assert.True(o.IsEnabled));
+    }
 }

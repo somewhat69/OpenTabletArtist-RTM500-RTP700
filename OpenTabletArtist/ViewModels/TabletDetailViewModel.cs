@@ -756,6 +756,27 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
             : null;
     }
 
+    internal static bool? TabletSupportsTiltFor(JToken? tablets, string? tabletName)
+    {
+        if (string.IsNullOrWhiteSpace(tabletName)) return null;
+        if (tablets is JArray arr)
+        {
+            foreach (var t in arr)
+            {
+                var props = t["Properties"] ?? t;
+                if (!string.Equals(props["Name"]?.ToString(), tabletName, StringComparison.OrdinalIgnoreCase)) continue;
+                var parsers = (props["DigitizerIdentifiers"] as JArray ?? t["Identifiers"] as JArray)?
+                    .Select(id => id?["ReportParser"]?.ToString()) ?? [];
+                if (SupportedTabletsCatalog.ParserNamesSupportReport<OpenTabletDriver.Plugin.Tablet.ITiltReport>(parsers) is { } liveResult)
+                    return liveResult;
+            }
+        }
+
+        return SupportedTabletsCatalog.TryGetPenTiltSupport(tabletName, out var supported)
+            ? supported
+            : null;
+    }
+
     /// <summary>Whether this tablet's hardware pen reports barrel rotation (false for Huion RTM-500/RTP-700,
     /// true for tablets like Wacom PTH-660 whose specs define MinRotation..MaxRotation; unknown defaults true).</summary>
     public bool TabletSupportsRotation => TabletSupportsRotationFor(_deviceData?.Tablets, _profile.Tablet) ?? true;

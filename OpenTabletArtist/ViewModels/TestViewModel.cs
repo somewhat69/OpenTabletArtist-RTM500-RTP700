@@ -57,6 +57,7 @@ public partial class TestViewModel : ObservableObject, IDisposable
         _driver.Sample += OnDriverSample;
         _driver.CountSamples = CountersEnabled; // the initializer doesn't go through OnCountersEnabledChanged
         _deviceData = deviceData;
+        _brushOptions = BuildBrushOptions(tabletSupportsTilt: true, tabletSupportsRotation: true);
         Recording = new StrokeRecordingViewModel(
             () => StrokeRecordingContext.From(_deviceData.Tablets, DetectedProfile()?.Profile.Tablet, daemonVersion?.Invoke()),
             _driver.SetTap,
@@ -161,10 +162,58 @@ public partial class TestViewModel : ObservableObject, IDisposable
         PressureSmoothingActive = DynamicsActive && d.HasPressureSmoothing;
         PositionSmoothingActive = DynamicsActive && d.HasPositionSmoothing;
         DynamicsNoOp = DynamicsActive && d.IsNoOp;
+
+        var tabletName = detected?.Profile.Tablet ?? _deviceData.ActiveTabletName;
+        bool supportsTilt = TabletDetailViewModel.TabletSupportsTiltFor(_deviceData.Tablets, tabletName) ?? true;
+        bool supportsRotation = TabletDetailViewModel.TabletSupportsRotationFor(_deviceData.Tablets, tabletName) ?? true;
+        BrushOptions = BuildBrushOptions(supportsTilt, supportsRotation);
+        if (!IsBrushSupported(BrushMode, supportsTilt, supportsRotation))
+            BrushMode = PenBrushMode.PressureToSize;
+        OnPropertyChanged(nameof(SelectedBrushOption));
     }
+
+    public sealed record PenBrushOption(PenBrushMode Mode, string Name, bool IsEnabled, string? UnavailableReason);
 
     [ObservableProperty] private PenBrushMode _brushMode = PenBrushMode.PressureToSize;
     public Array BrushModes { get; } = Enum.GetValues(typeof(PenBrushMode));
+
+    [ObservableProperty] private IReadOnlyList<PenBrushOption> _brushOptions = [];
+
+    public PenBrushOption? SelectedBrushOption
+    {
+        get => BrushOptions.FirstOrDefault(o => o.Mode == BrushMode) ?? BrushOptions.FirstOrDefault();
+        set
+        {
+            if (value is { IsEnabled: true })
+                BrushMode = value.Mode;
+        }
+    }
+
+    private static bool IsBrushSupported(PenBrushMode mode, bool tabletSupportsTilt, bool tabletSupportsRotation) => mode switch
+    {
+        PenBrushMode.AzimuthToRotation or PenBrushMode.AltitudeToSize => tabletSupportsTilt,
+        PenBrushMode.TwistToRotation => tabletSupportsRotation,
+        _ => true,
+    };
+
+    private static IReadOnlyList<PenBrushOption> BuildBrushOptions(bool tabletSupportsTilt, bool tabletSupportsRotation)
+    {
+        var list = new List<PenBrushOption>();
+        foreach (PenBrushMode mode in Enum.GetValues<PenBrushMode>())
+        {
+            string name = (string)(Converters.PenBrushModeNameConverter.Instance.Convert(mode, typeof(string), null, System.Globalization.CultureInfo.InvariantCulture) ?? mode.ToString());
+            string? reason = mode switch
+            {
+                PenBrushMode.AzimuthToRotation or PenBrushMode.AltitudeToSize when !tabletSupportsTilt
+                    => "Tilt not supported on this pen tablet",
+                PenBrushMode.TwistToRotation when !tabletSupportsRotation
+                    => "Barrel rotation not supported on this pen tablet",
+                _ => null,
+            };
+            list.Add(new PenBrushOption(mode, name, reason is null, reason));
+        }
+        return list;
+    }
 
     /// <summary>Where the firmware last saved with a recording is kept, one entry per tablet: firmware belongs to a
     /// tablet, and a different tablet must never open with another one's.</summary>
@@ -181,7 +230,11 @@ public partial class TestViewModel : ObservableObject, IDisposable
     /// are true (the user can switch Mode to a pressure view). (#183)</summary>
     public bool PointerOnlyWithDynamics => BrushMode == PenBrushMode.PointerOnly && DynamicsActive;
 
-    partial void OnBrushModeChanged(PenBrushMode value) => OnPropertyChanged(nameof(PointerOnlyWithDynamics));
+    partial void OnBrushModeChanged(PenBrushMode value)
+    {
+        OnPropertyChanged(nameof(PointerOnlyWithDynamics));
+        OnPropertyChanged(nameof(SelectedBrushOption));
+    }
     partial void OnDynamicsActiveChanged(bool value) => OnPropertyChanged(nameof(PointerOnlyWithDynamics));
 
     [ObservableProperty][NotifyPropertyChangedFor(nameof(CanvasText))] private string _canvasXText = "—";

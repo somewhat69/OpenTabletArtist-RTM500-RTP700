@@ -126,7 +126,7 @@ public class ScribbleCanvasActionsTests
     public void TheDynamicsLink_IsOnTheBrushRow()
     {
         var (window, view, _) = Show();
-        var brush = view.GetVisualDescendants().OfType<ComboBox>().Single(c => c.ItemsSource is System.Collections.Generic.IEnumerable<PenBrushMode>);
+        var brush = view.FindControl<ComboBox>("BrushPicker")!;
         var links = view.GetVisualDescendants().OfType<Button>()
             .Where(b => AutomationProperties.GetName(b)?.StartsWith("Adjust ") == true).ToArray();
         Assert.Equal(["Adjust pressure", "Adjust anti-jitter"], links.Select(AutomationProperties.GetName));
