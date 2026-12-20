@@ -55,7 +55,6 @@ jobs:
           if ([string]::IsNullOrWhiteSpace($tag)) { throw "No tag resolved" }
           "tag=$tag"  >> $env:GITHUB_OUTPUT
           "zip=OpenTabletArtist-RTM500-RTP700-$tag-win-x64.zip" >> $env:GITHUB_OUTPUT
-          "zip_arm64=OpenTabletArtist-RTM500-RTP700-$tag-win-arm64.zip" >> $env:GITHUB_OUTPUT
           # Numeric version (strip a leading 'v') stamped into the assembly for the in-app label.
           "version=$($tag -replace '^v','')" >> $env:GITHUB_OUTPUT
           Write-Host "Releasing $tag"
@@ -481,143 +480,6 @@ jobs:
         shell: pwsh
         run: Compress-Archive -Path publish/OpenTabletArtist/* -DestinationPath ${{ steps.ver.outputs.zip }} -Force
 
-      # Windows ARM64 (win-arm64): cross-compiled framework-dependent single-file build using the
-      # driverless Windows Pen Pointer plugin (CreateSyntheticPointerDevice2 API) instead of VMulti,
-      # because VMulti's x64 kernel driver does not run natively on ARM64 Windows.
-      - name: Publish app (framework-dependent win-arm64, single file)
-        run: dotnet publish OpenTabletArtist/OpenTabletArtist.csproj -c Release -r win-arm64 --no-self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ steps.ver.outputs.version }} -o publish/OpenTabletArtist-arm64
-
-      - name: Publish patched OpenTabletDriver daemon and UX into Daemon/ (win-arm64)
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $rev = (git -C external/OpenTabletDriver rev-parse --short=8 HEAD).Trim()
-          $dest = 'publish/OpenTabletArtist-arm64/Daemon'
-          New-Item -ItemType Directory -Force $dest | Out-Null
-
-          dotnet publish external/OpenTabletDriver/OpenTabletDriver.Daemon/OpenTabletDriver.Daemon.csproj `
-            -c Release -r win-arm64 --no-self-contained `
-            -p:PublishSingleFile=true -p:PublishTrimmed=false -p:DebugType=embedded `
-            -p:PublishReferencesDocumentationFiles=false `
-            -p:SuppressNETCoreSdkPreviewMessage=true `
-            -p:VersionSuffix="-$rev" -p:SourceRevisionId="$rev" `
-            -o $dest
-          if ($LASTEXITCODE -ne 0) { throw "OpenTabletDriver.Daemon win-arm64 publish failed." }
-
-          dotnet publish external/OpenTabletDriver/OpenTabletDriver.UX.Wpf/OpenTabletDriver.UX.Wpf.csproj `
-            -c Release -r win-arm64 --no-self-contained `
-            -p:PublishSingleFile=true -p:PublishTrimmed=false -p:DebugType=embedded `
-            -p:PublishReferencesDocumentationFiles=false `
-            -p:SuppressNETCoreSdkPreviewMessage=true `
-            -p:VersionSuffix="-$rev" -p:SourceRevisionId="$rev" `
-            -o $dest
-          if ($LASTEXITCODE -ne 0) { throw "OpenTabletDriver.UX.Wpf win-arm64 publish failed." }
-
-          Write-Host "Bundled patched OpenTabletDriver 0.6.8.1-$rev win-arm64 daemon + UX."
-
-      - name: Bundle the pen-dynamics plugin (win-arm64)
-        shell: pwsh
-        run: |
-          $dest = "publish/OpenTabletArtist-arm64/BundledPlugins/OpenTabletArtistDynamics"
-          New-Item -ItemType Directory -Force $dest | Out-Null
-          Copy-Item "plugins/OpenTabletArtist.Dynamics/bin/Release/net10.0/OpenTabletArtist.Dynamics.dll" $dest
-
-      - name: Bundle the Windows Pen Pointer plugin for offline install (win-arm64)
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          dotnet build plugins/WindowsPenPointer/WindowsPenPointer.csproj -c Release
-          if ($LASTEXITCODE -ne 0) { throw "plugins/WindowsPenPointer build failed." }
-
-          $dest = 'publish/OpenTabletArtist-arm64/BundledPlugins/WindowsPenPointer'
-          New-Item -ItemType Directory -Force $dest | Out-Null
-          Copy-Item 'plugins/WindowsPenPointer/bin/Release/net10.0/WindowsPenPointer.dll' $dest
-          Copy-Item 'plugins/WindowsPenPointer/metadata.json' (Join-Path $dest 'metadata.json')
-
-          $j = Get-Content (Join-Path $dest 'metadata.json') -Raw | ConvertFrom-Json
-          Write-Host "Bundled patched Windows Pen Pointer plugin v$($j.PluginVersion) (supports OTD $($j.SupportedDriverVersion)+)."
-
-      - name: Strip debug symbols (.pdb) (win-arm64)
-        shell: pwsh
-        run: |
-          $pdbs = Get-ChildItem publish/OpenTabletArtist-arm64 -Recurse -Filter *.pdb
-          $mb = [math]::Round(($pdbs | Measure-Object Length -Sum).Sum / 1MB, 1)
-          $pdbs | Remove-Item -Force
-          Write-Host "Removed $($pdbs.Count) .pdb file(s) from win-arm64, $mb MB"
-
-      - name: Verify the win-arm64 release bundle
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $root = 'publish/OpenTabletArtist-arm64'
-          $missing = @()
-
-          $required = @(
-            'OpenTabletArtist.exe',
-            'Daemon/OpenTabletDriver.Daemon.exe',
-            'Daemon/OpenTabletDriver.UX.Wpf.exe',
-            'BundledPlugins/OpenTabletArtistDynamics/OpenTabletArtist.Dynamics.dll',
-            'BundledPlugins/WindowsPenPointer/metadata.json'
-          )
-
-          $loose = Get-ChildItem $root -File | Where-Object { $_.Name -ne 'OpenTabletArtist.exe' }
-          if ($loose) {
-            Write-Host "::error::The win-arm64 release root should hold only OpenTabletArtist.exe, but also has: $($loose.Name -join ', ')"
-            throw "Single-file publish did not produce a single-file root for win-arm64."
-          }
-
-          $allowedDaemon = @('OpenTabletDriver.Daemon.exe', 'OpenTabletDriver.UX.Wpf.exe')
-          $looseDaemon = Get-ChildItem "$root/Daemon" -File | Where-Object { $_.Name -notin $allowedDaemon }
-          if ($looseDaemon) {
-            Write-Host "::error::win-arm64 Daemon/ should hold only $($allowedDaemon -join ', '), but also has: $($looseDaemon.Name -join ', ')"
-            throw "Single-file publish did not produce a single-file Daemon folder for win-arm64."
-          }
-
-          foreach ($rel in $required) {
-            if (-not (Test-Path (Join-Path $root $rel))) { $missing += $rel }
-          }
-
-          $wppDlls = Get-ChildItem (Join-Path $root 'BundledPlugins/WindowsPenPointer') -Filter *.dll -ErrorAction SilentlyContinue
-          if (-not $wppDlls -or $wppDlls.Count -eq 0) {
-            $missing += 'BundledPlugins/WindowsPenPointer/*.dll'
-          }
-
-          if (Test-Path (Join-Path $root 'Bundled/VMulti.Driver.zip')) {
-            $missing += 'Unexpected VMulti.Driver.zip in win-arm64 bundle'
-          }
-
-          $meta = Join-Path $root 'BundledPlugins/WindowsPenPointer/metadata.json'
-          if (Test-Path $meta) {
-            [xml]$otdProps = Get-Content 'external/OpenTabletDriver/Directory.Build.props'
-            $baseVer = ($otdProps.Project.PropertyGroup.VersionBase | Where-Object { $_ } | Select-Object -First 1).Trim()
-            $parts = @(($baseVer -replace '^v','' -replace '-.*$','').Split('.'))
-            while ($parts.Count -lt 4) { $parts += '0' }
-            $otd = [version]($parts -join '.')
-
-            $j = Get-Content $meta -Raw | ConvertFrom-Json
-            if (-not $j.SupportedDriverVersion) {
-              $missing += 'bundled Windows Pen Pointer manifest declares no SupportedDriverVersion'
-            } else {
-              $min = [version]$j.SupportedDriverVersion
-              $max = if ($j.MaxSupportedDriverVersion) { [version]$j.MaxSupportedDriverVersion } else { $null }
-              $supported = $min.Major -eq $otd.Major -and $min.Minor -eq $otd.Minor -and
-                           $min.Build -le $otd.Build -and ($null -eq $max -or $max -ge $otd)
-              if (-not $supported) {
-                $missing += "bundled Windows Pen Pointer plugin v$($j.PluginVersion) does not support OpenTabletDriver $otd"
-              }
-            }
-          }
-
-          if ($missing.Count -gt 0) {
-            $missing | ForEach-Object { Write-Host "::error::win-arm64 release bundle problem: $_" }
-            throw "The win-arm64 release bundle is missing or misconfigured ($($missing.Count))."
-          }
-          Write-Host "win-arm64 release bundle verified: app, daemon, Dynamics, and Windows Pen Pointer."
-
-      - name: Package win-arm64 zip
-        shell: pwsh
-        run: Compress-Archive -Path publish/OpenTabletArtist-arm64/* -DestinationPath ${{ steps.ver.outputs.zip_arm64 }} -Force
-
       # Release notes are for the people downloading the build, not for the people who wrote it.
       #
       # This used to paste every commit subject AND its full body into the release page. This project
@@ -702,7 +564,6 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force release-win-payload | Out-Null
           Copy-Item '${{ steps.ver.outputs.zip }}' release-win-payload/
-          Copy-Item '${{ steps.ver.outputs.zip_arm64 }}' release-win-payload/
           if (Test-Path '${{ steps.notes.outputs.file }}') {
             Copy-Item '${{ steps.notes.outputs.file }}' release-win-payload/
           }
@@ -720,15 +581,170 @@ jobs:
         run: |
           "tag=${{ steps.ver.outputs.tag }}" >> $env:GITHUB_OUTPUT
           "zip=${{ steps.ver.outputs.zip }}" >> $env:GITHUB_OUTPUT
-          "zip_arm64=${{ steps.ver.outputs.zip_arm64 }}" >> $env:GITHUB_OUTPUT
           "useGenerated=${{ steps.notes.outputs.useGenerated }}" >> $env:GITHUB_OUTPUT
           "notesName=$(Split-Path -Leaf '${{ steps.notes.outputs.file }}')" >> $env:GITHUB_OUTPUT
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
       zip: ${{ steps.meta.outputs.zip }}
-      zip_arm64: ${{ steps.meta.outputs.zip_arm64 }}
       useGenerated: ${{ steps.meta.outputs.useGenerated }}
       notesName: ${{ steps.meta.outputs.notesName }}
+
+  release-win-arm64:
+    runs-on: windows-11-arm
+    steps:
+      - name: Checkout (with OpenTabletDriver submodule)
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Set up .NET (app, plugin and OTD daemon all target net10.0)
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Resolve tag / version
+        id: ver
+        shell: pwsh
+        run: |
+          $tag = if ('${{ github.event_name }}' -eq 'workflow_dispatch') { '${{ github.event.inputs.tag }}' } else { '${{ github.ref_name }}' }
+          if ([string]::IsNullOrWhiteSpace($tag)) { throw "No tag resolved" }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "zip_arm64=OpenTabletArtist-RTM500-RTP700-$tag-win-arm64.zip" >> $env:GITHUB_OUTPUT
+          "version=$($tag -replace '^v','')" >> $env:GITHUB_OUTPUT
+          Write-Host "Building & testing Windows ARM64 release for $tag"
+
+      - name: Check out the requested tag
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = '${{ steps.ver.outputs.tag }}'
+          if (git tag --list $tag) {
+            Write-Host "Tag $tag exists - checking it out so the release matches it."
+            git checkout --force --recurse-submodules "refs/tags/$tag"
+          } else {
+            Write-Host "Tag $tag does not exist yet - building HEAD."
+          }
+          Write-Host "Source commit: $(git rev-parse HEAD)"
+
+      - name: Build solution natively on ARM64
+        run: dotnet build OpenTabletArtist.slnx -c Debug
+
+      - name: Run unit, health, and UI smoke tests natively on ARM64
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($proj in @(
+            'tests/OtdInterop.Tests/OtdInterop.Tests.csproj',
+            'tests/OtdHealth.Tests/OtdHealth.Tests.csproj',
+            'tests/OtdHealth.Collector.Tests/OtdHealth.Collector.Tests.csproj',
+            'tests/OpenTabletArtist.Tests/OpenTabletArtist.Tests.csproj',
+            'tests/OpenTabletArtist.UiTests/OpenTabletArtist.UiTests.csproj'
+          )) {
+            dotnet test $proj -c Debug --no-build
+            if ($LASTEXITCODE -ne 0) { throw "Tests failed for $proj ($LASTEXITCODE)." }
+          }
+
+      - name: Build pen-dynamics plugin
+        run: dotnet build plugins/OpenTabletArtist.Dynamics/OpenTabletArtist.Dynamics.csproj -c Release
+
+      - name: Publish app (framework-dependent win-arm64, single file)
+        run: dotnet publish OpenTabletArtist/OpenTabletArtist.csproj -c Release -r win-arm64 --no-self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ steps.ver.outputs.version }} -o publish/OpenTabletArtist-arm64
+
+      - name: Publish patched OpenTabletDriver daemon and UX into Daemon/ (win-arm64)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $rev = (git -C external/OpenTabletDriver rev-parse --short=8 HEAD).Trim()
+          $dest = 'publish/OpenTabletArtist-arm64/Daemon'
+          New-Item -ItemType Directory -Force $dest | Out-Null
+
+          dotnet publish external/OpenTabletDriver/OpenTabletDriver.Daemon/OpenTabletDriver.Daemon.csproj `
+            -c Release -r win-arm64 --no-self-contained `
+            -p:PublishSingleFile=true -p:PublishTrimmed=false -p:DebugType=embedded `
+            -p:PublishReferencesDocumentationFiles=false `
+            -p:SuppressNETCoreSdkPreviewMessage=true `
+            -p:VersionSuffix="-$rev" -p:SourceRevisionId="$rev" `
+            -o $dest
+          if ($LASTEXITCODE -ne 0) { throw "OpenTabletDriver.Daemon win-arm64 publish failed." }
+
+          dotnet publish external/OpenTabletDriver/OpenTabletDriver.UX.Wpf/OpenTabletDriver.UX.Wpf.csproj `
+            -c Release -r win-arm64 --no-self-contained `
+            -p:PublishSingleFile=true -p:PublishTrimmed=false -p:DebugType=embedded `
+            -p:PublishReferencesDocumentationFiles=false `
+            -p:SuppressNETCoreSdkPreviewMessage=true `
+            -p:VersionSuffix="-$rev" -p:SourceRevisionId="$rev" `
+            -o $dest
+          if ($LASTEXITCODE -ne 0) { throw "OpenTabletDriver.UX.Wpf win-arm64 publish failed." }
+
+      - name: Bundle the pen-dynamics plugin (win-arm64)
+        shell: pwsh
+        run: |
+          $dest = "publish/OpenTabletArtist-arm64/BundledPlugins/OpenTabletArtistDynamics"
+          New-Item -ItemType Directory -Force $dest | Out-Null
+          Copy-Item "plugins/OpenTabletArtist.Dynamics/bin/Release/net10.0/OpenTabletArtist.Dynamics.dll" $dest
+
+      - name: Bundle the Windows Pen Pointer plugin for offline install (win-arm64)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet build plugins/WindowsPenPointer/WindowsPenPointer.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw "plugins/WindowsPenPointer build failed." }
+          $dest = 'publish/OpenTabletArtist-arm64/BundledPlugins/WindowsPenPointer'
+          New-Item -ItemType Directory -Force $dest | Out-Null
+          Copy-Item 'plugins/WindowsPenPointer/bin/Release/net10.0/WindowsPenPointer.dll' $dest
+          Copy-Item 'plugins/WindowsPenPointer/metadata.json' (Join-Path $dest 'metadata.json')
+
+      - name: Strip debug symbols (.pdb) (win-arm64)
+        shell: pwsh
+        run: |
+          $pdbs = Get-ChildItem publish/OpenTabletArtist-arm64 -Recurse -Filter *.pdb
+          $pdbs | Remove-Item -Force
+
+      - name: Verify win-arm64 layout and execute smoke tests natively on ARM64
+        shell: pwsh
+        env:
+          LOCALAPPDATA: ${{ runner.temp }}\smoke-userdata-arm64
+          OTA_APPDATA: ${{ runner.temp }}\smoke-userdata-arm64
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = 'publish/OpenTabletArtist-arm64'
+          $loose = Get-ChildItem $root -File | Where-Object { $_.Name -ne 'OpenTabletArtist.exe' }
+          if ($loose) { throw "Unexpected files in win-arm64 root: $($loose.Name -join ', ')" }
+          $allowedDaemon = @('OpenTabletDriver.Daemon.exe', 'OpenTabletDriver.UX.Wpf.exe')
+          $looseDaemon = Get-ChildItem "$root/Daemon" -File | Where-Object { $_.Name -notin $allowedDaemon }
+          if ($looseDaemon) { throw "Unexpected files in win-arm64 Daemon/: $($looseDaemon.Name -join ', ')" }
+          if (Test-Path (Join-Path $root 'Bundled/VMulti.Driver.zip')) { throw "Unexpected VMulti.Driver.zip in win-arm64 bundle" }
+
+          New-Item -ItemType Directory -Force $env:LOCALAPPDATA | Out-Null
+          $exe = Resolve-Path (Join-Path $root 'OpenTabletArtist.exe')
+          $report = Join-Path $env:RUNNER_TEMP 'bundle-verification-arm64.txt'
+          $p = Start-Process -FilePath $exe -ArgumentList '--verify-bundle', $report -Wait -PassThru -WindowStyle Hidden
+          if (-not (Test-Path $report)) { throw "Packaged win-arm64 app produced no report (exit $($p.ExitCode))." }
+          Get-Content $report | Write-Host
+          if ($p.ExitCode -ne 0) { throw "Packaged win-arm64 --verify-bundle failed (exit $($p.ExitCode))." }
+
+          $daemon = Resolve-Path (Join-Path $root 'Daemon/OpenTabletDriver.Daemon.exe')
+          $out = & $daemon --version 2>&1
+          if ($LASTEXITCODE -ne 0) { throw "Packaged win-arm64 daemon failed --version ($LASTEXITCODE): $out" }
+          Write-Host "Native Windows ARM64 bundle and daemon verified: $out"
+
+      - name: Package and stage win-arm64 zip
+        shell: pwsh
+        run: |
+          Compress-Archive -Path publish/OpenTabletArtist-arm64/* -DestinationPath ${{ steps.ver.outputs.zip_arm64 }} -Force
+          New-Item -ItemType Directory -Force release-win-arm64-payload | Out-Null
+          Copy-Item '${{ steps.ver.outputs.zip_arm64 }}' release-win-arm64-payload/
+
+      - name: Upload Windows ARM64 release payload
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-win-arm64
+          path: release-win-arm64-payload/
+          if-no-files-found: error
+    outputs:
+      zip_arm64: ${{ steps.ver.outputs.zip_arm64 }}
 
   release-linux:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.platforms != 'windows' }}
@@ -1142,8 +1158,8 @@ jobs:
       rpm_arm64: ${{ steps.ver.outputs.rpm_arm64 }}
 
   publish:
-    needs: [ release, release-linux ]
-    if: ${{ always() && needs.release.result == 'success' && (needs.release-linux.result == 'success' || needs.release-linux.result == 'skipped') }}
+    needs: [ release, release-linux, release-win-arm64 ]
+    if: ${{ always() && needs.release.result == 'success' && (needs.release-linux.result == 'success' || needs.release-linux.result == 'skipped') && needs.release-win-arm64.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Download release assets
@@ -1163,7 +1179,7 @@ jobs:
           set -euo pipefail
           tag="${{ needs.release.outputs.tag }}"
           zip="artifacts/${{ needs.release.outputs.zip }}"
-          zip_arm64="artifacts/${{ needs.release.outputs.zip_arm64 }}"
+          zip_arm64="artifacts/${{ needs.release-win-arm64.outputs.zip_arm64 }}"
           linux_outputs=(
             "${{ needs.release-linux.outputs.tarball_x64 }}"
             "${{ needs.release-linux.outputs.tarball_arm64 }}"
