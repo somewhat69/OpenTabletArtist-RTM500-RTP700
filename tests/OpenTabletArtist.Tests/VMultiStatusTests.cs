@@ -244,7 +244,7 @@ public class VMultiStatusTests
 
     // ---- the page ---------------------------------------------------------------------------------------
 
-    private static VMultiViewModel NewPage(HealthService service) => new(new FakeDialogService(), service);
+    private static VMultiViewModel NewPage(HealthService service) => new(new FakeDialogService(), service, isWindowsArm64: false);
 
     [Fact]
     public void Page_BeforeAnyReport_ClaimsNothing()

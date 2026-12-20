@@ -448,7 +448,9 @@ public class TabletDetailViewModelTests
 
         await vm.FixOutputModeCommand.ExecuteAsync(null);
 
-        Assert.Equal(WinInkAbsolute, settings.Profiles.First().OutputMode!.Path);
+        Assert.Equal(
+            OtdHealth.WindowsPenOutput.DefaultAbsoluteModePath(OtdHealth.WindowsPenOutput.IsWindowsArm64),
+            settings.Profiles.First().OutputMode!.Path);
     }
 
     [Fact]
