@@ -83,7 +83,7 @@ public partial class WheelBindingsEditor : ObservableObject, IDisposable
     }
 
     private string EnabledKey => $"WheelEnabled:{_profile().Tablet}";
-    private string BackupKey => $"WheelBackup:{_profile().Tablet}";
+    internal string BackupKey => $"WheelBackup:{_profile().Tablet}";
     private string AppKey(int wheelIndex) => TouchStripModes.AppKey(_profile().Tablet, wheelIndex);
 
     [ObservableProperty]

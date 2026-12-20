@@ -85,6 +85,13 @@ public partial class PenButtonRowViewModel : ObservableObject
     [ObservableProperty] private string _summary = "";
     [ObservableProperty] private string? _warning;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSharedBarrelHint))]
+    private string? _sharedBarrelHint;
+
+    [ObservableProperty] private string? _sameAsLabel;
+    public bool HasSharedBarrelHint => !string.IsNullOrEmpty(SharedBarrelHint);
+
     // Whether the one-click fix applies to what is saved; CanSwitchToBarrel adds whether the host can write.
     private bool _switchPossible;
     public bool CanSwitchToBarrel => _switchPossible && CanEdit;

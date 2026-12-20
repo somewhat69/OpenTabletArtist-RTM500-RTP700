@@ -376,7 +376,7 @@ public sealed class AppTray : IDisposable
         Dispose();
         // Closed here rather than left to Shutdown, which only closes windows that have been opened: after a
         // background start nothing may have opened this one, and MainViewModel.Dispose runs when it closes.
-        _window.Close();
+        _peekWindow()?.Close();
         _desktop.Shutdown();
     }
 

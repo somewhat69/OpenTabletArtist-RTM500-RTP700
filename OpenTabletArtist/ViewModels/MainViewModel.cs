@@ -724,7 +724,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             if (ReferenceEquals(CurrentPage, Test))
                 _ = Test.DeactivateAsync();
-            if (ReferenceEquals(CurrentPage, Advanced))
+            if (ReferenceEquals(CurrentPage, TabletPage))
                 _ = Diagnostics.StopDebuggingAsync();
             foreach (var vm in _tabletDetails.Values)
                 vm.StopLiveInput();

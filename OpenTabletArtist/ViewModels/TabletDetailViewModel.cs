@@ -105,6 +105,7 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     private Profile _profile;
     private Settings? _settings;
     private readonly Func<Settings, Task<SettingsApplyOutcome>>? _applyAction;
+    private readonly (float Width, float Height)? _tabletDigitizer;
 
     /// <summary>Applies over a conflict the artist has chosen to overwrite (#906).</summary>
     private int _draftGeneration;
@@ -840,6 +841,7 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         Debug.Assert(settings == null || settings.Profiles.Contains(profile),
             "The profile must be a reference inside the settings the editor will submit.");
         _applyAction = applyAction;
+        _tabletDigitizer = tabletDigitizer;
         _editBinding = editBinding;
         _refreshAction = refreshAction;
         _isDetectedProbe = isDetected;
@@ -1368,6 +1370,7 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         HoverLimit.Load(HoverProfile.Read(_settings, _profile.Tablet ?? ""), canEdit: _applyAction != null);
 
         // Relative / mouse-mode sensitivity — load without triggering a persist.
+        RefreshLeftHanded();
         var rel = _profile.RelativeModeSettings ?? RelativeModeSettings.GetDefaults();
         _skipRelativePersist = true;
         RelativeXSensitivity = Math.Clamp(Math.Round(rel.XSensitivity, 1), RelativeSensitivityMin, RelativeSensitivityMax);
@@ -1433,7 +1436,7 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
 
         foreach (var b in barrel)
         {
-            var others = barrel.Where(o => o != b).Select(o => o.SectionLabel["BUTTON ".Length..]).ToList();
+            var others = barrel.Where(o => o != b).Select(o => o.Number.ToString()).ToList();
             var names = others.Count == 1 ? $"button {others[0]}" : $"buttons {string.Join(", ", others)}";
             b.SameAsLabel = "same as " + string.Join(" and ", others);
             b.SharedBarrelHint = $"Does the same thing as {names} in Windows Ink mode. " +

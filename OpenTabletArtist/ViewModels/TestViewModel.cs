@@ -468,6 +468,9 @@ public partial class TestViewModel : ObservableObject, IDisposable
     /// <summary>Connected tablet in Relative (Mouse-like) movement → paint at the OS pointer position using driver dynamics.</summary>
     public bool UsesPointerPosition { get; private set; }
 
+    /// <summary>True when neither mapped Absolute nor connected Relative movement is available → canvas disabled, show the note.</summary>
+    public bool DriverCanvasDisabled => !_mapping.HasValue && !UsesPointerPosition;
+
     /// <summary>Why the canvas is off, in the words the UI itself uses. Three causes, and the note names the
     /// one that is true: a tablet that is not connected (nothing to map), a movement choice of Mouse-like
     /// (tablet › basics), or neither, where the mapping could not be built for some other reason.

@@ -83,7 +83,7 @@ public partial class TabletDetailViewModel
     {
         var key = LeftHandedFlip.StateKey(_profile.Tablet);
         var state = LeftHandedFlip.ParseState(_readPreference(key));
-        if (state is not null && state.Rotation != TabletRotation)
+        if (state is not null && state.Rotation != Mapping.TabletRotation)
         {
             _writePreference(key, "");
             state = null;
@@ -125,7 +125,7 @@ public partial class TabletDetailViewModel
             // Buttons or a strip that are switched off keep their bindings in a stash, with empty ones in
             // the profile. Flipping the empties would do nothing; the stash is what comes back later.
             if (keys && !AuxButtonsEnabled) FlipStash<PluginSettingStoreCollection>(AuxBackupKey, LeftHandedFlip.ReverseKeys);
-            if (strip && !WheelEnabled) FlipStash<List<WheelBindingSettings>>(WheelBackupKey, LeftHandedFlip.InvertStrips);
+            if (strip && !WheelEnabled) FlipStash<List<WheelBindingSettings>>(WheelBindings.BackupKey, LeftHandedFlip.InvertStrips);
 
             var digitizer = _deviceData?.GetTabletDigitizer(_profile.Tablet ?? "") ?? _tabletDigitizer;
             await ApplySettingsChange(p => LeftHandedFlip.Apply(p, digitizer, keys, strip));
