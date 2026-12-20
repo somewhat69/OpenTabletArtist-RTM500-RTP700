@@ -38,6 +38,7 @@ public class SettingsRailTests
     [InlineData(SettingsTab.Presets)]
     [InlineData(SettingsTab.Theme)]
     [InlineData(SettingsTab.Hotkeys)]
+    [InlineData(SettingsTab.Capture)]
     public void CrossPlatformTabs_ShownOnEveryOs(SettingsTab tab)
     {
         Assert.True(SettingsViewModel.TabAppliesToOs(tab, isWindows: true, isLinux: false));
@@ -58,6 +59,7 @@ public class SettingsRailTests
     [Theory]
     [InlineData(SettingsTab.Presets)]
     [InlineData(SettingsTab.Theme)]
+    [InlineData(SettingsTab.Capture)]
     [InlineData(SettingsTab.System)]
     [InlineData(SettingsTab.Drivers)]
     [InlineData(SettingsTab.Developer)]

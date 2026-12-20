@@ -123,6 +123,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>The DEVELOPER content, hosted as the SETTINGS → Dev tab. Assigned in the constructor (not a field
     /// initializer) so its break-config commands can reach the session's settings coordinator + device data.</summary>
     public DeveloperViewModel Developer { get; }
+    public CaptureViewModel Capture { get; } = new();
     public ThemeViewModel Theme { get; } = new();
     /// <summary>The SETTINGS → Shortcut tab (create a Start-menu shortcut; Windows-only).</summary>
     public ShortcutViewModel Shortcut { get; } = new();
@@ -321,7 +322,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         // under its own page-menu entry in front of ADVANCED. Presets (#571) and Developer
         // (#572) are folded in as tabs.
         Settings = new SettingsViewModel(Startup, Hotkeys, Theme, Shortcut, DesktopEntry, DriverCleanup,
-            VMulti, Presets, Developer);
+            VMulti, Presets, Developer, Capture);
 
         // The single TABLET page (#542): a switcher dropdown over the selected tablet's headerless detail
         // view. It resolves detail VMs through the shell (which owns the per-tablet cache + daemon plumbing).

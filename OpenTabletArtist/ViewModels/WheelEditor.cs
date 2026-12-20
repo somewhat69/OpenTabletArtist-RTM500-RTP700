@@ -76,9 +76,32 @@ public partial class WheelEditor : ObservableObject
 
     // Live gauge state: LivePosition is 0..1 around the ring (null before the first touch / relative
     // wheels); the turning flags drive the direction glyph and fade with the row flash.
-    [ObservableProperty] private double? _livePosition;
-    [ObservableProperty] private bool _turningClockwise;
-    [ObservableProperty] private bool _turningCounterClockwise;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LiveZoneLabel))]
+    [NotifyPropertyChangedFor(nameof(LiveDirectionLabel))]
+    private double? _livePosition;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LiveDirectionLabel))]
+    private bool _turningClockwise;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LiveDirectionLabel))]
+    private bool _turningCounterClockwise;
+
+    public string LiveZoneLabel => LivePosition is double norm
+        ? $"Zone {Math.Clamp((int)Math.Floor(Math.Clamp(norm, 0, 1) * 8.0) + 1, 1, 8)} / 8"
+        : "Idle";
+
+    public string LiveDirectionLabel =>
+        TurningCounterClockwise ? "Sliding up ↑"
+        : TurningClockwise ? "Sliding down ↓"
+        : LivePosition is not null ? "Touching strip"
+        : "Slide strip to test";
+
+    public string MotionSummary => MotionTouchEnabled
+        ? $"Motion touch · Speed {MotionTouchSpeedText} · Glide {MotionTouchGlideText}"
+        : "Standard stepped mode";
 
     public WheelEditor(int wheelIndex, string title, bool showTitle,
         ButtonBinding clockwise, ButtonBinding counterClockwise, IReadOnlyList<ButtonBinding> buttons,
@@ -174,6 +197,7 @@ public partial class WheelEditor : ObservableObject
 
     partial void OnMotionTouchEnabledChanged(bool value)
     {
+        OnPropertyChanged(nameof(MotionSummary));
         if (_suppress) return;
         _ = _applyMotionEnabled?.Invoke(WheelIndex, value);
     }
@@ -181,6 +205,7 @@ public partial class WheelEditor : ObservableObject
     partial void OnMotionTouchSpeedChanged(double value)
     {
         OnPropertyChanged(nameof(MotionTouchSpeedText));
+        OnPropertyChanged(nameof(MotionSummary));
         if (_suppress) return;
         if (value < 0.5)
         {
@@ -195,6 +220,7 @@ public partial class WheelEditor : ObservableObject
     partial void OnMotionTouchGlideChanged(double value)
     {
         OnPropertyChanged(nameof(MotionTouchGlideText));
+        OnPropertyChanged(nameof(MotionSummary));
         if (_suppress) return;
         _ = _applyMotionGlide?.Invoke(WheelIndex, ClampGlide(value));
     }

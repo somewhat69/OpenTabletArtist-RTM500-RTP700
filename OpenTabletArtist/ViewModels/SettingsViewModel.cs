@@ -44,7 +44,8 @@ public partial class SettingsViewModel : ObservableObject
 
     public SettingsViewModel(StartupViewModel startup, HotkeysViewModel hotkeys, ThemeViewModel theme,
         ShortcutViewModel shortcut, DesktopEntryViewModel desktopEntry, DriverCleanupViewModel driverCleanup,
-        VMultiViewModel vmulti, PresetsViewModel presets, DeveloperViewModel developer)
+        VMultiViewModel vmulti, PresetsViewModel presets, DeveloperViewModel developer,
+        CaptureViewModel? capture = null)
     {
         _hotkeys = hotkeys;
         // The "System" pivot holds each OS's own integration capabilities: Startup + Shortcut on
@@ -63,6 +64,7 @@ public partial class SettingsViewModel : ObservableObject
             new("Presets", SettingsTab.Presets, presets),
             new("Hotkeys", SettingsTab.Hotkeys, hotkeys),
             new("Theme", SettingsTab.Theme, theme),
+            new("Capture", SettingsTab.Capture, capture ?? new CaptureViewModel()),
             new("System", SettingsTab.System, system),
             new("Drivers", SettingsTab.Drivers, drivers),
             new("Dev", SettingsTab.Developer, developer),

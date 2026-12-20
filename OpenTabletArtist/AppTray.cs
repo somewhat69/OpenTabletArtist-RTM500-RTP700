@@ -84,7 +84,7 @@ public sealed class AppTray : IDisposable
         _presets = presets;
         _profileSwitch = profileSwitch;
 
-        _tray = new TrayIcon { ToolTipText = "OpenTabletArtist", IsVisible = true };
+        _tray = new TrayIcon { ToolTipText = AppTitle.Display, IsVisible = true };
         try
         {
             using var s = AssetLoader.Open(new Uri("avares://OpenTabletArtist/Assets/appicon.png"));
@@ -199,7 +199,7 @@ public sealed class AppTray : IDisposable
         _restartItem.IsEnabled = !busy;
         _stopItem.IsEnabled = !busy;
         _quitStopItem.IsEnabled = !busy;
-        _tray.ToolTipText = $"OpenTabletArtist — {_conn.DaemonStatusText}";
+        _tray.ToolTipText = $"{AppTitle.Display} — {_conn.DaemonStatusText}";
 
         UpdateTabletItems(connected);
     }

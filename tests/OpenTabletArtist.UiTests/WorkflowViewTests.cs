@@ -281,6 +281,7 @@ public class WorkflowViewTests
         var view = new TabletDetailView { DataContext = vm };
         var window = HarnessTests.Show(view);
         view.FindControl<RadioButton>("WheelsTab")!.IsChecked = true;
+        view.FindControl<RadioButton>("WheelCycleSubtab")!.IsChecked = true;
         Dispatcher.UIThread.RunJobs();
         errors.AssertNone(nameof(TabletDetailView));
 
@@ -296,7 +297,7 @@ public class WorkflowViewTests
         window.Close();
     }
 
-    /// <summary>The tray's quick dialog has no shortcut service, so it shows no cycling section.</summary>
+    /// <summary>The tray's quick dialog has no shortcut service, so it hides the cycling sub-tab.</summary>
     [AvaloniaFact]
     public void TouchStripTab_HidesModeCycling_WithoutAShortcutService()
     {
@@ -307,7 +308,37 @@ public class WorkflowViewTests
         view.FindControl<RadioButton>("WheelsTab")!.IsChecked = true;
         Dispatcher.UIThread.RunJobs();
 
+        Assert.False(view.FindControl<RadioButton>("WheelCycleSubtab")!.IsVisible);
         Assert.DoesNotContain("MODE CYCLING", VisibleText(view));
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void TouchStripTab_UsesRailAndKeepsSwapInVisualizerAcrossSubtabs()
+    {
+        var (vm, _) = TabletWithAStrip(new());
+        using var errors = BindingErrors.Capture();
+        var view = new TabletDetailView { DataContext = vm };
+        var window = HarnessTests.Show(view);
+        view.FindControl<RadioButton>("WheelsTab")!.IsChecked = true;
+        Dispatcher.UIThread.RunJobs();
+        errors.AssertNone(nameof(TabletDetailView));
+
+        // Visualizer + Swap stay visible on Bindings.
+        var swap = view.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "SwapStripDirectionsButton");
+        Assert.True(swap.IsEffectivelyVisible);
+
+        // Switching to App Presets hides Swap-less controls cleanly while keeping Visualizer + Swap visible.
+        view.FindControl<RadioButton>("WheelPresetsSubtab")!.IsChecked = true;
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(swap.IsEffectivelyVisible);
+        Assert.Contains("APP PRESETS", VisibleText(view));
+
+        // Switching to Motion & Tuning shows Motion-based touch while keeping Visualizer + Swap visible.
+        view.FindControl<RadioButton>("WheelTuningSubtab")!.IsChecked = true;
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(swap.IsEffectivelyVisible);
+        Assert.Contains("MOTION & TUNING", VisibleText(view));
         window.Close();
     }
 

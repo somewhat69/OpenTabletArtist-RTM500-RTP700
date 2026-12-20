@@ -193,10 +193,10 @@ public class SliderResetTests
         var vm = Vm(positionSmoothing: 0.2, submitted: submitted);
         var view = new PenDetailView { DataContext = vm };
         var window = HarnessTests.Show(view);
-        vm.RequestTab(TabletDetailTab.PenBehavior);
+        vm.RequestTab(TabletDetailTab.PenSmoothing);
         Dispatcher.UIThread.RunJobs();
 
-        var slider = Named(view, "Position smoothing");
+        var slider = Named(view, "Smoothing");
         Assert.True(Reset(slider).IsEnabled);
 
         submitted.Clear();

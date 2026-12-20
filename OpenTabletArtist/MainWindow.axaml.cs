@@ -32,9 +32,9 @@ public partial class MainWindow : Window
     {
         DataContext = viewModel;
         InitializeComponent();
-        // Title stays the bare app name so the taskbar / Alt-Tab entry reads "OpenTabletArtist" (it also
-        // shows small in the extended-chrome caption top-left); the version lives on Home's About card.
-        Title = "OpenTabletArtist";
+        // Title identifies the fork in parentheses (plus ", dev" in Debug) so it's never mistaken for
+        // upstream OpenTabletArtist; the version lives on Home's About card.
+        Title = AppTitle.Display;
         // Regaining focus re-pulls settings so an external edit (e.g. the mapping changed in the OTD UX
         // while we were in the background) is picked up promptly rather than on the next fallback poll.
         Activated += (_, _) => (DataContext as MainViewModel)?.OnWindowActivated();

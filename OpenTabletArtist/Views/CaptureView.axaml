@@ -1,0 +1,46 @@
+<UserControl x:Class="OpenTabletArtist.Views.CaptureView"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:OpenTabletArtist.Controls">
+
+    <c:Section Title="Capture pages" MaxWidth="680" HorizontalAlignment="Left"
+               Description="Capture the active OpenTabletArtist window or sweep every page into a timestamped folder.">
+        <StackPanel Spacing="14">
+            <c:ToggleSetting Label="Show Capture page button in footer"
+                             Description="Places a Capture page control in the bottom bar so you can screenshot whichever page you're viewing."
+                             IsChecked="{Binding Settings.OnPageScreenshot}" />
+
+            <Border Height="1" Background="{DynamicResource DividerBrush}" />
+
+            <c:ToggleSetting Label="Save capture to file"
+                             Description="Save the captured page image to Pictures\OpenTabletArtist when Capture page is pressed."
+                             IsChecked="{Binding Settings.CaptureSaveToFile}" />
+
+            <c:ToggleSetting Label="Copy capture to clipboard"
+                             Description="Copy the captured page image to the system clipboard when Capture page is pressed."
+                             IsChecked="{Binding Settings.CaptureCopyToClipboard}" />
+
+            <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Text="Image format" VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                <ComboBox MinWidth="130" VerticalAlignment="Center"
+                          ItemsSource="{Binding Settings.ScreenshotFormatOptions}"
+                          SelectedItem="{Binding Settings.ScreenshotFormat, Mode=TwoWay}"
+                          ToolTip.Tip="Image format for captures — PNG (lossless), JPG (smaller), or both." />
+            </StackPanel>
+
+            <Border Height="1" Background="{DynamicResource DividerBrush}" />
+
+            <StackPanel Spacing="6">
+                <TextBlock Text="Capture all pages" FontWeight="SemiBold" />
+                <TextBlock Text="Visit every page, tab, and connected tablet in turn and save each screenshot into a timestamped folder."
+                           Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" />
+                <Button Content="Screenshot all pages" Click="OnScreenshotAllPages"
+                        Theme="{StaticResource GhostButton}" Padding="12,6"
+                        HorizontalAlignment="Left" Margin="0,4,0,0" />
+                <TextBlock x:Name="ScreenshotStatus" TextWrapping="Wrap"
+                           Foreground="{DynamicResource TextMutedBrush}" IsVisible="False" />
+            </StackPanel>
+        </StackPanel>
+    </c:Section>
+</UserControl>

@@ -54,8 +54,8 @@ jobs:
           $tag = if ('${{ github.event_name }}' -eq 'workflow_dispatch') { '${{ github.event.inputs.tag }}' } else { '${{ github.ref_name }}' }
           if ([string]::IsNullOrWhiteSpace($tag)) { throw "No tag resolved" }
           "tag=$tag"  >> $env:GITHUB_OUTPUT
-          "zip=OpenTabletArtist-$tag-win-x64.zip" >> $env:GITHUB_OUTPUT
-          "zip_arm64=OpenTabletArtist-$tag-win-arm64.zip" >> $env:GITHUB_OUTPUT
+          "zip=OpenTabletArtist-RTM500-RTP700-$tag-win-x64.zip" >> $env:GITHUB_OUTPUT
+          "zip_arm64=OpenTabletArtist-RTM500-RTP700-$tag-win-arm64.zip" >> $env:GITHUB_OUTPUT
           # Numeric version (strip a leading 'v') stamped into the assembly for the in-app label.
           "version=$($tag -replace '^v','')" >> $env:GITHUB_OUTPUT
           Write-Host "Releasing $tag"
@@ -765,14 +765,14 @@ jobs:
           echo "version=$ver" >> "$GITHUB_OUTPUT"
           echo "deb_version=${ver//-/\~}" >> "$GITHUB_OUTPUT"
           echo "rpm_version=${ver//-/.}" >> "$GITHUB_OUTPUT"
-          echo "tarball_x64=OpenTabletArtist-$tag-linux-x64.tar.gz" >> "$GITHUB_OUTPUT"
-          echo "tarball_arm64=OpenTabletArtist-$tag-linux-arm64.tar.gz" >> "$GITHUB_OUTPUT"
-          echo "tarball_musl_x64=OpenTabletArtist-$tag-linux-musl-x64.tar.gz" >> "$GITHUB_OUTPUT"
-          echo "tarball_musl_arm64=OpenTabletArtist-$tag-linux-musl-arm64.tar.gz" >> "$GITHUB_OUTPUT"
-          echo "deb_x64=OpenTabletArtist-$tag-linux-x64.deb" >> "$GITHUB_OUTPUT"
-          echo "deb_arm64=OpenTabletArtist-$tag-linux-arm64.deb" >> "$GITHUB_OUTPUT"
-          echo "rpm_x64=OpenTabletArtist-$tag-linux-x64.rpm" >> "$GITHUB_OUTPUT"
-          echo "rpm_arm64=OpenTabletArtist-$tag-linux-arm64.rpm" >> "$GITHUB_OUTPUT"
+          echo "tarball_x64=OpenTabletArtist-RTM500-RTP700-$tag-linux-x64.tar.gz" >> "$GITHUB_OUTPUT"
+          echo "tarball_arm64=OpenTabletArtist-RTM500-RTP700-$tag-linux-arm64.tar.gz" >> "$GITHUB_OUTPUT"
+          echo "tarball_musl_x64=OpenTabletArtist-RTM500-RTP700-$tag-linux-musl-x64.tar.gz" >> "$GITHUB_OUTPUT"
+          echo "tarball_musl_arm64=OpenTabletArtist-RTM500-RTP700-$tag-linux-musl-arm64.tar.gz" >> "$GITHUB_OUTPUT"
+          echo "deb_x64=OpenTabletArtist-RTM500-RTP700-$tag-linux-x64.deb" >> "$GITHUB_OUTPUT"
+          echo "deb_arm64=OpenTabletArtist-RTM500-RTP700-$tag-linux-arm64.deb" >> "$GITHUB_OUTPUT"
+          echo "rpm_x64=OpenTabletArtist-RTM500-RTP700-$tag-linux-x64.rpm" >> "$GITHUB_OUTPUT"
+          echo "rpm_arm64=OpenTabletArtist-RTM500-RTP700-$tag-linux-arm64.rpm" >> "$GITHUB_OUTPUT"
           echo "Releasing Linux tarballs (glibc & musl), .deb, and .rpm packages for $tag"
 
       - name: Check out the requested tag
@@ -905,7 +905,7 @@ jobs:
                 ;;
             esac
 
-            tar -C "$stage" -czf "release-linux-payload/OpenTabletArtist-$tag-$rid.tar.gz" OpenTabletArtist
+            tar -C "$stage" -czf "release-linux-payload/OpenTabletArtist-RTM500-RTP700-$tag-$rid.tar.gz" OpenTabletArtist
           done
 
       - name: Build and verify Debian (.deb) packages (amd64 & arm64)
@@ -1014,7 +1014,7 @@ jobs:
           EOF
             chmod 0755 "$deb_root/DEBIAN/postinst" "$deb_root/DEBIAN/postrm"
 
-            deb_out="release-linux-payload/OpenTabletArtist-$tag-$rid.deb"
+            deb_out="release-linux-payload/OpenTabletArtist-RTM500-RTP700-$tag-$rid.deb"
             dpkg-deb --root-owner-group --build "$deb_root" "$deb_out"
             dpkg-deb -I "$deb_out"
             deb_contents=$(dpkg-deb -c "$deb_out")
@@ -1050,7 +1050,7 @@ jobs:
             rpm_top="$PWD/publish/rpmbuild-$rid"
             rm -rf "$stage_root" "$rpm_top"
             mkdir -p "$stage_root" "$rpm_top/BUILD" "$rpm_top/RPMS" "$rpm_top/SOURCES" "$rpm_top/SPECS" "$rpm_top/SRPMS"
-            dpkg-deb -x "release-linux-payload/OpenTabletArtist-$tag-$rid.deb" "$stage_root"
+            dpkg-deb -x "release-linux-payload/OpenTabletArtist-RTM500-RTP700-$tag-$rid.deb" "$stage_root"
 
             spec_file="$rpm_top/SPECS/opentabletartist.spec"
             cat > "$spec_file" <<EOF
@@ -1110,7 +1110,7 @@ jobs:
               echo "::error::Failed to find built RPM for $rid"
               exit 1
             fi
-            rpm_out="release-linux-payload/OpenTabletArtist-$tag-$rid.rpm"
+            rpm_out="release-linux-payload/OpenTabletArtist-RTM500-RTP700-$tag-$rid.rpm"
             mv "$built_rpm" "$rpm_out"
             rpm -qip "$rpm_out"
             rpm_contents=$(rpm -qlp "$rpm_out")

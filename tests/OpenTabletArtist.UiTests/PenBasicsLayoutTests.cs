@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
@@ -10,9 +11,8 @@ using OpenTabletArtist.Views;
 namespace OpenTabletArtist.UiTests;
 
 /// <summary>
-/// The pen basics page's third column: movement, with position smoothing directly under its choice, then
-/// pressing. Position smoothing steadies where the pen lands on screen, so it belongs with movement; it
-/// used to sit last in the column, under pressing, which put it with the wrong setting.
+/// The pen basics page's movement/pressing column and single-location controls:
+/// position smoothing lives on the Smoothing tab only (not duplicated on Basics), and Pen output lives on Tablet › About only.
 /// </summary>
 public class PenBasicsLayoutTests
 {
@@ -30,45 +30,38 @@ public class PenBasicsLayoutTests
     private static TextBlock Heading(PenDetailView v, string text) =>
         v.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == text && t.Classes.Contains("section"));
 
-    private static LabeledSlider PositionSmoothing(PenDetailView v) =>
-        v.GetVisualDescendants().OfType<LabeledSlider>().Single(s => s.Label == "Position smoothing");
+    [AvaloniaFact]
+    public void PositionSmoothing_LivesOnlyInSmoothingTab_NotDuplicatedOnBasics()
+    {
+        var (window, view) = Page();
+        Assert.DoesNotContain(
+            view.GetVisualDescendants().OfType<LabeledSlider>().Where(s => s.IsEffectivelyVisible),
+            s => string.Equals(s.Label, "Position smoothing", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible),
+            t => t.Classes.Contains("section") && t.Text == "Pen output");
+
+        view.FindControl<RadioButton>("SmoothingTab")!.IsChecked = true;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains(
+            view.GetVisualDescendants().OfType<LabeledSlider>().Where(s => s.IsEffectivelyVisible),
+            s => string.Equals(s.Label, "Smoothing", StringComparison.Ordinal));
+        window.Close();
+    }
 
     [AvaloniaFact]
-    public void PositionSmoothing_IsInTheMovementColumn_BetweenMovementAndPressing()
+    public void Pressing_SharesTheMovementColumn_UnderMovement()
     {
         var (window, view) = Page();
         var order = view.GetVisualDescendants().ToList();
         int movement = order.IndexOf(Heading(view, "Movement"));
-        int slider = order.IndexOf(PositionSmoothing(view));
         int pressing = order.IndexOf(Heading(view, "Pressing"));
 
-        Assert.True(movement >= 0 && slider >= 0 && pressing >= 0);
-        Assert.True(movement < slider, "position smoothing should come after the movement heading");
-        Assert.True(slider < pressing, "position smoothing should come before the pressing section, not under it");
-        window.Close();
-    }
+        Assert.True(movement >= 0 && pressing >= 0);
+        Assert.True(movement < pressing, "pressing should follow movement");
 
-    [AvaloniaFact]
-    public void PositionSmoothing_SharesTheMovementColumn()
-    {
-        var (window, view) = Page();
         var column = Heading(view, "Movement").GetVisualAncestors().OfType<StackPanel>().First();
-        Assert.Contains(PositionSmoothing(view), column.GetVisualDescendants());
         Assert.Contains(Heading(view, "Pressing"), column.GetVisualDescendants());
-        window.Close();
-    }
-
-    // The slider's tick marks sit just above the pressing heading, so the heading needs its own gap.
-    [AvaloniaFact]
-    public void ThereIsRoomBetweenThePositionSliderAndThePressingHeading()
-    {
-        var (window, view) = Page();
-        var slider = PositionSmoothing(view);
-        var heading = Heading(view, "Pressing");
-        var sliderBottom = slider.TranslatePoint(new Point(0, slider.Bounds.Height), view)!.Value.Y;
-        var headingTop = heading.TranslatePoint(new Point(0, 0), view)!.Value.Y;
-
-        Assert.True(headingTop - sliderBottom >= 16, $"only {headingTop - sliderBottom}px between them");
         window.Close();
     }
 

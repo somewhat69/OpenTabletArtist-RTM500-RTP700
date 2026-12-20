@@ -56,8 +56,8 @@ jobs:
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
-          echo "tarball_arm64=OpenTabletArtist-$tag-osx-arm64.tar.gz" >> "$GITHUB_OUTPUT"
-          echo "tarball_x64=OpenTabletArtist-$tag-osx-x64.tar.gz" >> "$GITHUB_OUTPUT"
+          echo "tarball_arm64=OpenTabletArtist-RTM500-RTP700-$tag-osx-arm64.tar.gz" >> "$GITHUB_OUTPUT"
+          echo "tarball_x64=OpenTabletArtist-RTM500-RTP700-$tag-osx-x64.tar.gz" >> "$GITHUB_OUTPUT"
           echo "Releasing macOS osx-arm64 and osx-x64 builds for $tag"
 
       - name: Check out the requested tag
@@ -198,7 +198,7 @@ jobs:
               fi
             fi
 
-            COPYFILE_DISABLE=1 tar -C "$stage" -czf "release-macos-payload/OpenTabletArtist-$tag-$rid.tar.gz" OpenTabletArtist.app
+            COPYFILE_DISABLE=1 tar -C "$stage" -czf "release-macos-payload/OpenTabletArtist-RTM500-RTP700-$tag-$rid.tar.gz" OpenTabletArtist.app
           done
 
       - name: Upload macOS builds to GitHub Release

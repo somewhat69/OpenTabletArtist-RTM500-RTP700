@@ -905,184 +905,53 @@
             </WrapPanel>
         </ScrollViewer>
 
-        <!-- Wheels tab: per-wheel rotation bindings (CW/CCW) + sensitivity + wheel buttons. Reuses the
-             ExpressKeys binding-editor card. The pivot is hidden when the tablet reports no wheel. -->
-        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto"
-                      IsVisible="{Binding #WheelsTab.IsChecked}">
-            <WrapPanel ItemSpacing="32" LineSpacing="28">
-            <StackPanel Width="600">
-                <!-- Just the master enable toggle, matching Buttons. The heading here said "TABLET
-                     WHEELS" under a tab called "wheels" — the same restatement, dropped for the same
-                     reason. ("Clear all" left this header earlier, when every row got its own Clear:
-                     #wheel-row-actions.) Each wheel still labels itself, when there is more than one. -->
-                <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,10"
-                            HorizontalAlignment="Left" IsVisible="{Binding ShowWheelControls}">
-                    <TextBlock Text="Enable Touch Strip" VerticalAlignment="Center"
-                               Foreground="{DynamicResource TextSecondaryBrush}" />
-                    <ToggleSwitch IsChecked="{Binding WheelEnabled}" OnContent="" OffContent=""
-                                  MinWidth="0" VerticalAlignment="Center"
-                                  ToolTip.Tip="Turn all touch strip bindings on or off. Your mappings are kept and restored when you turn them back on." />
+        <!-- Wheels / Touch Strip tab: left vertical rail segments Bindings, App Presets, Motion & Tuning,
+             and Mode Cycling; the right side hosts a full-height live slider visualization with the Swap
+             button anchored directly between the Up and Down strip ends. -->
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,*,320" IsVisible="{Binding #WheelsTab.IsChecked}">
+
+            <!-- Left sub-tab rail (matches DeveloperView / ThemeView SubtabRail). -->
+            <Border Grid.Column="0" Margin="0,0,18,0" BorderThickness="0,0,1,0"
+                    BorderBrush="{DynamicResource DividerBrush}">
+                <StackPanel x:Name="WheelSubtabRail" Width="152" Spacing="2">
+                    <RadioButton Content="BINDINGS" IsChecked="True" x:Name="WheelBindingsSubtab"
+                                 Theme="{StaticResource SubtabRadioButton}" />
+                    <RadioButton Content="APP PRESETS" x:Name="WheelPresetsSubtab"
+                                 Theme="{StaticResource SubtabRadioButton}" />
+                    <RadioButton Content="MOTION &amp; TUNING" x:Name="WheelTuningSubtab"
+                                 Theme="{StaticResource SubtabRadioButton}" />
+                    <RadioButton Content="MODE CYCLING" x:Name="WheelCycleSubtab"
+                                 IsVisible="{Binding ShowTouchStripCycle}"
+                                 Theme="{StaticResource SubtabRadioButton}" />
                 </StackPanel>
+            </Border>
 
-                <!-- One card per touch strip/wheel: the vertical live bar on the left, and every mapping
-                     for that strip (slide down + slide up actions, app presets, and thresholds) grouped
-                     on the right (#310). -->
-                <ItemsControl ItemsSource="{Binding Wheels}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <ctrl:Entity>
-                                <StackPanel>
-                                    <TextBlock Text="{Binding Title}" Classes="SectionLabel"
-                                               IsVisible="{Binding ShowTitle}" Margin="0,0,0,6" />
+            <!-- Center column: active rail sub-tab controls. -->
+            <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Margin="0,0,22,0">
+                <Panel>
+                    <!-- 1. BINDINGS (Master toggle + Slide down / Slide up + wheel buttons + short overview) -->
+                    <StackPanel IsVisible="{Binding #WheelBindingsSubtab.IsChecked}" Spacing="14">
+                        <StackPanel Orientation="Horizontal" Spacing="6"
+                                    HorizontalAlignment="Left" IsVisible="{Binding ShowWheelControls}">
+                            <TextBlock Text="Enable Touch Strip" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <ToggleSwitch IsChecked="{Binding WheelEnabled}" OnContent="" OffContent=""
+                                          MinWidth="0" VerticalAlignment="Center"
+                                          ToolTip.Tip="Turn all touch strip bindings on or off. Your mappings are kept and restored when you turn them back on." />
+                        </StackPanel>
 
-                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
-                                        <!-- Live vertical strip gauge: line track + marker + fading trail. -->
-                                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                            <ctrl:WheelGauge Position="{Binding LivePosition}"
-                                                             TurningClockwise="{Binding TurningClockwise}"
-                                                             TurningCounterClockwise="{Binding TurningCounterClockwise}"
-                                                             AccentBrush="{DynamicResource AccentBrush}"
-                                                             Width="78" Height="184" HorizontalAlignment="Center" />
-                                        </StackPanel>
-
-                                        <!-- All mappings for this strip, as flat rows in the one card. -->
-                                        <StackPanel Grid.Column="1" MinWidth="0">
-                                            <!-- Slide down / Clockwise binding. -->
+                        <ItemsControl ItemsSource="{Binding Wheels}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <ctrl:Entity Margin="0,0,0,12">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Title}" Classes="SectionLabel"
+                                                       IsVisible="{Binding ShowTitle}" Margin="0,0,0,6" />
                                             <ContentControl Content="{Binding Clockwise}"
                                                             ContentTemplate="{StaticResource WheelBindingRow}" />
-
                                             <Border Classes="wheelRowDivider" />
-
-                                            <!-- Slide up / Counter-clockwise binding. -->
                                             <ContentControl Content="{Binding CounterClockwise}"
                                                             ContentTemplate="{StaticResource WheelBindingRow}" />
-
-                                            <Border Classes="wheelRowDivider" />
-
-                                            <!-- Huion-style app presets: pick an app (Krita, Photoshop, Clip Studio, ...)
-                                                 then apply a paired Slide down + Slide up preset in one click. -->
-                                            <StackPanel Spacing="6" Margin="0,8,0,6" IsEnabled="{Binding CanEdit}">
-                                                <Grid ColumnDefinitions="*,Auto">
-                                                    <TextBlock Grid.Column="0" Text="APP PRESETS" Classes="SectionLabel"
-                                                               VerticalAlignment="Center" />
-                                                    <Button Grid.Column="1" Content="Swap ↓ ↔ ↑"
-                                                            Command="{Binding SwapDirectionsCommand}"
-                                                            Theme="{StaticResource GhostButton}" Padding="8,3"
-                                                            FontSize="{DynamicResource TypeCaptionSize}"
-                                                            ToolTip.Tip="Swap the Slide down and Slide up bindings." />
-                                                </Grid>
-                                                <ItemsControl ItemsSource="{Binding AppTabs}">
-                                                    <ItemsControl.ItemsPanel>
-                                                        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-                                                    </ItemsControl.ItemsPanel>
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <Button Theme="{StaticResource PresetButton}"
-                                                                    Classes.selected="{Binding IsSelected}"
-                                                                    Command="{Binding PickCommand}" CommandParameter="{Binding}"
-                                                                    ctrl:ButtonIcon.Data="{Binding Key, Converter={x:Static otac:AppIconConverter.Instance}}"
-                                                                    Content="{Binding Name}"
-                                                                    FontWeight="SemiBold"
-                                                                    FontSize="{DynamicResource TypeCaptionSize}"
-                                                                    Padding="8,4" Margin="0,0,5,5" />
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
-                                                <ItemsControl ItemsSource="{Binding AppPairPresets}">
-                                                    <ItemsControl.ItemsPanel>
-                                                        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-                                                    </ItemsControl.ItemsPanel>
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <Button Theme="{StaticResource PresetButton}"
-                                                                    Classes.selected="{Binding IsSelected}"
-                                                                    Command="{Binding PickCommand}" CommandParameter="{Binding}"
-                                                                    ToolTip.Tip="{Binding Description}"
-                                                                    Padding="9,5" Margin="0,0,6,6">
-                                                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold"
-                                                                               FontSize="{DynamicResource TypeCaptionSize}" />
-                                                                    <TextBlock Text="{Binding Summary}"
-                                                                               FontFamily="{DynamicResource MonoFontFamily}"
-                                                                               FontSize="{DynamicResource TypeCaptionSize}"
-                                                                               Foreground="{DynamicResource AccentBrush}" />
-                                                                </StackPanel>
-                                                            </Button>
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
-                                            </StackPanel>
-
-                                            <Border Classes="wheelRowDivider" IsVisible="{Binding CanEdit}" />
-
-                                            <!-- Per-direction activation thresholds, snapped to whole steps. -->
-                                            <StackPanel Spacing="6" Margin="0,8,0,6" IsVisible="{Binding CanEdit}">
-                                                <ctrl:LabeledSlider Label="Slide Down Threshold" LabelWidth="148"
-                                                                    Minimum="{Binding ThresholdMin}"
-                                                                    Maximum="{Binding ThresholdMax}"
-                                                                    TickFrequency="{Binding ThresholdTick}"
-                                                                    SmallChange="{Binding ThresholdTick}"
-                                                                    LargeChange="{Binding ThresholdTick}"
-                                                                    IsSnapToTickEnabled="True"
-                                                                    Value="{Binding ClockwiseThreshold}"
-                                                                    DefaultValue="{Binding ThresholdMin}"
-                                                                    ValueTextOverride="{Binding ClockwiseThresholdText}"
-                                                                    Monospace="True" ValueWidth="156"
-                                                                    ToolTip.Tip="How far to slide down before triggering the action." />
-                                                <ctrl:LabeledSlider Label="Slide Up Threshold" LabelWidth="148"
-                                                                    Minimum="{Binding ThresholdMin}"
-                                                                    Maximum="{Binding ThresholdMax}"
-                                                                    TickFrequency="{Binding ThresholdTick}"
-                                                                    SmallChange="{Binding ThresholdTick}"
-                                                                    LargeChange="{Binding ThresholdTick}"
-                                                                    IsSnapToTickEnabled="True"
-                                                                    Value="{Binding CounterClockwiseThreshold}"
-                                                                    DefaultValue="{Binding ThresholdMin}"
-                                                                    ValueTextOverride="{Binding CounterClockwiseThresholdText}"
-                                                                    Monospace="True" ValueWidth="156"
-                                                                    ToolTip.Tip="How far to slide up before triggering the action." />
-                                            </StackPanel>
-
-                                            <Border Classes="wheelRowDivider" IsVisible="{Binding CanEdit}" />
-
-                                            <!-- Motion-based touch: speed sensitivity + phone-style kinetic glide. -->
-                                            <StackPanel Spacing="6" Margin="0,8,0,6" IsVisible="{Binding CanEdit}">
-                                                <CheckBox Content="Motion-based touch"
-                                                          IsChecked="{Binding MotionTouchEnabled}"
-                                                          ToolTip.Tip="Scale scroll speed by how fast you slide on the touch strip and keep gliding with momentum after you lift your finger, like a phone." />
-                                                <TextBlock Classes="Detail" TextWrapping="Wrap" Margin="24,-2,0,2"
-                                                           Text="Scrolls faster when you swipe quickly and glides longer after you lift, like a phone." />
-
-                                                <StackPanel Spacing="6" Margin="24,4,0,0" IsVisible="{Binding MotionTouchEnabled}">
-                                                    <!-- Literal Minimum/Maximum bounds prevent slider rebuild writeback clamping (see DynamicsView). -->
-                                                    <ctrl:LabeledSlider Label="Swipe Speed" LabelWidth="110"
-                                                                        Minimum="0.5" Maximum="4"
-                                                                        TickFrequency="0.25"
-                                                                        SmallChange="0.25" LargeChange="0.5"
-                                                                        IsSnapToTickEnabled="True"
-                                                                        Ticks="0.5,1,1.5,2,2.5,3,3.5,4"
-                                                                        TickPlacement="BottomRight"
-                                                                        Value="{Binding MotionTouchSpeed}"
-                                                                        DefaultValue="1.5"
-                                                                        ValueTextOverride="{Binding MotionTouchSpeedText}"
-                                                                        Monospace="True" ValueWidth="72"
-                                                                        ToolTip.Tip="How strongly faster swipes boost scroll speed on the touch strip." />
-                                                    <ctrl:LabeledSlider Label="Phone Glide" LabelWidth="110"
-                                                                        Minimum="0" Maximum="3"
-                                                                        TickFrequency="0.25"
-                                                                        SmallChange="0.25" LargeChange="0.5"
-                                                                        IsSnapToTickEnabled="True"
-                                                                        Ticks="0,0.5,1,1.5,2,2.5,3"
-                                                                        TickPlacement="BottomRight"
-                                                                        Value="{Binding MotionTouchGlide}"
-                                                                        DefaultValue="1.5"
-                                                                        ValueTextOverride="{Binding MotionTouchGlideText}"
-                                                                        Monospace="True" ValueWidth="96"
-                                                                        ToolTip.Tip="How long scrolling keeps gliding with momentum after flicking your finger off the strip." />
-                                                </StackPanel>
-                                            </StackPanel>
-
-                                            <!-- Wheel button(s), each its own row under a hairline. -->
                                             <ItemsControl ItemsSource="{Binding Buttons}" IsVisible="{Binding HasButtons}">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate>
@@ -1095,118 +964,314 @@
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
                                         </StackPanel>
-                                    </Grid>
-                                </StackPanel>
+                                    </ctrl:Entity>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <StackPanel Spacing="6" Margin="2,4,0,0">
+                            <TextBlock Classes="Display section" Text="{Binding WheelAboutHeading}" Margin="0,0,0,2" />
+                            <TextBlock Classes="Detail" TextWrapping="Wrap"
+                                       Text="Slide along the strip on your tablet to test live movement on the visualizer. Use Swap next to the slider to flip Slide Up and Slide Down." />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- 2. APP PRESETS (Per-app quick pairs — Swap lives beside the slider visualization) -->
+                    <StackPanel IsVisible="{Binding #WheelPresetsSubtab.IsChecked}" Spacing="14">
+                        <ItemsControl ItemsSource="{Binding Wheels}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <ctrl:Entity Margin="0,0,0,12">
+                                        <StackPanel Spacing="10" IsEnabled="{Binding CanEdit}">
+                                            <TextBlock Text="{Binding Title}" Classes="SectionLabel"
+                                                       IsVisible="{Binding ShowTitle}" />
+                                            <TextBlock Text="APP PRESETS" Classes="SectionLabel" />
+                                            <TextBlock Classes="Detail" TextWrapping="Wrap"
+                                                       Text="Pick an app to apply a matched Slide down and Slide up action pair in one click." />
+                                            <ItemsControl ItemsSource="{Binding AppTabs}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Button Theme="{StaticResource PresetButton}"
+                                                                Classes.selected="{Binding IsSelected}"
+                                                                Command="{Binding PickCommand}" CommandParameter="{Binding}"
+                                                                ctrl:ButtonIcon.Data="{Binding Key, Converter={x:Static otac:AppIconConverter.Instance}}"
+                                                                Content="{Binding Name}"
+                                                                FontWeight="SemiBold"
+                                                                FontSize="{DynamicResource TypeCaptionSize}"
+                                                                Padding="9,5" Margin="0,0,6,6" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <ItemsControl ItemsSource="{Binding AppPairPresets}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Button Theme="{StaticResource PresetButton}"
+                                                                Classes.selected="{Binding IsSelected}"
+                                                                Command="{Binding PickCommand}" CommandParameter="{Binding}"
+                                                                ToolTip.Tip="{Binding Description}"
+                                                                Padding="10,6" Margin="0,0,6,6">
+                                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold"
+                                                                           FontSize="{DynamicResource TypeCaptionSize}" />
+                                                                <TextBlock Text="{Binding Summary}"
+                                                                           FontFamily="{DynamicResource MonoFontFamily}"
+                                                                           FontSize="{DynamicResource TypeCaptionSize}"
+                                                                           Foreground="{DynamicResource AccentBrush}" />
+                                                            </StackPanel>
+                                                        </Button>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </ctrl:Entity>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+
+                    <!-- 3. MOTION & TUNING (Thresholds + Motion-based touch speed & Phone Glide) -->
+                    <StackPanel IsVisible="{Binding #WheelTuningSubtab.IsChecked}" Spacing="14">
+                        <ItemsControl ItemsSource="{Binding Wheels}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <ctrl:Entity Margin="0,0,0,12" IsVisible="{Binding CanEdit}">
+                                        <StackPanel Spacing="10">
+                                            <TextBlock Text="{Binding Title}" Classes="SectionLabel"
+                                                       IsVisible="{Binding ShowTitle}" />
+                                            <TextBlock Text="ACTIVATION THRESHOLDS" Classes="SectionLabel" />
+                                            <ctrl:LabeledSlider Label="Slide Down Threshold" LabelWidth="148"
+                                                                Minimum="{Binding ThresholdMin}"
+                                                                Maximum="{Binding ThresholdMax}"
+                                                                TickFrequency="{Binding ThresholdTick}"
+                                                                SmallChange="{Binding ThresholdTick}"
+                                                                LargeChange="{Binding ThresholdTick}"
+                                                                IsSnapToTickEnabled="True"
+                                                                Value="{Binding ClockwiseThreshold}"
+                                                                DefaultValue="{Binding ThresholdMin}"
+                                                                ValueTextOverride="{Binding ClockwiseThresholdText}"
+                                                                Monospace="True" ValueWidth="156"
+                                                                ToolTip.Tip="How far to slide down before triggering the action." />
+                                            <ctrl:LabeledSlider Label="Slide Up Threshold" LabelWidth="148"
+                                                                Minimum="{Binding ThresholdMin}"
+                                                                Maximum="{Binding ThresholdMax}"
+                                                                TickFrequency="{Binding ThresholdTick}"
+                                                                SmallChange="{Binding ThresholdTick}"
+                                                                LargeChange="{Binding ThresholdTick}"
+                                                                IsSnapToTickEnabled="True"
+                                                                Value="{Binding CounterClockwiseThreshold}"
+                                                                DefaultValue="{Binding ThresholdMin}"
+                                                                ValueTextOverride="{Binding CounterClockwiseThresholdText}"
+                                                                Monospace="True" ValueWidth="156"
+                                                                ToolTip.Tip="How far to slide up before triggering the action." />
+
+                                            <Border Classes="wheelRowDivider" Margin="0,4" />
+
+                                            <TextBlock Text="MOTION &amp; GLIDE" Classes="SectionLabel" />
+                                            <CheckBox Content="Motion-based touch"
+                                                      IsChecked="{Binding MotionTouchEnabled}"
+                                                      ToolTip.Tip="Scale scroll speed by how fast you slide on the touch strip and keep gliding with momentum after you lift your finger, like a phone." />
+                                            <TextBlock Classes="Detail" TextWrapping="Wrap" Margin="24,-4,0,2"
+                                                       Text="Scrolls faster when you swipe quickly and glides smoothly like a phone after you lift. Touch down again to catch and stop." />
+
+                                            <StackPanel Spacing="6" Margin="24,2,0,0" IsVisible="{Binding MotionTouchEnabled}">
+                                                <ctrl:LabeledSlider Label="Swipe Speed" LabelWidth="110"
+                                                                    Minimum="0.5" Maximum="4"
+                                                                    TickFrequency="0.25"
+                                                                    SmallChange="0.25" LargeChange="0.5"
+                                                                    IsSnapToTickEnabled="True"
+                                                                    Ticks="0.5,1,1.5,2,2.5,3,3.5,4"
+                                                                    TickPlacement="BottomRight"
+                                                                    Value="{Binding MotionTouchSpeed}"
+                                                                    DefaultValue="1.5"
+                                                                    ValueTextOverride="{Binding MotionTouchSpeedText}"
+                                                                    Monospace="True" ValueWidth="72"
+                                                                    ToolTip.Tip="How strongly faster swipes boost scroll speed on the touch strip." />
+                                                <ctrl:LabeledSlider Label="Phone Glide" LabelWidth="110"
+                                                                    Minimum="0" Maximum="3"
+                                                                    TickFrequency="0.25"
+                                                                    SmallChange="0.25" LargeChange="0.5"
+                                                                    IsSnapToTickEnabled="True"
+                                                                    Ticks="0,0.5,1,1.5,2,2.5,3"
+                                                                    TickPlacement="BottomRight"
+                                                                    Value="{Binding MotionTouchGlide}"
+                                                                    DefaultValue="1.5"
+                                                                    ValueTextOverride="{Binding MotionTouchGlideText}"
+                                                                    Monospace="True" ValueWidth="96"
+                                                                    ToolTip.Tip="How long scrolling keeps gliding with momentum after flicking your finger off the strip." />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </ctrl:Entity>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+
+                    <!-- 4. MODE CYCLING -->
+                    <StackPanel IsVisible="{Binding #WheelCycleSubtab.IsChecked}" Spacing="10">
+                        <StackPanel Spacing="10" IsVisible="{Binding ShowTouchStripCycle}">
+                            <TextBlock Classes="SectionLabel" Text="MODE CYCLING" Margin="2,0,0,0" />
+                            <ctrl:Entity>
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" MinWidth="0">
+                                        <TextBlock Classes="CardTitle" Text="Cycle touch strip mode" />
+                                        <TextBlock Classes="Detail" TextWrapping="Wrap" Margin="0,2,0,0"
+                                                   Text="Each press moves the strip to the next ticked mode and shows its name." />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                                                VerticalAlignment="Center">
+                                        <PathIcon Data="{StaticResource IconKeyboard}" Width="15" Height="15"
+                                                  VerticalAlignment="Center"
+                                                  Foreground="{DynamicResource AccentBrush}"
+                                                  IsVisible="{Binding HasTouchStripCycleShortcut}" />
+                                        <TextBlock Text="{Binding TouchStripCycleShortcut}" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"
+                                                   IsVisible="{Binding HasTouchStripCycleShortcut}" />
+                                        <TextBlock Text="Not set" FontStyle="Italic"
+                                                   Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"
+                                                   IsVisible="{Binding !HasTouchStripCycleShortcut}" />
+                                        <ctrl:IconButton Icon="{StaticResource IconDotsHorizontal}"
+                                                         VerticalAlignment="Center"
+                                                         ToolTip.Tip="Shortcut actions"
+                                                         AutomationProperties.Name="Shortcut actions">
+                                            <ctrl:IconButton.Flyout>
+                                                <MenuFlyout>
+                                                    <MenuItem Header="Assign shortcut…"
+                                                              Command="{Binding AssignTouchStripCycleShortcutCommand}" />
+                                                    <MenuItem Header="Clear shortcut"
+                                                              Command="{Binding ClearTouchStripCycleShortcutCommand}" />
+                                                </MenuFlyout>
+                                            </ctrl:IconButton.Flyout>
+                                        </ctrl:IconButton>
+                                    </StackPanel>
+                                </Grid>
                             </ctrl:Entity>
+
+                            <StackPanel Orientation="Horizontal" Spacing="10" Margin="2,0,0,0">
+                                <Button Content="Put on a button" Padding="12,6"
+                                        ToolTip.Tip="Make an express key or pen button press the cycle shortcut. A shortcut is assigned for you if there is none.">
+                                    <Button.Flyout>
+                                        <Flyout Placement="BottomEdgeAlignedLeft">
+                                            <ItemsControl ItemsSource="{Binding TouchStripCycleTriggers}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Button Content="{Binding Label}" Command="{Binding BindCommand}"
+                                                                CommandParameter="{Binding}"
+                                                                Background="Transparent" BorderThickness="0"
+                                                                HorizontalAlignment="Stretch"
+                                                                HorizontalContentAlignment="Left" Padding="10,6" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </Flyout>
+                                    </Button.Flyout>
+                                </Button>
+                                <TextBlock Text="{Binding TouchStripCycleStatus}" TextWrapping="Wrap" MaxWidth="420"
+                                           VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           IsVisible="{Binding HasTouchStripCycleStatus}" />
+                            </StackPanel>
+
+                            <TextBlock Classes="Detail" Text="Modes in the cycle (from App Presets)" Margin="2,4,0,0" />
+                            <ItemsControl ItemsSource="{Binding TouchStripCycleModes}" Margin="2,0,0,0">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel ItemSpacing="18" LineSpacing="4" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <CheckBox Content="{Binding Title}" IsChecked="{Binding InCycle}"
+                                                  ToolTip.Tip="{Binding Summary}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </StackPanel>
+                </Panel>
+            </ScrollViewer>
+
+            <!-- Right column: full-height live slider visualization + Swap button right beside the slider. -->
+            <Border Grid.Column="2" Padding="16,14"
+                    Background="{DynamicResource GlassBgBrush}"
+                    BorderBrush="{DynamicResource GlassBorderBrush}"
+                    BorderThickness="1" VerticalAlignment="Stretch">
+                <ItemsControl ItemsSource="{Binding Wheels}" VerticalAlignment="Stretch">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Columns="1" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="10" VerticalAlignment="Stretch">
+                                <!-- Top callout: Slide up action -->
+                                <ctrl:Entity Grid.Row="0" Classes="expressCard"
+                                             Classes.pressed="{Binding TurningCounterClockwise}">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="↑ SLIDE UP" Classes="SectionLabel" />
+                                        <TextBlock Text="{Binding CounterClockwise.Summary}"
+                                                   FontWeight="SemiBold" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    </StackPanel>
+                                </ctrl:Entity>
+
+                                <!-- Main tall strip track + Swap button directly beside it -->
+                                <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="14"
+                                      VerticalAlignment="Stretch">
+                                    <ctrl:WheelGauge Grid.Column="0"
+                                                     Position="{Binding LivePosition}"
+                                                     TurningClockwise="{Binding TurningClockwise}"
+                                                     TurningCounterClockwise="{Binding TurningCounterClockwise}"
+                                                     AccentBrush="{DynamicResource AccentBrush}"
+                                                     HorizontalAlignment="Center"
+                                                     VerticalAlignment="Stretch" />
+
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="10" MinWidth="116">
+                                        <Button x:Name="SwapStripDirectionsButton"
+                                                Content="Swap ↓ ↔ ↑"
+                                                Command="{Binding SwapDirectionsCommand}"
+                                                IsEnabled="{Binding CanEdit}"
+                                                Theme="{StaticResource GhostButton}"
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Center"
+                                                Padding="10,7"
+                                                ToolTip.Tip="Swap the Slide up and Slide down bindings." />
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="{Binding LiveZoneLabel}"
+                                                       FontFamily="{DynamicResource MonoFontFamily}"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <TextBlock Text="{Binding LiveDirectionLabel}"
+                                                       Classes="Detail" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- Bottom callout: Slide down action -->
+                                <ctrl:Entity Grid.Row="2" Classes="expressCard"
+                                             Classes.pressed="{Binding TurningClockwise}">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="↓ SLIDE DOWN" Classes="SectionLabel" />
+                                        <TextBlock Text="{Binding Clockwise.Summary}"
+                                                   FontWeight="SemiBold" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    </StackPanel>
+                                </ctrl:Entity>
+
+                                <TextBlock Grid.Row="3" Text="{Binding MotionSummary}"
+                                           Classes="Detail" TextAlignment="Center" TextWrapping="Wrap" />
+                            </Grid>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-
-                <!-- Mode cycling: a global shortcut steps the strip through the ticked modes, like the
-                     centre button of a touch ring, and "Put on a button" makes an express key or pen
-                     button press that shortcut. Hidden when there is no shortcut service (the tray
-                     dialog). -->
-                <StackPanel Margin="0,22,0,0" Spacing="10" IsVisible="{Binding ShowTouchStripCycle}">
-                    <TextBlock Classes="SectionLabel" Text="MODE CYCLING" Margin="2,0,0,0" />
-                    <ctrl:Entity>
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                            <StackPanel Grid.Column="0" VerticalAlignment="Center" MinWidth="0">
-                                <TextBlock Classes="CardTitle" Text="Cycle touch strip mode" />
-                                <TextBlock Classes="Detail" TextWrapping="Wrap" Margin="0,2,0,0"
-                                           Text="Each press moves the strip to the next ticked mode and shows its name." />
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
-                                        VerticalAlignment="Center">
-                                <PathIcon Data="{StaticResource IconKeyboard}" Width="15" Height="15"
-                                          VerticalAlignment="Center"
-                                          Foreground="{DynamicResource AccentBrush}"
-                                          IsVisible="{Binding HasTouchStripCycleShortcut}" />
-                                <TextBlock Text="{Binding TouchStripCycleShortcut}" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"
-                                           IsVisible="{Binding HasTouchStripCycleShortcut}" />
-                                <TextBlock Text="Not set" FontStyle="Italic"
-                                           Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"
-                                           IsVisible="{Binding !HasTouchStripCycleShortcut}" />
-                                <ctrl:IconButton Icon="{StaticResource IconDotsHorizontal}"
-                                                 VerticalAlignment="Center"
-                                                 ToolTip.Tip="Shortcut actions"
-                                                 AutomationProperties.Name="Shortcut actions">
-                                    <ctrl:IconButton.Flyout>
-                                        <MenuFlyout>
-                                            <MenuItem Header="Assign shortcut…"
-                                                      Command="{Binding AssignTouchStripCycleShortcutCommand}" />
-                                            <MenuItem Header="Clear shortcut"
-                                                      Command="{Binding ClearTouchStripCycleShortcutCommand}" />
-                                        </MenuFlyout>
-                                    </ctrl:IconButton.Flyout>
-                                </ctrl:IconButton>
-                            </StackPanel>
-                        </Grid>
-                    </ctrl:Entity>
-
-                    <StackPanel Orientation="Horizontal" Spacing="10" Margin="2,0,0,0">
-                        <!-- Each item carries its own command: a flyout is outside this page's visual
-                             tree, so only the item's own DataContext reaches it. -->
-                        <Button Content="Put on a button" Padding="12,6"
-                                ToolTip.Tip="Make an express key or pen button press the cycle shortcut. A shortcut is assigned for you if there is none.">
-                            <Button.Flyout>
-                                <Flyout Placement="BottomEdgeAlignedLeft">
-                                    <ItemsControl ItemsSource="{Binding TouchStripCycleTriggers}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Button Content="{Binding Label}" Command="{Binding BindCommand}"
-                                                        CommandParameter="{Binding}"
-                                                        Background="Transparent" BorderThickness="0"
-                                                        HorizontalAlignment="Stretch"
-                                                        HorizontalContentAlignment="Left" Padding="10,6" />
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </Flyout>
-                            </Button.Flyout>
-                        </Button>
-                        <TextBlock Text="{Binding TouchStripCycleStatus}" TextWrapping="Wrap" MaxWidth="420"
-                                   VerticalAlignment="Center"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   IsVisible="{Binding HasTouchStripCycleStatus}" />
-                    </StackPanel>
-
-                    <TextBlock Classes="Detail" Text="Modes in the cycle" Margin="2,4,0,0" />
-                    <ItemsControl ItemsSource="{Binding TouchStripCycleModes}" Margin="2,0,0,0">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <WrapPanel ItemSpacing="18" LineSpacing="4" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <CheckBox Content="{Binding Title}" IsChecked="{Binding InCycle}"
-                                          ToolTip.Tip="{Binding Summary}" />
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </StackPanel>
-
-            <!-- What a wheel binding is. Always shown: the pivot itself is hidden when the tablet
-                 reports no wheel, so reaching this tab means there is one. -->
-            <StackPanel Width="300" VerticalAlignment="Top">
-                <TextBlock Classes="Display section" Text="{Binding WheelAboutHeading}" Margin="0,0,0,8" />
-                <StackPanel Spacing="10">
-                    <TextBlock TextWrapping="Wrap"
-                               Text="A touch strip, scrollbar or dial on the tablet. Sliding down and sliding up are bound separately, or you can apply a matching pair under App Presets in one click." />
-                    <TextBlock TextWrapping="Wrap"
-                               Text="Slide along the strip and the vertical bar follows it live — a quick way to verify input before binding anything to it." />
-                    <TextBlock TextWrapping="Wrap"
-                               Text="Enable touch strip switches every binding off without deleting anything. Turn it back on and your mappings return." />
-                    <TextBlock TextWrapping="Wrap"
-                               Text="Motion-based touch responds to how fast you swipe and keeps gliding smoothly like a phone screen after you lift your finger. Touch down again to catch and stop." />
-                    <TextBlock TextWrapping="Wrap"
-                               Text="Mode cycling gives the strip several jobs. Tick the modes you use, put the cycle shortcut on an express key or pen button, and each press steps to the next one. The modes come from the application chosen under App Presets." />
-                </StackPanel>
-            </StackPanel>
-            </WrapPanel>
-        </ScrollViewer>
+            </Border>
+        </Grid>
 
         <!-- Hover tab content (#188) -->
         <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto"

@@ -5,7 +5,7 @@
         xmlns:views="using:OpenTabletArtist.Views"
         xmlns:controls="using:OpenTabletArtist.Controls"
         xmlns:conv="using:OpenTabletArtist.Converters"
-        Title="OpenTabletArtist"
+        Title="OpenTabletArtist (RTM500-RTP700)"
         Icon="/Assets/appicon.png"
         Width="1100" Height="720"
         MinWidth="800" MinHeight="500"
@@ -120,19 +120,44 @@
 
         <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
             <views:SettingsFooterView Grid.Column="0" />
-            <!-- On-page screenshot control (#437): a developer aid, shown only when enabled on the
-                 Developer tab. Sits in the bottom footer bar beside Save / Revert so windowed mode
-                 never clips it against the top nav / tablet switcher. -->
+            <!-- On-page screenshot control (#437): shown in the footer bar beside Save / Revert.
+                 Settings live both under Settings → Capture and right beside the button in this flyout. -->
             <Border Grid.Column="1"
                     IsVisible="{Binding Developer.Settings.OnPageScreenshot}"
                     Padding="0,6,24,6"
                     Background="{DynamicResource GlassBgBrush}"
                     BorderBrush="{DynamicResource GlassBorderBrush}"
                     BorderThickness="0,1,0,0">
-                <Button x:Name="CapturePageButton" Click="OnCapturePage"
-                        Theme="{StaticResource GhostButton}" Padding="14,5"
-                        Content="Capture page" VerticalAlignment="Center"
-                        ToolTip.Tip="Capture the current page (save to file and/or copy to clipboard — configure in Developer → Screenshots)" />
+                <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                    <Button x:Name="CapturePageButton" Click="OnCapturePage"
+                            Theme="{StaticResource GhostButton}" Padding="14,5"
+                            Content="Capture page" VerticalAlignment="Center"
+                            ToolTip.Tip="Capture the current page (configure in Settings → Capture or via the options button next to this)" />
+                    <Button x:Name="CaptureOptionsButton"
+                            Theme="{StaticResource GhostButton}" Padding="7,5"
+                            Content="▾" VerticalAlignment="Center"
+                            ToolTip.Tip="Capture destination &amp; format options"
+                            AutomationProperties.Name="Capture options">
+                        <Button.Flyout>
+                            <Flyout Placement="TopEdgeAlignedRight">
+                                <StackPanel Spacing="8" MinWidth="220">
+                                    <TextBlock Text="CAPTURE OPTIONS" Classes="SectionLabel" />
+                                    <CheckBox Content="Save to file (Pictures)"
+                                              IsChecked="{Binding Developer.Settings.CaptureSaveToFile}" />
+                                    <CheckBox Content="Copy to clipboard"
+                                              IsChecked="{Binding Developer.Settings.CaptureCopyToClipboard}" />
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock Text="Format" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        <ComboBox MinWidth="105"
+                                                  ItemsSource="{Binding Developer.Settings.ScreenshotFormatOptions}"
+                                                  SelectedItem="{Binding Developer.Settings.ScreenshotFormat, Mode=TwoWay}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                </StackPanel>
             </Border>
         </Grid>
     </Grid>
