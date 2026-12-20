@@ -162,6 +162,10 @@ public class ViewBindingTests
             Dispatcher.UIThread.RunJobs();
             Assert.NotEmpty(vm.Wheels[0].AppTabs);
             Assert.NotEmpty(vm.Wheels[0].AppPairPresets);
+            tabletView.FindControl<RadioButton>("WheelPresetsSubtab")!.IsChecked = true;
+            Dispatcher.UIThread.RunJobs();
+            tabletView.FindControl<RadioButton>("WheelTuningSubtab")!.IsChecked = true;
+            Dispatcher.UIThread.RunJobs();
             vm.Wheels[0].MotionTouchEnabled = true;
             Dispatcher.UIThread.RunJobs();
             var motionCheck = tabletView.GetVisualDescendants()
