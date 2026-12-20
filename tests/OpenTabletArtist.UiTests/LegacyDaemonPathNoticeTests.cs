@@ -51,31 +51,28 @@ public class LegacyDaemonPathNoticeTests
         AppSettings.Set(HealthService.LegacyPathNoticeAcknowledgedKey, "");
         AppSettings.Set(LegacyPathKey, OldDaemon);
 
-        var (view, health, session) = HealthPage();
+        var (window, view, health, session) = HealthPage();
         using var lifetime = session;
+        try
+        {
+            var button = NoticeButton(view);
+            Assert.NotNull(button);
 
-        var button = NoticeButton(view);
-        Assert.NotNull(button);
+            button!.Command!.Execute(button.CommandParameter);
+            Dispatcher.UIThread.RunJobs();
+            await Task.Yield();
 
-        button!.Command!.Execute(button.CommandParameter);
-        Dispatcher.UIThread.RunJobs();
-        await Task.Yield();
+            Assert.DoesNotContain(health.Issues, i => i.Id == "daemon.ignoredPath");
 
-        Assert.DoesNotContain(health.Issues, i => i.Id == "daemon.ignoredPath");
+            var saved = JObject.Parse(File.ReadAllText(Path.Combine(AppPaths.LocalAppData, "settings.json")));
 
-        // Read back off disk, by value.
-        //
-        // This asserted only that the key was PRESENT, which the setup above had already written as an
-        // empty string — so skipping the production write entirely still passed, because the row had
-        // gone from the in-memory state (#947). The same shape as a probe that cannot fail, in the test
-        // whose whole job was to prove the write reached the file.
-        var saved = JObject.Parse(File.ReadAllText(Path.Combine(AppPaths.LocalAppData, "settings.json")));
-
-        Assert.Equal("true", saved[HealthService.LegacyPathNoticeAcknowledgedKey]?.ToString());
-
-        // And the location they chose is still there for a downgrade to find — also from the file,
-        // rather than from the cache the writer holds.
-        Assert.Equal(OldDaemon, saved[LegacyPathKey]?.ToString());
+            Assert.Equal("true", saved[HealthService.LegacyPathNoticeAcknowledgedKey]?.ToString());
+            Assert.Equal(OldDaemon, saved[LegacyPathKey]?.ToString());
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 
     /// <summary>Someone who never used the picker is never shown it.</summary>
@@ -89,15 +86,21 @@ public class LegacyDaemonPathNoticeTests
         AppSettings.Set(HealthService.LegacyPathNoticeAcknowledgedKey, "");
         AppSettings.Set(LegacyPathKey, "");
 
-        var (view, health, session) = HealthPage();
+        var (window, view, health, session) = HealthPage();
         using var lifetime = session;
-
-        Assert.DoesNotContain(health.Issues, i => i.Id == "daemon.ignoredPath");
-        Assert.Null(NoticeButton(view));
+        try
+        {
+            Assert.DoesNotContain(health.Issues, i => i.Id == "daemon.ignoredPath");
+            Assert.Null(NoticeButton(view));
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 
     /// <summary>The Health page, rendered, with nothing connected.</summary>
-    private static (HealthView View, HealthService Health, AppSession Session) HealthPage()
+    private static (Window Window, HealthView View, HealthService Health, AppSession Session) HealthPage()
     {
         var daemon = new FakeDaemonTransport();
         var store = new MemorySettingsFileStore();
@@ -116,7 +119,7 @@ public class LegacyDaemonPathNoticeTests
         window.Measure(new Size(1100, 900));
         window.Arrange(new Rect(0, 0, 1100, 900));
         Dispatcher.UIThread.RunJobs();
-        return (view, health, session);
+        return (window, view, health, session);
     }
 
     /// <summary>The row's action, found by the words on it rather than by position.</summary>
