@@ -866,18 +866,19 @@
                 <StackPanel Margin="0,16,0,0" Spacing="8"
                             IsVisible="{Binding ShowAuxControls}"
                             IsEnabled="{Binding AuxButtonsEnabled}">
-                    <Grid ColumnDefinitions="*,Auto">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                         <TextBlock Grid.Column="0" Text="DEFAULT PRESETS" Classes="SectionLabel"
                                    VerticalAlignment="Center" />
                         <Button Grid.Column="1" Content="Clear All"
                                 Command="{Binding ClearAllAuxButtonsCommand}"
                                 Theme="{StaticResource GhostButton}" Padding="10,4"
                                 FontSize="{DynamicResource TypeCaptionSize}"
+                                VerticalAlignment="Center"
                                 ToolTip.Tip="Unbind all tablet express keys." />
                     </Grid>
                     <ItemsControl ItemsSource="{Binding TabletButtonAppTabs}">
                         <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                            <ItemsPanelTemplate><WrapPanel ItemSpacing="6" LineSpacing="6" /></ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
@@ -888,13 +889,13 @@
                                         Content="{Binding Name}"
                                         FontWeight="SemiBold"
                                         FontSize="{DynamicResource TypeCaptionSize}"
-                                        Padding="9,4" Margin="0,0,5,5" />
+                                        Padding="9,5" />
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                     <ItemsControl ItemsSource="{Binding TabletButtonPresets}">
                         <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                            <ItemsPanelTemplate><WrapPanel ItemSpacing="6" LineSpacing="6" /></ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
@@ -905,7 +906,7 @@
                                         ToolTip.Tip="{Binding Description}"
                                         FontWeight="SemiBold"
                                         FontSize="{DynamicResource TypeCaptionSize}"
-                                        Padding="10,6" Margin="0,0,8,8" />
+                                        Padding="10,6" />
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
@@ -1031,7 +1032,7 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <ctrl:Entity Margin="0,0,0,12">
-                                        <StackPanel Spacing="10" IsEnabled="{Binding CanEdit}">
+                                        <StackPanel Spacing="8" IsEnabled="{Binding CanEdit}">
                                             <TextBlock Text="{Binding Title}" Classes="SectionLabel"
                                                        IsVisible="{Binding ShowTitle}" />
                                             <TextBlock Text="APP PRESETS" Classes="SectionLabel" />
@@ -1040,7 +1041,7 @@
                                                        Text="Pick an app to apply a matched Slide Down and Slide Up pair in one click. Choosing an app here also selects which modes appear in Mode Cycling." />
                                             <ItemsControl ItemsSource="{Binding AppTabs}">
                                                 <ItemsControl.ItemsPanel>
-                                                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                                    <ItemsPanelTemplate><WrapPanel ItemSpacing="6" LineSpacing="6" /></ItemsPanelTemplate>
                                                 </ItemsControl.ItemsPanel>
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate>
@@ -1051,13 +1052,13 @@
                                                                 Content="{Binding Name}"
                                                                 FontWeight="SemiBold"
                                                                 FontSize="{DynamicResource TypeCaptionSize}"
-                                                                Padding="9,5" Margin="0,0,6,6" />
+                                                                Padding="9,5" />
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
                                             <ItemsControl ItemsSource="{Binding AppPairPresets}">
                                                 <ItemsControl.ItemsPanel>
-                                                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                                    <ItemsPanelTemplate><WrapPanel ItemSpacing="6" LineSpacing="6" /></ItemsPanelTemplate>
                                                 </ItemsControl.ItemsPanel>
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate>
@@ -1065,7 +1066,7 @@
                                                                 Classes.selected="{Binding IsSelected}"
                                                                 Command="{Binding PickCommand}" CommandParameter="{Binding}"
                                                                 ToolTip.Tip="{Binding Description}"
-                                                                Padding="10,6" Margin="0,0,6,6">
+                                                                Padding="10,6">
                                                             <StackPanel Orientation="Horizontal" Spacing="6">
                                                                 <TextBlock Text="{Binding Title}" FontWeight="SemiBold"
                                                                            FontSize="{DynamicResource TypeCaptionSize}" />

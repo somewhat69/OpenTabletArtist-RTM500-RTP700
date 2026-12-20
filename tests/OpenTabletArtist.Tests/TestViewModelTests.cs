@@ -511,6 +511,9 @@ public class TestViewModelTests
         Assert.Equal("Barrel rotation not supported on this pen tablet", rot.UnavailableReason);
         Assert.True(tilt.IsEnabled);
         Assert.Equal(PenBrushMode.PressureToSize, vm.BrushMode);
+        // Unavailable brushes are listed at the end, after all enabled ones.
+        Assert.Equal(rot, vm.BrushOptions[^1]);
+        Assert.Equal(vm.BrushOptions.Count(o => o.IsEnabled), vm.BrushOptions.TakeWhile(o => o.IsEnabled).Count());
 
         // Selecting a disabled option is ignored.
         vm.SelectedBrushOption = rot;

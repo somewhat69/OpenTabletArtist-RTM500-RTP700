@@ -212,7 +212,7 @@ public partial class TestViewModel : ObservableObject, IDisposable
             };
             list.Add(new PenBrushOption(mode, name, reason is null, reason));
         }
-        return list;
+        return list.OrderByDescending(o => o.IsEnabled).ToList();
     }
 
     /// <summary>Where the firmware last saved with a recording is kept, one entry per tablet: firmware belongs to a
