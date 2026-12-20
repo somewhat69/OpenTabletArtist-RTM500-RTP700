@@ -192,12 +192,12 @@ public class PenButtonRowViewModelTests
     }
 
     [Fact]
-    public void ScrollUnderWindowsInk_OnPenButton_IsOther_WithoutWarning()
+    public void ScrollUnderWindowsInk_OnPenButton_IsOther_WithWarning()
     {
         var row = Row(new Recorder(), AuxKeyBinding.MakeScrollBinding("Up"));
 
         Assert.True(row.IsOther);
-        Assert.False(row.HasWarning);
+        Assert.True(row.HasWarning);
         Assert.False(row.CanSwitchToBarrel);
     }
 

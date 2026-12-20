@@ -122,7 +122,7 @@ public class OutputChoicesTests
     public void PenButtons_SayWhetherTheyCanBeMouseClicks()
     {
         Assert.Equal("Yes, and as mouse clicks", Row("Pen buttons", Ink));
-        Assert.Equal("Yes, but not as mouse clicks", Row("Pen buttons", Pointer));
+        Assert.Equal("Yes, and as mouse clicks (hover right-click)", Row("Pen buttons", Pointer));
         Assert.Equal("Mouse clicks only", Row("Pen buttons", null));
         Assert.Equal("Not yet, needs setting up", Row("Pen buttons", Ink, ready: false));
     }

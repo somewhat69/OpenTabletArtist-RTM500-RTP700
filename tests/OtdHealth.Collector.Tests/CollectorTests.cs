@@ -27,7 +27,7 @@ public class CollectorTests
             Platform = HealthPlatform.Windows,
             Connect = _ => Task.FromResult(false),
             Profiles = _ => { read = true; return Profiles(Profile()); },
-        }, options: Coverage(ProbeId.Daemon, ProbeId.Profiles, ProbeId.WindowsInk), cancellationToken: TestContext.Current.CancellationToken);
+        }, policy: new() { PreferPenPointer = false }, options: Coverage(ProbeId.Daemon, ProbeId.Profiles, ProbeId.WindowsInk), cancellationToken: TestContext.Current.CancellationToken);
         Assert.False(report.IsComplete);
         Assert.False(read);
         Assert.Null(report.Snapshot.WinInkInstalled);

@@ -90,13 +90,14 @@ public class PenOutputUiTests
     private static Task Ignore(int index, PluginSettingStore? store) => Task.CompletedTask;
 
     [Fact]
-    public void ARightClickButton_UnderPenPointer_IsWarned_AndOffersTheBarrelSwitch()
+    public void ARightClickButton_UnderPenPointer_IsAllowedAsShortcut_WithoutWarning()
     {
         var row = new PenButtonRowViewModel(1, AuxKeyBinding.MakeMouseBinding("Right"), OtdHealth.PenOutputBackend.PenPointer,
             canEdit: true, Ignore, null);
 
-        Assert.Contains("Windows Pen Pointer", row.Warning);
-        Assert.True(row.CanSwitchToBarrel);
+        Assert.True(row.IsShortcut);
+        Assert.False(row.HasWarning);
+        Assert.False(row.CanSwitchToBarrel);
     }
 
     [Fact]

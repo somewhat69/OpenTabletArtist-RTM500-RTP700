@@ -41,7 +41,7 @@ public class WindowsArm64PenPointerTests : IDisposable
         Assert.True(OutputModePaths.IsAbsolute(OutputModePaths.WindowsPenPointerModePath));
         Assert.True(OutputModePaths.IsWindowsPenPointer(OutputModePaths.WindowsPenPointerModePath));
         Assert.True(OutputModePaths.IsWindowsPenOutput(OutputModePaths.WindowsPenPointerModePath));
-        Assert.True(BindingSafety.IsWindowsInkOutput(OutputModePaths.WindowsPenPointerModePath));
+        Assert.True(PenOutput.IsPenOutput(OutputModePaths.WindowsPenPointerModePath));
 
         Assert.Equal(
             OutputModePaths.WindowsPenPointerModePath,
@@ -120,7 +120,7 @@ public class WindowsArm64PenPointerTests : IDisposable
         var snapshot = ProfileInspector.Read(item, [new DisplayBounds(0, 0, 1920, 1080)],
             new HashSet<string>(), new HealthPolicy());
 
-        Assert.True(snapshot.OutputModeIsWinInk);
+        Assert.True(snapshot.OutputModeIsPenPointer);
     }
 
     [Fact]
