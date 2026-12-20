@@ -1964,6 +1964,8 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     [ObservableProperty] private PenButtonRowViewModel? _penButton3Row;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPenButtons))]
+    [NotifyPropertyChangedFor(nameof(CanEditPenButtonPresets))]
     [NotifyPropertyChangedFor(nameof(CanSwapPenButtons))]
     [NotifyPropertyChangedFor(nameof(CanSwapPenButtons2And3))]
     private IReadOnlyList<PenButtonRowViewModel> _penButtonRows = [];

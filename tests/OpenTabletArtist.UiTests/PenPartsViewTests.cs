@@ -257,7 +257,7 @@ public class PenPartsViewTests
         var (window, view) = Show(ThreeDefaults(), 1280);
         var cards = Cards(view);
 
-        PenButtonCardTests.Click(window, PenButtonCardTests.Segments(cards[1])["Keyboard shortcut"]);
+        PenButtonCardTests.Click(window, PenButtonCardTests.Segments(cards[1])["Shortcut or mouse click"]);
 
         Assert.All(cards, c => Assert.Equal(new[] { "Default action" }, PenButtonCardTests.Lit(c)));
         window.Close();

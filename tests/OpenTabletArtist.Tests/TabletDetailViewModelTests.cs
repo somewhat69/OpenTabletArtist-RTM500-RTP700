@@ -589,7 +589,9 @@ public class TabletDetailViewModelTests
         vm.SelectPressModeCommand.Execute("pen");
 
         Assert.True(vm.PressNormallyCard.IsSelected);
-        Assert.Equal(OtdHealth.PenOutput.WinInkAbsoluteModePath, settings.Profiles.First().OutputMode!.Path);
+        Assert.Equal(
+            OtdHealth.WindowsPenOutput.DefaultAbsoluteModePath(OtdHealth.WindowsPenOutput.IsWindowsArm64),
+            settings.Profiles.First().OutputMode!.Path);
     }
 
     [Fact]

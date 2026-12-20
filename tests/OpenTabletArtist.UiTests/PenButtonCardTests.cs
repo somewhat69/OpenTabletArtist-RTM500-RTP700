@@ -128,7 +128,7 @@ public class PenButtonCardTests
             .Select(b => ((TextBlock)b.Child!).Text).ToArray();
         Assert.Equal(new[] { "Ctrl", "Z" }, caps);
         Assert.True(ButtonNamed(card, "Change…")!.IsEffectivelyVisible);
-        Assert.True(Shown(card, "Held while you hold the button."));
+        Assert.True(ShownContaining(card, "Held while you hold the button."));
         Assert.Equal(new[] { "Shortcut or mouse click" }, Lit(card));
         window.Close();
     }
