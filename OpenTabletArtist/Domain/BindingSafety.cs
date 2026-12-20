@@ -43,11 +43,10 @@ public static class BindingSafety
         {
             case PenOutputBackend.VMultiWindowsInk:
                 if (path == AuxKeyBinding.MouseBindingPath) return BindingHazard.MouseClickUnderWindowsInk;
-                if (path == AuxKeyBinding.MouseScrollBindingPath) return BindingHazard.ScrollUnderWindowsInk;
                 return BindingHazard.None;
             case PenOutputBackend.PenPointer:
                 if (path == AuxKeyBinding.MouseBindingPath) return BindingHazard.MouseClickUnderPenPointer;
-                if (path == AuxKeyBinding.MouseScrollBindingPath) return BindingHazard.ScrollUnderPenPointer;
+                if (path == AuxKeyBinding.MouseScrollBindingPath) return BindingHazard.None;
                 break;
         }
 
@@ -71,9 +70,7 @@ public static class BindingSafety
     public static BindingHazard Assess(AuxKind kind, PenOutputBackend? output) => (output, kind) switch
     {
         (PenOutputBackend.VMultiWindowsInk, AuxKind.Mouse) => BindingHazard.MouseClickUnderWindowsInk,
-        (PenOutputBackend.VMultiWindowsInk, AuxKind.Scroll) => BindingHazard.ScrollUnderWindowsInk,
         (PenOutputBackend.PenPointer, AuxKind.Mouse) => BindingHazard.MouseClickUnderPenPointer,
-        (PenOutputBackend.PenPointer, AuxKind.Scroll) => BindingHazard.ScrollUnderPenPointer,
         _ => BindingHazard.None,
     };
 

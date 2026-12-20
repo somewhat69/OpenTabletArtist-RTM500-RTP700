@@ -57,15 +57,14 @@ public class PenOutputUiTests
     // ── Pen buttons under Windows Pen Pointer ─────────────────────
 
     [Fact]
-    public void MouseAndScroll_UnderPenPointer_AreHazards_WithTheirOwnWording()
+    public void Mouse_UnderPenPointer_IsAHazard_AndScroll_IsFine()
     {
         var click = BindingSafety.Assess(AuxKeyBinding.MakeMouseBinding("Left"), PenOutputBackend.PenPointer);
         var scroll = BindingSafety.Assess(AuxKeyBinding.MakeScrollBinding("Up"), PenOutputBackend.PenPointer);
 
         Assert.Equal(BindingHazard.MouseClickUnderPenPointer, click);
-        Assert.Equal(BindingHazard.ScrollUnderPenPointer, scroll);
+        Assert.Equal(BindingHazard.None, scroll);
         Assert.Contains("Windows Pen Pointer", BindingSafety.Message(click));
-        Assert.Contains("Windows Pen Pointer", BindingSafety.Message(scroll));
     }
 
     [Fact]

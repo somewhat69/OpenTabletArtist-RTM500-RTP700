@@ -1449,7 +1449,7 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     private Func<AuxBinding, string, Task<AuxBinding?>>? AuxEditBinding => _editBinding == null
         ? null
         : (binding, title) => _editBinding(binding, title,
-            new BindingEditorOptions(AllowMouse: true, AllowScroll: true));
+            new BindingEditorOptions(AllowMouse: TabletPenOutput == null, AllowScroll: true));
 
     /// <summary>The tablet's pen-output method from its saved mode, or null for a mouse-like mode.</summary>
     private PenOutputBackend? TabletPenOutput => PenOutput.BackendOf(_profile.OutputMode?.Path);

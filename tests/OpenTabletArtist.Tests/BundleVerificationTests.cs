@@ -147,7 +147,7 @@ public class BundleVerificationTests : IDisposable
         WriteCompleteBundle();
         File.Delete(Path.Combine(_dir, "BundledPlugins", "WindowsPenPointer", "metadata.json"));
 
-        var penPointer = BundleVerification.Run(_dir).Single(c => c.Name.Contains("Windows Pen Pointer", StringComparison.Ordinal));
+        var penPointer = BundleVerification.Run(_dir, requireWindowsComponents: true).Single(c => c.Name.Contains("Windows Pen Pointer", StringComparison.Ordinal));
 
         Assert.False(penPointer.Ok);
         Assert.Contains("offline install", penPointer.Detail ?? "", StringComparison.Ordinal);
@@ -161,7 +161,7 @@ public class BundleVerificationTests : IDisposable
         Write(Path.Combine("BundledPlugins", "WindowsPenPointer", "metadata.json"),
             $$"""{"Name":"Windows Pen Pointer","Owner":"o","Description":"d","PluginVersion":"9.0.0","SupportedDriverVersion":"{{otd.Major}}.{{otd.Minor + 1}}.0"}""");
 
-        var penPointer = BundleVerification.Run(_dir).Single(c => c.Name.Contains("Windows Pen Pointer", StringComparison.Ordinal));
+        var penPointer = BundleVerification.Run(_dir, requireWindowsComponents: true).Single(c => c.Name.Contains("Windows Pen Pointer", StringComparison.Ordinal));
 
         Assert.False(penPointer.Ok);
         Assert.Contains("does not support", penPointer.Detail ?? "", StringComparison.Ordinal);

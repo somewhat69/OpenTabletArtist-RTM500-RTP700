@@ -32,7 +32,7 @@ public class BindingSafetyTests
     {
         var store = AuxKeyBinding.MakeScrollBinding(direction);
 
-        Assert.Equal(BindingHazard.ScrollUnderWindowsInk, BindingSafety.Assess(store, OtdHealth.PenOutputBackend.VMultiWindowsInk));
+        Assert.Equal(BindingHazard.None, BindingSafety.Assess(store, OtdHealth.PenOutputBackend.VMultiWindowsInk));
     }
 
     [Fact]
