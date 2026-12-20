@@ -84,6 +84,15 @@ public class WheelEditorTests
     }
 
     [Fact]
+    public void WheelGauge_MapToTrack_AlignsDiscreteStepsToEndpointTicks()
+    {
+        Assert.Equal(0.0, OpenTabletArtist.Controls.WheelGauge.MapToTrack(0.0 / 8.0, 8), 5);
+        Assert.Equal(1.0 / 7.0, OpenTabletArtist.Controls.WheelGauge.MapToTrack(1.0 / 8.0, 8), 5);
+        Assert.Equal(6.0 / 7.0, OpenTabletArtist.Controls.WheelGauge.MapToTrack(6.0 / 8.0, 8), 5);
+        Assert.Equal(1.0, OpenTabletArtist.Controls.WheelGauge.MapToTrack(7.0 / 8.0, 8), 5);
+    }
+
+    [Fact]
     public void ThresholdText_WithStepSize_IncludesStepCount()
     {
         var editor = MakeEditor(stepSizeDegrees: 30);

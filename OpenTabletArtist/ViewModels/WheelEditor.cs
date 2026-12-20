@@ -53,6 +53,7 @@ public partial class WheelEditor : ObservableObject
 
     public bool HasStepInfo { get; }
     public string StepInfo { get; } = "";
+    public double StepCount => _wheelSteps;
 
     // Sensitivity slider bounds (degrees). Snaps to whole steps when the step size is known.
     public double ThresholdMin { get; }
@@ -90,7 +91,7 @@ public partial class WheelEditor : ObservableObject
     private bool _turningCounterClockwise;
 
     public string LiveZoneLabel => LivePosition is double norm
-        ? $"Zone {Math.Clamp((int)Math.Floor(Math.Clamp(norm, 0, 1) * 8.0) + 1, 1, 8)} / 8"
+        ? $"Zone {Math.Clamp((int)Math.Floor(Math.Clamp(norm, 0, 1) * (StepCount > 1 ? StepCount : 8.0)) + 1, 1, (int)(StepCount > 1 ? StepCount : 8))} / {(int)(StepCount > 1 ? StepCount : 8)}"
         : "Idle";
 
     public string LiveDirectionLabel =>

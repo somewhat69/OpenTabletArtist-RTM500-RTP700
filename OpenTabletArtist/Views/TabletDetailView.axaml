@@ -908,7 +908,7 @@
         <!-- Wheels / Touch Strip tab: left vertical rail segments Bindings, App Presets, Motion & Tuning,
              and Mode Cycling; the right side hosts a full-height live slider visualization with the Swap
              button anchored directly between the Up and Down strip ends. -->
-        <Grid Grid.Row="2" ColumnDefinitions="Auto,*,320" IsVisible="{Binding #WheelsTab.IsChecked}">
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,*,360" IsVisible="{Binding #WheelsTab.IsChecked}">
 
             <!-- Left sub-tab rail (matches DeveloperView / ThemeView SubtabRail). -->
             <Border Grid.Column="0" Margin="0,0,18,0" BorderThickness="0,0,1,0"
@@ -1196,11 +1196,10 @@
                 </Panel>
             </ScrollViewer>
 
-            <!-- Right column: full-height live slider visualization + Swap button right beside the slider. -->
-            <Border Grid.Column="2" Padding="16,14"
-                    Background="{DynamicResource GlassBgBrush}"
-                    BorderBrush="{DynamicResource GlassBorderBrush}"
-                    BorderThickness="1" VerticalAlignment="Stretch">
+            <!-- Right column: cardless full-height live slider visualization + Swap button beside the slider. -->
+            <Border Grid.Column="2" Padding="22,4,4,8"
+                    BorderBrush="{DynamicResource DividerBrush}"
+                    BorderThickness="1,0,0,0" VerticalAlignment="Stretch">
                 <ItemsControl ItemsSource="{Binding Wheels}" VerticalAlignment="Stretch">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
@@ -1221,28 +1220,29 @@
                                     </StackPanel>
                                 </ctrl:Entity>
 
-                                <!-- Main tall strip track + Swap button directly beside it -->
-                                <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="14"
+                                <!-- Sleek vertical track + Swap button & zone telemetry cleanly beside it -->
+                                <Grid Grid.Row="1" ColumnDefinitions="Auto,*" ColumnSpacing="18"
                                       VerticalAlignment="Stretch">
                                     <ctrl:WheelGauge Grid.Column="0"
+                                                     Width="112"
                                                      Position="{Binding LivePosition}"
+                                                     StepCount="{Binding StepCount}"
                                                      TurningClockwise="{Binding TurningClockwise}"
                                                      TurningCounterClockwise="{Binding TurningCounterClockwise}"
                                                      AccentBrush="{DynamicResource AccentBrush}"
-                                                     HorizontalAlignment="Center"
+                                                     HorizontalAlignment="Left"
                                                      VerticalAlignment="Stretch" />
 
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="10" MinWidth="116">
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="12">
                                         <Button x:Name="SwapStripDirectionsButton"
                                                 Content="Swap ↓ ↔ ↑"
                                                 Command="{Binding SwapDirectionsCommand}"
                                                 IsEnabled="{Binding CanEdit}"
                                                 Theme="{StaticResource GhostButton}"
-                                                HorizontalAlignment="Stretch"
-                                                HorizontalContentAlignment="Center"
-                                                Padding="10,7"
+                                                HorizontalAlignment="Left"
+                                                Padding="12,7"
                                                 ToolTip.Tip="Swap the Slide up and Slide down bindings." />
-                                        <StackPanel Spacing="2">
+                                        <StackPanel Spacing="3">
                                             <TextBlock Text="{Binding LiveZoneLabel}"
                                                        FontFamily="{DynamicResource MonoFontFamily}"
                                                        FontWeight="SemiBold"
@@ -1265,7 +1265,7 @@
                                 </ctrl:Entity>
 
                                 <TextBlock Grid.Row="3" Text="{Binding MotionSummary}"
-                                           Classes="Detail" TextAlignment="Center" TextWrapping="Wrap" />
+                                           Classes="Detail" TextAlignment="Left" TextWrapping="Wrap" />
                             </Grid>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>

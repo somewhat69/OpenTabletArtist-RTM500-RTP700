@@ -10,15 +10,15 @@ using OpenTabletArtist.Helpers;
 namespace OpenTabletArtist.Controls;
 
 /// <summary>
-/// A live vertical touch-strip / scrollbar gauge: a touch-strip capsule with numbered 1..8 touch zones,
-/// a large sliding contact marker with fading motion trail, and prominent up/down direction arrows.
-/// Expands cleanly into available vertical space on the Touch Strip page.
+/// A live vertical touch-strip / scrollbar gauge: a slim framed strip track with 1..8 numbered zones,
+/// a crisp contact dot aligned dead-center to the active zone tick, a horizontal accent pointer into a
+/// highlighted active number pill badge, fading motion trail, and top/bottom slide arrows.
 /// </summary>
 public sealed class WheelGauge : Control
 {
-    private static readonly IBrush CapsuleFill = new SolidColorBrush(Color.FromArgb(0x16, 0x88, 0x88, 0x98));
-    private static readonly IBrush CapsuleStroke = new SolidColorBrush(Color.FromArgb(0x42, 0x88, 0x88, 0x98));
-    private static readonly IBrush Track = new SolidColorBrush(Color.FromArgb(0x38, 0x88, 0x88, 0x96));
+    private static readonly IBrush CapsuleFill = new SolidColorBrush(Color.FromArgb(0x14, 0x88, 0x88, 0x98));
+    private static readonly IBrush CapsuleStroke = new SolidColorBrush(Color.FromArgb(0x38, 0x88, 0x88, 0x98));
+    private static readonly IBrush Track = new SolidColorBrush(Color.FromArgb(0x36, 0x88, 0x88, 0x96));
     private static readonly IBrush Muted = new SolidColorBrush(Color.FromArgb(0x96, 0x88, 0x88, 0x96));
     private static readonly IBrush DotRing = Brushes.White;
     private static Typeface UiFace => AppFonts.UiTypeface();
@@ -26,6 +26,8 @@ public sealed class WheelGauge : Control
 
     public static readonly StyledProperty<double?> PositionProperty =
         AvaloniaProperty.Register<WheelGauge, double?>(nameof(Position));
+    public static readonly StyledProperty<double> StepCountProperty =
+        AvaloniaProperty.Register<WheelGauge, double>(nameof(StepCount), defaultValue: 8);
     public static readonly StyledProperty<bool> TurningClockwiseProperty =
         AvaloniaProperty.Register<WheelGauge, bool>(nameof(TurningClockwise));
     public static readonly StyledProperty<bool> TurningCounterClockwiseProperty =
@@ -34,6 +36,7 @@ public sealed class WheelGauge : Control
         AvaloniaProperty.Register<WheelGauge, IBrush?>(nameof(AccentBrush));
 
     public double? Position { get => GetValue(PositionProperty); set => SetValue(PositionProperty, value); }
+    public double StepCount { get => GetValue(StepCountProperty); set => SetValue(StepCountProperty, value); }
     public bool TurningClockwise { get => GetValue(TurningClockwiseProperty); set => SetValue(TurningClockwiseProperty, value); }
     public bool TurningCounterClockwise { get => GetValue(TurningCounterClockwiseProperty); set => SetValue(TurningCounterClockwiseProperty, value); }
     public IBrush? AccentBrush { get => GetValue(AccentBrushProperty); set => SetValue(AccentBrushProperty, value); }
@@ -44,19 +47,30 @@ public sealed class WheelGauge : Control
     private double _speed;
     private DispatcherTimer? _decay;
 
-    private const int MaxTrail = 20;
-    private const double DecayPerTick = 0.075;
+    private const int MaxTrail = 18;
+    private const double DecayPerTick = 0.08;
 
     static WheelGauge()
     {
-        AffectsRender<WheelGauge>(PositionProperty, TurningClockwiseProperty,
+        AffectsRender<WheelGauge>(PositionProperty, StepCountProperty, TurningClockwiseProperty,
             TurningCounterClockwiseProperty, AccentBrushProperty);
+    }
+
+    /// <summary>
+    /// Maps normalized 0..1 step index (<c>pos / stepCount</c>, so an 8-step strip sends 0..7/8)
+    /// onto exact endpoint-to-endpoint track space 0..1 so step 0 hits top tick 1 and step N-1 hits bottom tick N.
+    /// </summary>
+    public static double MapToTrack(double norm, double stepCount)
+    {
+        double clamped = Clamp01(norm);
+        if (stepCount <= 1) return clamped;
+        return Math.Clamp(clamped * stepCount / (stepCount - 1.0), 0.0, 1.0);
     }
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        double w = double.IsInfinity(availableSize.Width) ? 136 : Math.Clamp(availableSize.Width, 108, 180);
-        double h = double.IsInfinity(availableSize.Height) ? 320 : Math.Max(220, availableSize.Height);
+        double w = double.IsInfinity(availableSize.Width) ? 116 : Math.Clamp(availableSize.Width, 96, 140);
+        double h = double.IsInfinity(availableSize.Height) ? 280 : Math.Max(200, availableSize.Height);
         return new Size(w, h);
     }
 
@@ -120,32 +134,35 @@ public sealed class WheelGauge : Control
         var accent = (AccentBrush as ISolidColorBrush)?.Color ?? FallbackAccent;
         var accentBrush = new SolidColorBrush(accent);
         var b = Bounds;
-        double lineX = Math.Round(b.Width * 0.42);
-        double topY = 30;
-        double bottomY = b.Height - 30;
+        double lineX = 26;
+        double badgeX = lineX + 38;
+        double topY = 28;
+        double bottomY = b.Height - 28;
         if (bottomY <= topY) return;
 
-        // Touch-strip hardware capsule framing the vertical slider track.
-        double capsuleWidth = 38;
-        var capsuleRect = new Rect(lineX - capsuleWidth / 2, topY - 10, capsuleWidth, (bottomY - topY) + 20);
-        ctx.DrawRectangle(CapsuleFill, new Pen(CapsuleStroke, 1.2), capsuleRect, capsuleWidth / 2, capsuleWidth / 2);
+        double steps = StepCount > 1 ? StepCount : 8;
 
-        // Central track rail.
-        var trackPen = new Pen(Track, 5, lineCap: PenLineCap.Round);
+        // Slim hardware touch-strip capsule framing the central rail.
+        double capsuleWidth = 26;
+        var capsuleRect = new Rect(lineX - capsuleWidth / 2, topY - 10, capsuleWidth, (bottomY - topY) + 20);
+        ctx.DrawRectangle(CapsuleFill, new Pen(CapsuleStroke, 1), capsuleRect, capsuleWidth / 2, capsuleWidth / 2);
+
+        // Slim central track rail.
+        var trackPen = new Pen(Track, 3, lineCap: PenLineCap.Round);
         var tickPen = new Pen(Track, 1.5, lineCap: PenLineCap.Round);
-        var activeTickPen = new Pen(accentBrush, 2.5, lineCap: PenLineCap.Round);
+        var activeTickPen = new Pen(accentBrush, 2.2, lineCap: PenLineCap.Round);
         ctx.DrawLine(trackPen, new Point(lineX, topY), new Point(lineX, bottomY));
 
-        // Subtle direction fill when actively sliding up or down.
+        // Subtle direction glow along the active half when swiping up or down.
         if (TurningCounterClockwise || TurningClockwise)
         {
             double midY = (topY + bottomY) * 0.5;
-            var dirBrush = new SolidColorBrush(Color.FromArgb(0x30, accent.R, accent.G, accent.B));
-            var dirPen = new Pen(dirBrush, 7, lineCap: PenLineCap.Round);
+            var dirBrush = new SolidColorBrush(Color.FromArgb(0x2E, accent.R, accent.G, accent.B));
+            var dirPen = new Pen(dirBrush, 5, lineCap: PenLineCap.Round);
             ctx.DrawLine(dirPen, new Point(lineX, midY), new Point(lineX, TurningCounterClockwise ? topY : bottomY));
         }
 
-        // 1..8 numbered zones / segments along the touch strip.
+        // 1..8 touch strip ticks & numbers (mapped across 0..7/7 endpoints).
         int? activeStep = Position is double activeNorm
             ? Math.Clamp((int)Math.Floor(Clamp01(activeNorm) * 8.0) + 1, 1, 8)
             : null;
@@ -153,56 +170,70 @@ public sealed class WheelGauge : Control
         for (int i = 0; i < 8; i++)
         {
             int labelNum = i + 1;
-            double y = topY + (i / 7.0) * (bottomY - topY);
+            double y = PointY(topY, bottomY, i / 7.0);
             bool isStepActive = activeStep == labelNum;
-            ctx.DrawLine(isStepActive ? activeTickPen : tickPen,
-                new Point(lineX - 9, y), new Point(lineX + 9, y));
-            DrawCentered(ctx, new Point(lineX + 32, y), labelNum.ToString(CultureInfo.InvariantCulture),
-                isStepActive ? 13 : 11.5, isStepActive ? accentBrush : Muted);
+
+            if (isStepActive)
+            {
+                // Connector line linking the track dot to the highlighted zone badge.
+                ctx.DrawLine(activeTickPen, new Point(lineX + 7, y), new Point(badgeX - 15, y));
+                var pill = new Rect(badgeX - 14, y - 10, 28, 20);
+                ctx.DrawRectangle(accentBrush, null, pill, 10, 10);
+                DrawCentered(ctx, new Point(badgeX, y), labelNum.ToString(CultureInfo.InvariantCulture),
+                    12, Brushes.White, FontWeight.Bold);
+            }
+            else
+            {
+                ctx.DrawLine(tickPen, new Point(lineX - 6, y), new Point(lineX + 6, y));
+                DrawCentered(ctx, new Point(badgeX, y), labelNum.ToString(CultureInfo.InvariantCulture),
+                    11.5, Muted, FontWeight.Normal);
+            }
         }
 
-        // Top / bottom slide indicators (highlight in accent when sliding that direction).
-        DrawCentered(ctx, new Point(lineX, 12), "↑", 16, TurningCounterClockwise ? accentBrush : Muted);
-        DrawCentered(ctx, new Point(lineX, b.Height - 12), "↓", 16, TurningClockwise ? accentBrush : Muted);
+        // Top / bottom slide indicators.
+        DrawCentered(ctx, new Point(lineX, 11), "↑", 14, TurningCounterClockwise ? accentBrush : Muted, FontWeight.SemiBold);
+        DrawCentered(ctx, new Point(lineX, b.Height - 11), "↓", 14, TurningClockwise ? accentBrush : Muted, FontWeight.SemiBold);
 
-        // Fading motion trail along the vertical line.
+        // Fading motion trail along the track.
         foreach (var dot in _trail)
         {
-            double y = PointY(topY, bottomY, dot.Norm);
-            byte a = (byte)(dot.Life * (0x65 + 0x75 * _speed));
+            double y = PointY(topY, bottomY, MapToTrack(dot.Norm, steps));
+            byte a = (byte)(dot.Life * (0x55 + 0x65 * _speed));
             var brush = new SolidColorBrush(Color.FromArgb(a, accent.R, accent.G, accent.B));
-            double r = (3 + 4 * dot.Life) * (1 + 0.35 * _speed);
+            double r = (2 + 2.5 * dot.Life) * (1 + 0.3 * _speed);
             ctx.DrawEllipse(brush, null, new Point(lineX, y), r, r);
         }
 
-        // Active marker dot on the vertical track.
+        // Crisp, smaller active finger dot dead-center on the active tick.
         if (Position is double norm)
         {
-            double y = PointY(topY, bottomY, norm);
+            double y = PointY(topY, bottomY, MapToTrack(norm, steps));
             var marker = new Point(lineX, y);
             if (_speed > 0.02)
             {
-                byte g = (byte)(0x60 * _speed);
-                double gr = 12 + 12 * _speed;
+                byte g = (byte)(0x50 * _speed);
+                double gr = 9 + 8 * _speed;
                 ctx.DrawEllipse(new SolidColorBrush(Color.FromArgb(g, accent.R, accent.G, accent.B)), null, marker, gr, gr);
             }
-            ctx.DrawEllipse(accentBrush, new Pen(DotRing, 2.5), marker, 9, 9);
+            ctx.DrawEllipse(accentBrush, new Pen(DotRing, 1.8), marker, 5.5, 5.5);
         }
         else if (TurningClockwise || TurningCounterClockwise)
         {
-            double y = TurningClockwise ? bottomY - 14 : topY + 14;
-            ctx.DrawEllipse(accentBrush, new Pen(DotRing, 2.5), new Point(lineX, y), 8.5, 8.5);
+            double y = TurningClockwise ? bottomY - 12 : topY + 12;
+            ctx.DrawEllipse(accentBrush, new Pen(DotRing, 1.8), new Point(lineX, y), 5.5, 5.5);
         }
     }
 
-    private static double PointY(double topY, double bottomY, double norm) =>
-        topY + Clamp01(norm) * (bottomY - topY);
+    private static double PointY(double topY, double bottomY, double trackNorm) =>
+        topY + Clamp01(trackNorm) * (bottomY - topY);
 
     private static double Clamp01(double v) => v < 0 ? 0 : v > 1 ? 1 : v;
 
-    private static void DrawCentered(DrawingContext ctx, Point center, string text, double size, IBrush brush)
+    private static void DrawCentered(DrawingContext ctx, Point center, string text, double size, IBrush brush,
+        FontWeight weight = FontWeight.Normal)
     {
-        var ft = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, UiFace, size, brush);
+        var typeface = new Typeface(UiFace.FontFamily, FontStyle.Normal, weight);
+        var ft = new FormattedText(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, typeface, size, brush);
         ctx.DrawText(ft, new Point(center.X - ft.Width / 2, center.Y - ft.Height / 2));
     }
 }
