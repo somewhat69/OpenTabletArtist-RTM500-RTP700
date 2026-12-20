@@ -1,0 +1,90 @@
+name: build-win-arm64
+
+on:
+  push:
+    branches: [ master ]
+    paths-ignore:
+      - 'docs/**'
+      - 'README.md'
+      - '.github/workflows/docs.yml'
+      - 'android/**'
+      - '.github/workflows/build-android.yml'
+  pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - 'README.md'
+      - '.github/workflows/docs.yml'
+      - 'android/**'
+      - '.github/workflows/build-android.yml'
+  workflow_dispatch:
+
+jobs:
+  build-test-win-arm64:
+    runs-on: windows-11-arm
+    steps:
+      - name: Checkout (with OpenTabletDriver submodule)
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Set up .NET (daemon and app both target net10.0)
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build
+        run: dotnet build OpenTabletArtist.slnx -c Debug
+
+      - name: Library tests
+        run: dotnet test tests/OtdInterop.Tests/OtdInterop.Tests.csproj -c Debug --no-build
+
+      - name: Health library tests
+        run: dotnet test tests/OtdHealth.Tests/OtdHealth.Tests.csproj -c Debug --no-build
+
+      - name: Health collector and analyzer tests
+        run: dotnet test tests/OtdHealth.Collector.Tests/OtdHealth.Collector.Tests.csproj -c Debug --no-build
+
+      - name: Test
+        shell: pwsh
+        run: |
+          $lines = dotnet test tests/OpenTabletArtist.Tests/OpenTabletArtist.Tests.csproj -c Debug --no-build 2>&1 | Tee-Object -Variable all
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            $err = ($all | Where-Object { $_ -match 'failed|Assert|Expected|Actual|Exception|Error' } | Select-Object -First 30) -join "`n"
+            Write-Host "::error::$err"
+            exit $code
+          }
+
+      - name: UI smoke tests
+        shell: pwsh
+        run: |
+          $lines = dotnet test tests/OpenTabletArtist.UiTests/OpenTabletArtist.UiTests.csproj -c Debug --no-build 2>&1 | Tee-Object -Variable all
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            $err = ($all | Where-Object { $_ -match 'failed|Assert|Expected|Actual|Exception|Error' } | Select-Object -First 30) -join "`n"
+            Write-Host "::error::$err"
+            exit $code
+          }
+
+      - name: Verify the win-arm64 publish layout
+        shell: pwsh
+        run: ./scripts/verify-publish-layout.ps1 -OutputPath publish/pr-win-arm64 -RuntimeIdentifier win-arm64
+
+      - name: Package and execute win-arm64 test bundle
+        shell: pwsh
+        run: ./scripts/package-pr-windows.ps1 -PublishRoot publish/pr-win-arm64 -RuntimeIdentifier win-arm64
+
+      - name: Determine artifact label
+        id: artifact_meta
+        shell: pwsh
+        run: |
+          $label = if ('${{ github.event_name }}' -eq 'pull_request') { 'pr-${{ github.event.pull_request.number }}' } else { 'master-${{ github.run_number }}' }
+          "label=$label" >> $env:GITHUB_OUTPUT
+
+      - name: Upload Windows ARM64 test build
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenTabletArtist-${{ steps.artifact_meta.outputs.label }}-win-arm64
+          path: publish/pr-win-arm64
+          retention-days: 14
+          if-no-files-found: error
