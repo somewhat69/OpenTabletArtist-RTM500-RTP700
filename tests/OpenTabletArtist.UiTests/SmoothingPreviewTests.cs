@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -7,6 +8,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Newtonsoft.Json.Linq;
 using OpenTabletArtist.Controls;
 using OpenTabletArtist.Domain;
 using OpenTabletArtist.Tests;
@@ -23,9 +25,6 @@ namespace OpenTabletArtist.UiTests;
 /// <summary>The smoothing tab's canvas: each stroke as the pen drew it and as the smoothing leaves it.</summary>
 public class SmoothingPreviewTests
 {
-    private static double Roughness(IReadOnlyList<Point> line) => Enumerable.Range(1, line.Count - 2)
-        .Sum(i => { var d = line[i - 1] + line[i + 1] - line[i] * 2; return d.X * d.X + d.Y * d.Y; });
-
     /// <summary>The line shown has to be the line the driver would draw, so it is held to the filter's processor.</summary>
     [Fact]
     public void TheSmoothedLine_IsTheFiltersOwn()
@@ -35,21 +34,6 @@ public class SmoothingPreviewTests
 
         Assert.Equal(pen.Select(p => filter.ProcessPosition(p.X, p.Y)), SmoothingPreview.Smooth(pen, 0.2).Select(p => (p.X, p.Y)));
         Assert.Equal(pen, SmoothingPreview.Smooth(pen, 0));
-    }
-
-    /// <summary>The sample stroke shows both things the slider does: more of it is steadier, and ends further from
-    /// the pen.</summary>
-    [Fact]
-    public void TheSampleStroke_ShowsTheSteadying_AndTheLag()
-    {
-        var pen = SmoothingPreview.SampleStroke(new Size(650, 300));
-        var light = SmoothingPreview.Smooth(pen, 0.05);
-        var heavy = SmoothingPreview.Smooth(pen, PenSmoothing.MaxPositionSmoothingAmount);
-
-        Assert.True(Roughness(light) < Roughness(pen) && Roughness(heavy) < Roughness(light) / 2);
-        Assert.InRange(Point.Distance(heavy[^1], pen[^1]), 10, 40);
-        Assert.True(Point.Distance(light[^1], pen[^1]) < Point.Distance(heavy[^1], pen[^1]));
-        Assert.All(pen, p => Assert.True(new Rect(0, 0, 650, 300).Contains(p)));
     }
 
     [AvaloniaFact]
@@ -79,10 +63,7 @@ public class SmoothingPreviewTests
         var data = new FakeDeviceData();
         data.DigitizerSpecs["Test Tablet"] = new TabletDigitizerSpec(100, 50, 2000, 1000);   // one raw unit, one pixel
         var vm = new TabletDetailViewModel(profile, new Settings { Profiles = new ProfileCollection { profile } },
-            applyAction: _ => Task.FromResult(SettingsApplyOutcome.Live), deviceData: data)
-        {
-            Displays = [],
-        };
+            applyAction: _ => Task.FromResult(SettingsApplyOutcome.Live), deviceData: data, displays: () => []);
         var view = new PenDetailView { DataContext = vm };
         var window = new Window { Content = view, Width = 1232, Height = 600 };
         window.Show();
@@ -128,7 +109,7 @@ public class SmoothingPreviewTests
     public void PressureInTheDeadzone_DrawsNothing()
     {
         var (window, view, vm) = Page();
-        vm.Deadzone = 0.3;
+        vm.Dynamics.Deadzone = 0.3;
 
         Pen(vm, Canvas(view), 20, 30, pressure: 0.1);
 
@@ -137,7 +118,7 @@ public class SmoothingPreviewTests
     }
 
     [AvaloniaFact]
-    public void TheSlider_ReachesTheCanvas_AndClearBringsTheSampleBack()
+    public void TheSlider_ReachesTheCanvas_AndClearEmptiesIt()
     {
         var (window, view, vm) = Page();
         var canvas = Canvas(view);
@@ -145,7 +126,7 @@ public class SmoothingPreviewTests
             .Single(b => Equals(b.Content, "Clear"));
         Assert.False(clear.IsEffectivelyVisible);
 
-        vm.PositionSmoothing = 0.2;
+        vm.Dynamics.PositionSmoothing = 0.2;
         Pen(vm, canvas, 20, 30);
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(0.2, canvas.Amount);
@@ -164,7 +145,7 @@ public class SmoothingPreviewTests
     public void AStrokeGoesOnlyToTheTabOnScreen()
     {
         var (window, view, vm) = Page();
-        Select(view, "DynamicsTab");
+        Select(view, "PressureTab");
         var pressure = view.GetVisualDescendants().OfType<DynamicsView>().Single().FindControl<PenTestCanvas>("PreviewCanvas")!;
         int onPressure = 0;
         pressure.SampleObserved += _ => onPressure++;
@@ -182,16 +163,24 @@ public class SmoothingPreviewTests
         window.Close();
     }
 
-    /// <summary>A mouse-like tablet has no place on the screen to draw at, so the page doesn't invite it to.</summary>
+    /// <summary>The page has no heading (the tab names it), its slider is "Amount", and the key over the canvas names the
+    /// actual path and the path with anti-jitter. Under the canvas there is a line only when the pen can't draw on it:
+    /// a mouse-like tablet has no place on the screen to draw at.</summary>
     [AvaloniaTheory]
-    [InlineData("OpenTabletDriver.Desktop.Output.AbsoluteMode", true)]
-    [InlineData("OpenTabletDriver.Desktop.Output.RelativeMode", false)]
-    public void TheInvitationToDraw_IsThereOnlyWhenThePenCan(string mode, bool invited)
+    [InlineData("OpenTabletDriver.Desktop.Output.AbsoluteMode", false)]
+    [InlineData("OpenTabletDriver.Desktop.Output.RelativeMode", true)]
+    public void TheWords_SayAntiJitter_AndExplainOnlyWhenThePenCannotDraw(string mode, bool explained)
     {
         var (window, view, _) = Page(mode);
+        var shown = view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible)
+            .Select(t => t.Text).ToArray();
 
-        Assert.Equal(invited, view.GetVisualDescendants().OfType<TextBlock>()
-            .Single(t => t.Text == "Draw here to try your own.").IsEffectivelyVisible);
+        Assert.DoesNotContain(view.GetVisualDescendants().OfType<TextBlock>(), t => t.Classes.Contains("Display") && t.IsEffectivelyVisible);
+        Assert.Contains("Amount", shown);
+        Assert.Contains("Actual path", shown);
+        Assert.Contains("Path with anti-jitter", shown);
+        Assert.DoesNotContain(shown, t => t != null && t.StartsWith("Draw here", StringComparison.Ordinal));
+        Assert.Equal(explained, shown.Contains("Drawing here needs Normal (Absolute) movement."));
         window.Close();
     }
 }

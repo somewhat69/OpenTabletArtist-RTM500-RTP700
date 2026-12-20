@@ -45,17 +45,43 @@ internal static class HealthIssuePresenter
     private static HealthIssue PresentSingle(HealthFinding f) => f.Code switch
     {
         HealthCheckCodes.WinInkNotInstalled => new HealthIssue("winink.notInstalled", Severity(f.Severity),
-                $"{PenPluginDisplayName} plugin not installed",
-                "Without the plugin, you will not get pressure or tilt",
-                new Remediation("Fix", RemediationArea.WindowsInk)),
+                "Windows Ink plugin not installed",
+                "Tablets on Windows Ink need it for pressure and tilt",
+                new Remediation("Fix", RemediationArea.RestoreWindowsInk)),
         HealthCheckCodes.WinInkVersionMismatch => new HealthIssue("winink.versionMismatch", Severity(f.Severity),
                 $"{PenPluginDisplayName} plugin may be incompatible",
                 "Not the plugin version OTA expected",
-                new Remediation("Fix", RemediationArea.WindowsInk)),
+                new Remediation("Fix", RemediationArea.RestoreWindowsInk)),
+        // Never optional (docs/design/per-tablet-pen-output.md, question B): Broken when a tablet is on Windows
+        // Ink, Misconfigured otherwise, and the copy says why it matters either way.
         HealthCheckCodes.VMultiNotInstalled => new HealthIssue("vmulti.notInstalled", Severity(f.Severity),
                 "VMulti driver not installed",
-                "Without VMulti you will not be able to use Windows Ink and get pressure and tilt",
-                new Remediation("Fix", RemediationArea.VMulti)),
+                f.Severity == OtdHealth.HealthSeverity.Broken
+                    ? "Tablets on Windows Ink get no pressure or tilt without it. VMulti is the proven way " +
+                      "OpenTabletDriver delivers pressure and tilt."
+                    : "Install the VMulti driver. It's the proven way OpenTabletDriver delivers pressure and " +
+                      "tilt, and the safe fallback if Windows Pen Pointer doesn't work on this PC.",
+                new Remediation("Install", RemediationArea.VMulti)),
+        HealthCheckCodes.PenPointerNotInstalled => new HealthIssue("penpointer.notInstalled", Severity(f.Severity),
+                "Windows Pen Pointer plugin not installed",
+                "Tablets on Windows Pen Pointer need it for pressure and tilt",
+                new Remediation("Fix", RemediationArea.RestorePenPointer)),
+        HealthCheckCodes.PenPointerVersionMismatch => new HealthIssue("penpointer.versionMismatch", Severity(f.Severity),
+                "Windows Pen Pointer plugin may be incompatible",
+                "Not the plugin version OTA expected",
+                new Remediation("Fix", RemediationArea.RestorePenPointer)),
+        HealthCheckCodes.PenPointerFailed => new HealthIssue("penpointer.failed", Severity(f.Severity),
+                "Windows Pen Pointer couldn't start",
+                "Windows didn't create the pen device that Windows Pen Pointer needs, so the pen won't work" +
+                WindowsVersionSuffix(f) + ". This usually means Windows is missing updates. Install all Windows " +
+                "updates and restart, or switch the tablet to Windows Ink under tablet, basics.",
+                new Remediation("Review", RemediationArea.PenPointer)),
+        HealthCheckCodes.WindowsPenPointerUnsupported => new HealthIssue("windows.penPointerUnsupported", Severity(f.Severity),
+                "Windows Pen Pointer isn't available on this PC",
+                "This version of Windows" + WindowsVersionSuffix(f) + " can't run Windows Pen Pointer, so tablets " +
+                "use Windows Ink with the VMulti driver. Windows 11 version 24H2 or later, with recent updates, " +
+                "can run it.",
+                Remediation: null),
         HealthCheckCodes.DriverConflict => new HealthIssue("driver.conflict",
             Severity(f.Severity),
             "Conflicting tablet driver detected",
@@ -71,12 +97,20 @@ internal static class HealthIssuePresenter
             "OpenTabletDriver can't read your tablet",
             "Grant Input Monitoring permission to allow OpenTabletDriver to connect to your tablet",
             new Remediation("Open Settings", RemediationArea.InputMonitoring)),
-        HealthCheckCodes.TabletNotWinInk => new HealthIssue($"tablet.notWinInk:{f.TabletName}", Severity(f.Severity),
-                    $"{f.TabletName}: not using {PenPluginDisplayName}",
-                    $"This tablet's pen behavior isn't set to a {PenPluginDisplayName} mode, so pressure and tilt " +
-                    "won't work.",
+        // The tablet's method is its own (docs/design/per-tablet-pen-output.md): Fix restores the pen settings
+        // on the default method; Review opens tablet › basics, where the method is chosen.
+        HealthCheckCodes.TabletNoPenMode => new HealthIssue($"tablet.noPenMode:{f.TabletName}", Severity(f.Severity),
+                    $"{f.TabletName}: no pen mode",
+                    "This tablet isn't on Windows Ink or Windows Pen Pointer, so pressure and tilt won't work.",
                     new Remediation("Fix", RemediationArea.RestorePenBehavior, f.TabletName),
-                    Secondary: new Remediation("Review", RemediationArea.TabletPenBehavior, f.TabletName)),
+                    Secondary: new Remediation("Review", RemediationArea.TabletOutput, f.TabletName)),
+        HealthCheckCodes.TabletPenPointerUnavailable => new HealthIssue($"tablet.penPointerUnavailable:{f.TabletName}",
+                    Severity(f.Severity),
+                    $"{f.TabletName}: Windows Pen Pointer can't run here",
+                    "This tablet is set to Windows Pen Pointer, which this version of Windows can't run, so the pen " +
+                    "has no pressure or tilt. Windows Ink with the VMulti driver works on every version.",
+                    new Remediation("Use Windows Ink", RemediationArea.SwitchTabletToWindowsInk, f.TabletName),
+                    Secondary: new Remediation("Review", RemediationArea.TabletOutput, f.TabletName)),
         HealthCheckCodes.TabletDynamicsOff => new HealthIssue($"tablet.dynamicsOff:{f.TabletName}", Severity(f.Severity),
                 $"{f.TabletName}: Pen Dynamics filter is off",
                 "The Pen Dynamics filter is required for pressure curve and smoothing.",
@@ -137,6 +171,10 @@ internal static class HealthIssuePresenter
         _ => throw new ArgumentOutOfRangeException(nameof(f), f.Code, "No OTA presentation for this health finding."),
     };
 
+    /// <summary>" (26H2, build 26300.10075)" style text, or "" when the version is unknown.</summary>
+    private static string WindowsVersionSuffix(HealthFinding f) =>
+        f.Evidence?.WindowsVersion is { Length: > 0 } v ? $" ({v})" : "";
+
     private static HealthIssue DaemonCard(IReadOnlyList<HealthFinding> findings)
     {
         var rows = new List<HealthLink>();
@@ -181,13 +219,13 @@ internal static class HealthIssuePresenter
     {
         var links = new List<HealthLink>();
         if (findings.Any(f => f.Code == HealthCheckCodes.TabletWinInkOff))
-            links.Add(new HealthLink($"{PenPluginDisplayName} is off", "Pen › basics", RemediationArea.TabletPenBehavior, tablet));
+            links.Add(new HealthLink("Pen mode is off", "Tablet › basics", RemediationArea.TabletPenBehavior, tablet));
         if (findings.Any(f => f.Code == HealthCheckCodes.TabletPenTipDisabled))
-            links.Add(new HealthLink("Pen tip is disabled", "Pen › basics", RemediationArea.TabletPenInputs, tablet));
+            links.Add(new HealthLink("Pen tip is disabled", "Pen › tip & eraser", RemediationArea.TabletPenInputs, tablet));
         if (findings.Any(f => f.Code == HealthCheckCodes.TabletPressureDisabled))
             links.Add(new HealthLink("Pressure sensitivity is off", "Pen › pressure", RemediationArea.TabletPenPressure, tablet));
         if (findings.Any(f => f.Code == HealthCheckCodes.TabletTiltDisabled))
-            links.Add(new HealthLink("Tilt is disabled", "Pen › tilt", RemediationArea.TabletPenTilt, tablet));
+            links.Add(new HealthLink("Tilt is disabled", "Pen › orientation", RemediationArea.TabletPenTilt, tablet));
 
         return new HealthIssue($"tablet.penBehavior:{tablet}", Severity(findings.Max(f => f.Severity)),
             $"{tablet}: pen isn't set up for drawing",

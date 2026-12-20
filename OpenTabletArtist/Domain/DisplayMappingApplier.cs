@@ -93,7 +93,9 @@ public static class DisplayMappingApplier
     /// <summary>Set the active-area <paramref name="rotationDeg"/> (0/90/180/270) and re-fit the tablet
     /// area so it still fills the currently-mapped display without distortion — for 90/270 the area
     /// shrinks to the largest that fits the tablet once rotated (#199). Returns true if a rotation was
-    /// written (the area is only re-fitted when the profile maps cleanly to a single monitor).</summary>
+    /// written (the area is only re-fitted when the profile maps cleanly to a single monitor).
+    /// The angle goes to the relative (Mouse-like) settings too: OTD keeps a separate rotation there, and the
+    /// Mapping tab has one control for both (#1117).</summary>
     public static bool ApplyRotation(Profile profile, (float Width, float Height)? digitizer,
         int rotationDeg, IReadOnlyList<DisplayInfo> displays)
     {
@@ -101,6 +103,7 @@ public static class DisplayMappingApplier
         if (abs?.Tablet == null) return false;
 
         abs.Tablet.Rotation = rotationDeg;
+        (profile.RelativeModeSettings ??= RelativeModeSettings.GetDefaults()).RelativeRotation = rotationDeg;
 
         float fullWidth = digitizer?.Width ?? abs.Tablet.Width;
         float fullHeight = digitizer?.Height ?? abs.Tablet.Height;
@@ -117,21 +120,59 @@ public static class DisplayMappingApplier
         return true;
     }
 
+    /// <summary>Gives a relative (Mouse-like) profile the tablet's rotation when it has none of its own: one turned
+    /// in an absolute mode and then switched, or turned before OTA wrote both (#1117). A relative rotation that is
+    /// already set is kept, because OTD's own UI can set it separately, and absolute profiles are left alone.</summary>
+    public static void FillRelativeRotation(Profile profile)
+    {
+        if (!OtdHealth.PenOutput.IsRelativeMode(profile.OutputMode?.Path)) return;
+        if (profile.AbsoluteModeSettings?.Tablet is not { } tablet) return;
+        float rotation = (tablet.Rotation % 360f + 360f) % 360f;
+        if (rotation == 0f || profile.RelativeModeSettings is { RelativeRotation: not 0f }) return;
+        (profile.RelativeModeSettings ??= RelativeModeSettings.GetDefaults()).RelativeRotation = rotation;
+    }
+
     /// <summary>The display this profile is currently mapped to (a full-monitor match against the
     /// stored display area), or null if it isn't mapped to a whole monitor / has no Absolute settings.</summary>
-    public static DisplayInfo? CurrentlyMapped(Profile profile, IReadOnlyList<DisplayInfo> displays)
+    public static DisplayInfo? CurrentlyMapped(Profile profile, IReadOnlyList<DisplayInfo> displays) =>
+        CurrentlyMapped(profile, displays, displays);
+
+    /// <summary>Which of <paramref name="candidates"/> this profile is mapped to, placing each one on the
+    /// whole desktop <paramref name="layout"/>. The two differ when the candidates are some of the displays,
+    /// such as a display toggle cycle that leaves one out: OTD's coordinates are 0-based from the top-left of
+    /// <em>every</em> connected display, so working that corner out from the candidates alone moves them all
+    /// when the top-left-most display is not among them, and the match lands on the wrong one (#1094).</summary>
+    public static DisplayInfo? CurrentlyMapped(Profile profile, IReadOnlyList<DisplayInfo> candidates,
+        IReadOnlyList<DisplayInfo> layout)
     {
         var disp = profile.AbsoluteModeSettings?.Display;
         if (disp == null) return null;
-        foreach (var d in displays)
+        foreach (var d in candidates)
         {
             // Match against the same centre ApplyToProfile would store for this monitor.
-            var (cx, cy) = MappedCenter(d, displays);
+            var (cx, cy) = MappedCenter(d, layout);
             if (Approx(disp.Width, d.Width) && Approx(disp.Height, d.Height)
                 && Approx(disp.X, cx) && Approx(disp.Y, cy))
                 return d;
         }
         return null;
+    }
+
+    /// <summary>Whether the mapping is the one OTD gives a tablet it has no settings for: the whole tablet onto the box
+    /// round every display, gaps included. With one display that is also the mapping to it.</summary>
+    public static bool IsDriverDefault(Profile profile, (float Width, float Height)? digitizer,
+        IReadOnlyList<DisplayInfo> displays)
+    {
+        if (profile.AbsoluteModeSettings is not { Display: { } disp, Tablet: { } tablet } || displays.Count == 0) return false;
+        float width = displays.Max(d => d.X + d.Width) - displays.Min(d => d.X);
+        float height = displays.Max(d => d.Y + d.Height) - displays.Min(d => d.Y);
+        if (!Approx(disp.Width, width) || !Approx(disp.Height, height)
+            || !Approx(disp.X, width / 2f) || !Approx(disp.Y, height / 2f)) return false;
+        // Millimetres, so a far smaller tolerance than for pixels.
+        static bool Near(float a, float b) => System.Math.Abs(a - b) <= 0.05f;
+        return tablet.Rotation == 0 && (digitizer is not { } full
+            || (Near(tablet.Width, full.Width) && Near(tablet.Height, full.Height)
+                && Near(tablet.X, full.Width / 2f) && Near(tablet.Y, full.Height / 2f)));
     }
 
     private static bool Approx(float a, float b) => System.Math.Abs(a - b) <= MatchTolerance;

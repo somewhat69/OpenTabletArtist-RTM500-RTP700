@@ -43,7 +43,7 @@ public partial class TabletDetailView : UserControl, ITabbedContent
         base.OnAttachedToVisualTree(e);
 
         // Health-issue "Fix" deep-link: open on the tab that carries the fix (e.g. Display Mapping for an
-        // off-screen mapping) instead of the default About tab. Also handle a request that arrives while
+        // off-screen mapping) instead of the default basics tab. Also handle a request that arrives while
         // the page is already shown (re-navigation wouldn't re-attach the view).
         if (Vm != null) Vm.TabRequested += OnTabRequested;
         if (Vm?.ConsumePendingTab() is { } pending) SelectTab(pending);
@@ -53,13 +53,15 @@ public partial class TabletDetailView : UserControl, ITabbedContent
         // The view model outlives this view (the shell keeps one per tablet) but is only told about display
         // changes while the view is attached, so a change made while another page was showing would
         // otherwise still be listed here. Subscribe first, then read, so nothing falls between the two.
-        Vm?.RefreshDisplaysCommand.Execute(null);
+        Vm?.Mapping.RefreshDisplaysCommand.Execute(null);
         // Live device-report stream feeds the aux-button highlight (Buttons tab) and the wheel gauge
         // (Wheels tab), so watch those tabs.
         _hostObserver.Attach(this);
         ButtonsTab.IsCheckedChanged += OnLiveTabChanged;
         WheelsTab.IsCheckedChanged += OnLiveTabChanged;
         UpdateLiveInput(); // start now if we opened on a live tab
+        DiagnosticsTab.IsCheckedChanged += OnDiagnosticsTabChanged;
+        foreach (var tab in TabRail.Children) tab.PropertyChanged += OnTabPropertyChanged;
 
         // Interactive active-area edits from the diagram → persist through the VM (#199).
         ActiveAreaDiagramControl.AreaCommitted += OnActiveAreaCommitted;
@@ -71,6 +73,8 @@ public partial class TabletDetailView : UserControl, ITabbedContent
         _hostObserver.Detach();
         if (Vm != null) Vm.TabRequested -= OnTabRequested;
         if (_screens != null) { _screens.Changed -= OnScreensChanged; _screens = null; }
+        DiagnosticsTab.IsCheckedChanged -= OnDiagnosticsTabChanged;
+        foreach (var tab in TabRail.Children) tab.PropertyChanged -= OnTabPropertyChanged;
         ButtonsTab.IsCheckedChanged -= OnLiveTabChanged;
         WheelsTab.IsCheckedChanged -= OnLiveTabChanged;
         ActiveAreaDiagramControl.AreaCommitted -= OnActiveAreaCommitted;
@@ -78,14 +82,14 @@ public partial class TabletDetailView : UserControl, ITabbedContent
     }
 
     private void OnActiveAreaCommitted(object? sender, ActiveAreaEdit e) =>
-        _ = Vm?.CommitActiveArea(e.Width, e.Height, e.CenterX, e.CenterY);
+        _ = Vm?.Mapping.CommitActiveArea(e.Width, e.Height, e.CenterX, e.CenterY);
 
     // Calibration report moved off the tab into a dialog (#500/#501): open it over this window, bound to
-    // the same VM so its report bindings resolve.
+    // the same results the tab shows.
     private void OnViewCalibrationReport(object? sender, RoutedEventArgs e)
     {
         if (Vm is { } vm && TopLevel.GetTopLevel(this) is Window owner)
-            _ = CalibrationReportDialog.ShowAsync(owner, vm);
+            _ = CalibrationReportDialog.ShowAsync(owner, vm.CalibrationResults);
     }
 
     /// <summary>Start the density picked in the calibrate button's flyout, and close it behind you.
@@ -163,7 +167,7 @@ public partial class TabletDetailView : UserControl, ITabbedContent
     }
 
     private void OnScreensChanged(object? sender, EventArgs e) =>
-        Vm?.RefreshDisplaysCommand.Execute(null);
+        Vm?.Mapping.RefreshDisplaysCommand.Execute(null);
 
     // A deep-link arriving while the page is already shown — clear the pending flag (we're handling it
     // live) and switch tabs.
@@ -180,8 +184,24 @@ public partial class TabletDetailView : UserControl, ITabbedContent
         switch (tab)
         {
             case TabletDetailTab.DisplayMapping: MappingTab.IsChecked = true; break;
-            // PenBehavior deep-links to the PEN page now (pen split out, #pen-split) — handled there.
+            case TabletDetailTab.Basics: BasicsTab.IsChecked = true; break;
+            // The other tabs are the pen page's, and handled there.
         }
+    }
+
+    // A tab can go while it is open: mapping when a preset's hotkey puts the tablet on Mouse-like movement, or a
+    // developer tab when it is turned off. Its content would stay, or the page would be left empty.
+    private void OnTabPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == IsVisibleProperty && sender is RadioButton { IsVisible: false, IsChecked: true })
+            BasicsTab.IsChecked = true;
+    }
+
+    // The diagnostics stream is started by hand on its tab, and must not go on once the tab is left: the driver
+    // copies every report while it runs. The shell stops it when the whole page is left.
+    private void OnDiagnosticsTabChanged(object? sender, RoutedEventArgs e)
+    {
+        if (DiagnosticsTab.IsChecked != true) _ = Vm?.Diagnostics?.StopDebuggingAsync();
     }
 
     private void OnLiveTabChanged(object? sender, RoutedEventArgs e) => UpdateLiveInput();

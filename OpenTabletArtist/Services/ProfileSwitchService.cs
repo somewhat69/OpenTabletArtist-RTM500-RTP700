@@ -1,4 +1,5 @@
 using System.IO;
+using OpenTabletDriver.Desktop;
 using OtdInterop;
 
 namespace OpenTabletArtist.Services;
@@ -30,6 +31,13 @@ public sealed class ProfileSwitchService
     /// Unset means none.</summary>
     public Func<bool>? HasPendingInput { get; set; }
     public event Action<string?>? Switched;
+
+    /// <summary>Makes the built-in default settings; null when they can't be made. Wired by the shell.</summary>
+    public Func<Task<Settings?>>? DefaultSettings { get; set; }
+
+    /// <summary>The default settings were loaded. Not <see cref="Switched"/> with a name: a preset of the artist's own
+    /// may have any name.</summary>
+    public event Action? SwitchedToDefaults;
     public event Action<string>? SwitchFailed;
 
     /// <summary>An automatic load was not made because it would have discarded something of the artist's
@@ -44,16 +52,24 @@ public sealed class ProfileSwitchService
     /// <param name="automatic">The load was not asked for by name (per-app switching). An automatic load
     /// never puts a question to the artist: where a manual one would ask about unsaved changes, this one
     /// is skipped, raising <see cref="AutoSwitchSkipped"/>.</param>
-    public async Task<bool> SwitchToAsync(string snapshotName, bool automatic = false)
+    public Task<bool> SwitchToAsync(string snapshotName, bool automatic = false) => LoadAsync(snapshotName, () =>
+    {
+        var directory = _presetDirectory();
+        return Task.FromResult(!string.IsNullOrEmpty(directory)
+            && _store.TryLoad(Path.Combine(directory, snapshotName + ".json"), out var settings) ? settings : null);
+    }, () => Switched?.Invoke(snapshotName), automatic);
+
+    /// <summary>Loads the built-in default settings, as a preset is loaded: the same question first, and nothing saved.</summary>
+    public Task<bool> SwitchToDefaultsAsync() => LoadAsync("Default settings",
+        () => DefaultSettings?.Invoke() ?? Task.FromResult<Settings?>(null), () => SwitchedToDefaults?.Invoke(), automatic: false);
+
+    private async Task<bool> LoadAsync(string snapshotName, Func<Task<Settings?>> read, Action announce, bool automatic)
     {
         if (_replacing) return false;
         _replacing = true;
         try
         {
-            var directory = _presetDirectory();
-            if (string.IsNullOrEmpty(directory)
-                || !_store.TryLoad(Path.Combine(directory, snapshotName + ".json"), out var settings)
-                || settings is null)
+            if (await read() is not { } settings)
             {
                 SwitchFailed?.Invoke(snapshotName);
                 return false;
@@ -100,7 +116,7 @@ public sealed class ProfileSwitchService
             }
             _cleanStamp = _settings.Stamp;
             LastSwitchWasAutomatic = automatic;
-            Switched?.Invoke(snapshotName);
+            announce();
             return true;
         }
         finally { _replacing = false; }

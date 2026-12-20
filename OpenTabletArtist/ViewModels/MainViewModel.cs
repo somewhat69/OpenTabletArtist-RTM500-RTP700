@@ -9,6 +9,8 @@ using OpenTabletArtist.Domain;
 using OpenTabletArtist.Services;
 using OtdInterop;
 
+using OtdHealth;
+
 namespace OpenTabletArtist.ViewModels;
 
 /// <summary>
@@ -25,10 +27,16 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly IPresetStore _presetStore = new PresetStore(AppLogBridge.Instance);
     private readonly AppSession _session;
     private readonly DaemonStatusViewModel _daemonStatus;
+    /// <summary>The daemon in a word, for the start of the status bar. It was Home's daemon card.</summary>
+    public DaemonStatusViewModel DaemonStatus => _daemonStatus;
     private readonly TabletAutoMapper _autoMapper;
-    private readonly WindowsInkAutoSetup _winInkAutoSetup;
+    private readonly PenOutputAutoSetup _penOutputAutoSetup;
+
+    /// <summary>Where the retired PC-wide pen-output choice was stored; removed at startup.</summary>
+    internal const string RetiredPenOutputPreferenceKey = "PenOutputPreference";
     private readonly IDialogService _dialogs;
     private readonly DriverConflictMonitor _conflicts;
+    private readonly PenPointerFailureMonitor _penPointerFailures;
     private readonly HealthService _health;
     private readonly ProfileSwitchService _profileSwitch;
     // One shared hotkey window holds every global hotkey; the managers each register their own ids on it.
@@ -98,9 +106,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public DiagnosticsViewModel Diagnostics { get; }
     public DashboardViewModel Dashboard { get; }
 
-    /// <summary>Every tablet's filters, the Filters tab on the Advanced page (#1049).</summary>
-    public FiltersViewModel Filters { get; }
-
     /// <summary>The Health page: every finding, worst first (#1050).</summary>
     public HealthPageViewModel HealthPage { get; }
 
@@ -110,22 +115,19 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public LogViewModel Log { get; }
     public PluginsViewModel Plugins { get; }
     public DaemonViewModel Daemon { get; }
-    public WindowsInkViewModel WindowsInk { get; }
+    public PenOutputStatusViewModel PenOutput { get; }
     public VMultiViewModel VMulti { get; }
-    /// <summary>The ADVANCED page: OpenTabletDriver's own surfaces as tabs — Daemon / Console / Configs /
-    /// Diagnostics / Plugins. Windows Ink moved onto Plugins (it is a plugin, #winink-to-plugins); VMulti
-    /// and Driver Cleanup moved to SETTINGS → Drivers (#vmulti-to-drivers, #drivers-tab).</summary>
-    public AdvancedViewModel Advanced { get; }
-    /// <summary>The SETTINGS page: OTA's own preferences as tabs — Presets / Hotkeys / Theme / System /
-    /// Drivers / Dev — split out of ADVANCED into their own page.</summary>
-    public SettingsViewModel Settings { get; }
+    /// <summary>The DRIVER page: OpenTabletDriver on this PC (#1127).</summary>
+    public DriverPageViewModel DriverPage { get; }
+    /// <summary>The APP page: this app's own preferences (#1127).</summary>
+    public AppPageViewModel AppPage { get; }
     public StartupViewModel Startup { get; } = new();
-    /// <summary>The DEVELOPER content, hosted as the SETTINGS → Dev tab. Assigned in the constructor (not a field
+    /// <summary>The DEVELOPER content, hosted as the APP → DEV tab. Assigned in the constructor (not a field
     /// initializer) so its break-config commands can reach the session's settings coordinator + device data.</summary>
     public DeveloperViewModel Developer { get; }
     public CaptureViewModel Capture { get; } = new();
     public ThemeViewModel Theme { get; } = new();
-    /// <summary>The SETTINGS → Shortcut tab (create a Start-menu shortcut; Windows-only).</summary>
+    /// <summary>Part of APP → STARTUP (create a Start-menu shortcut; Windows-only).</summary>
     public ShortcutViewModel Shortcut { get; } = new();
     public DesktopEntryViewModel DesktopEntry { get; } = new();
 
@@ -138,7 +140,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// default selection are refreshed by <see cref="RebuildTablets"/> on each data load.</summary>
     public TabletPageViewModel TabletPage { get; }
 
-    /// <summary>The PEN page (#pen-split): the pen settings (basics · pressure) split out of the
+    /// <summary>The PEN page (#pen-split): the pen settings (tip &amp; eraser · buttons · pressure · smoothing · orientation) split out of the
     /// tablet page into their own top-level section. Same switcher/selection as the tablet page and shares
     /// the per-tablet detail cache, so both edit the same tablet VM. Refreshed by <see cref="RebuildTablets"/>.</summary>
     public PenPageViewModel PenPage { get; }
@@ -148,14 +150,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
     // no view-lookup converter, and no per-view DataContext re-point.
     [ObservableProperty] private ObservableObject? _currentPage;
 
-    /// <summary>Pages that manage their own scrolling get the outer content ScrollViewer <c>Disabled</c>,
-    /// which bounds them to the viewport so their inner scroll engages and their fixed chrome stops
-    /// scrolling away: the tablet detail page (fixed header + per-tab scroll, #507), and the ADVANCED
-    /// <c>Console</c> tab (fixed toolbar + an internally-scrolling log list, so it never shows dual
-    /// scrollbars). Every other page is plain content and uses the outer scroll (<c>Auto</c>).</summary>
+    /// <summary>Pages that manage their own scrolling (see <see cref="PageLayout.ScrollsItself"/>) get the outer
+    /// content ScrollViewer <c>Disabled</c>, so their inner scroll engages and their fixed chrome stops
+    /// scrolling away. Every other page is plain content and uses the outer scroll (<c>Auto</c>).</summary>
     public Avalonia.Controls.Primitives.ScrollBarVisibility ContentScrollBarVisibility =>
-        CurrentPage is TabletPageViewModel or TabletDetailViewModel
-        || (CurrentPage is AdvancedViewModel adv && adv.SelectedTab == Domain.AdvancedTab.Console)
+        PageLayout.ScrollsItself(CurrentPage)
             ? Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled
             : Avalonia.Controls.Primitives.ScrollBarVisibility.Auto;
 
@@ -164,11 +163,16 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public Avalonia.Layout.VerticalAlignment ContentVerticalAlignment => PageLayout.VerticalAlignmentFor(CurrentPage);
 
     /// <summary>The whole page menu as one ordered, data-driven list (Zune Phase 0.2): HOME ·
-    /// TABLET · PEN · SCRIBBLE · SETTINGS · ADVANCED. Each entry has a label, its target page, a selection
+    /// TABLET · PEN · SCRIBBLE · PRESETS · DRIVER · APP · HEALTH. Each entry has a label, its target page, a selection
     /// flag the page menu highlights (synced in <see cref="OnCurrentPageChanged"/>), and a visibility flag.
-    /// Modelling every entry identically — not just the middle ones — lets the shell swap the page menu
-    /// for a horizontal wordmark bar without special-casing any node.</summary>
+    /// The shell draws them in two places, <see cref="MainPages"/> and <see cref="CornerPages"/>.</summary>
     public ObservableCollection<NavLeafViewModel> NavSections { get; } = new();
+
+    /// <summary>The pages an artist works on: the large words of the page menu.</summary>
+    public IReadOnlyList<NavLeafViewModel> MainPages => NavSections.Where(n => !n.InCorner).ToList();
+
+    /// <summary>The pages for setting up and checking, in small capitals in the window's corner.</summary>
+    public IReadOnlyList<NavLeafViewModel> CornerPages => NavSections.Where(n => n.InCorner).ToList();
 
     public MainViewModel()
     {
@@ -225,15 +229,19 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         // Health-check catalog (#317): shared source of the "Needs attention" issues for Home + pages.
         // Takes the conflict monitor too so a conflicting driver surfaces as a health issue.
-        _health = new HealthService(_session, _session, _conflicts);
+        _penPointerFailures = new PenPointerFailureMonitor(_session.Daemon, _session);
+        _health = new HealthService(_session, _session, _conflicts, _penPointerFailures);
 
-        // First-detection auto-mapping (#362): map a brand-new tablet to the primary display so it
-        // doesn't span every monitor out of the box. Only ever acts once per tablet (persisted).
-        _autoMapper = new TabletAutoMapper(_session);
+        // A new tablet is mapped to the primary display, not spread over all of them (#362).
+        _autoMapper = new TabletAutoMapper(_session, _session, _session);
+        _session.SetUpNewTablets = _autoMapper.MapNewTabletsAsync;
 
-        // Windows Ink auto-setup: install the plugin if missing and switch tablets to Windows Ink
-        // (once VMulti is functional), so the user never has to configure Windows Ink themselves.
-        _winInkAutoSetup = new WindowsInkAutoSetup(_session, _health);
+        // Pen-output auto-setup: install both pen-output plugins if missing, and put tablets with no pen mode
+        // on the default method, Windows Ink, so the user never has to configure pressure and tilt themselves.
+        _penOutputAutoSetup = new PenOutputAutoSetup(_session, _health);
+        // The PC-wide pen-output choice is gone (docs/design/per-tablet-pen-output.md): drop its stored value
+        // so a later build can never read a stale one.
+        Services.AppSettings.Remove(RetiredPenOutputPreferenceKey);
 
         // Global hotkeys (#320, #89): one shared hotkey window; the profile-switch manager and the
         // monitor-cycle manager each register their own chords on it and filter presses by their ids.
@@ -242,6 +250,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _profileSwitch.BeforeReplaceAsync = restoring => restoring
             ? ConfirmRevertAsync() : ResolveUnsavedSettingsAsync();
         _profileSwitch.HasPendingInput = () => HasPendingInput;
+        var defaults = new DefaultSettings(_session, _session, _penOutputAutoSetup.DefaultModePathAsync);
+        _profileSwitch.DefaultSettings = defaults.BuildAsync;
+        _profileSwitch.SwitchedToDefaults += defaults.OnLoaded;
+        _profileSwitch.Switched += name => { if (name == null) defaults.OnReverted(); };
         _profileHotkeys = new ProfileHotkeyManager(_globalHotkeys, _profileSwitch);
         _monitorCycle = new MonitorCycleService(_session, _session);
         _monitorHotkeys = new MonitorCycleHotkeys(_globalHotkeys, _monitorCycle);
@@ -273,56 +285,64 @@ public partial class MainViewModel : ObservableObject, IDisposable
             new ConfigurationsDirectoryProvider(() => _session.ConfigurationDirectory));
         Presets = new PresetsViewModel(_presetStore, _session, _session, dialogs, _profileHotkeys, _profileSwitch,
             _autoSwitch);
+        Presets.OpenHotkeysPage = () => OpenAppTab(AppTab.Hotkeys);
         Hotkeys = new HotkeysViewModel(_profileHotkeys, _monitorHotkeys, dialogs, _session, _touchStripCycle,
             _globalHotkeys.Availability);
         Diagnostics = new DiagnosticsViewModel(_session.Daemon, _session, _session);
-        WindowsInk = new WindowsInkViewModel(_session, dialogs, _health);
-        VMulti = new VMultiViewModel(dialogs, _health);
+        VMulti = new VMultiViewModel(dialogs, _health, () => OpenDriverTab(DriverTab.Plugins));
+        PenOutput = new PenOutputStatusViewModel(
+            new PenPluginViewModel(_session, dialogs, _health, PenOutputBackend.PenPointer),
+            new PenPluginViewModel(_session, dialogs, _health, PenOutputBackend.VMultiWindowsInk),
+            _health);
         // Shared daemon status/control surface for the Home problem card + the Daemon tab.
-        _daemonStatus = new DaemonStatusViewModel(_session, () => OpenAdvancedTab(AdvancedTab.Daemon));
+        _daemonStatus = new DaemonStatusViewModel(_session, () => OpenDriverTab(DriverTab.Daemon));
         // The Health page (#1050): the findings that used to fill Home's right-hand column. Its buttons
         // navigate, so it takes the shell's navigation as callbacks.
         HealthPage = new HealthPageViewModel(_session, _daemonStatus, _health, NavigateToTabletByName,
-            () => OpenSettingsTab(SettingsTab.Drivers),  // Driver Cleanup has its own pivot (#drivers-tab)
-            () => OpenAdvancedTab(AdvancedTab.Plugins),  // Windows Ink → Plugins pivot (#winink-to-plugins)
-            () => OpenSettingsTab(SettingsTab.Drivers),  // VMulti → SETTINGS → DRIVERS (#vmulti-to-drivers)
-            () => OpenAdvancedTab(AdvancedTab.CustomTabletConfigs),
+            () => OpenDriverTab(DriverTab.Conflicts),
+            () => OpenDriverTab(DriverTab.Plugins),
+            () => OpenDriverTab(DriverTab.VMulti),
+            () => OpenDriverTab(DriverTab.Configs),
             NavigateToPenByName);                        // pen-behaviour "Fix" → PEN page (#pen-split)
         // The badge on the HEALTH tab: the worst finding's tier and how many there are. The tab is in the top
         // bar, so health is clear from every page.
         HealthBadge = new HealthBadgeViewModel(_health, _daemonStatus);
-        Dashboard = new DashboardViewModel(dialogs, TabletsOverview, Presets, HealthBadge, _daemonStatus,
-            () => Navigate(HealthPage), () => OpenSettingsTab(SettingsTab.Presets));
+        Dashboard = new DashboardViewModel(dialogs, TabletsOverview);
         Test = new TestViewModel(_session.Daemon, _session, () => _session.DaemonVersion,
             showRecordingReview: dialogs.ShowRecordingReviewAsync,
             showRecordingProblem: message => dialogs.ShowMessageAsync("Can't record", message),
             openPen: (name, tab) => NavigateToPenByName(name, tab));   // the link to the pressure settings (#1044)
         Log = new LogViewModel(_session.Daemon, _session);
-        // Windows Ink moved to PLUGINS from the pivot now called VMULTI, so it is handed to that page —
-        // and only
-        // on Windows, since PLUGINS (unlike DRIVERS) is not filtered off other platforms.
-        Plugins = new PluginsViewModel(_session, _session,
-            OperatingSystem.IsWindows() ? WindowsInk : null);
+        // What is known about the two pen-output plugins goes on their cards, on Windows only: both are Windows plugins.
+        Plugins = new PluginsViewModel(_session, OperatingSystem.IsWindows() ? PenOutput : null,
+            () => OpenDriverTab(DriverTab.VMulti));
         Daemon = new DaemonViewModel(_daemonStatus, _health, dialogs.ShowMessageAsync);
         // Developer page: its "introduce a real config error" commands act on the live tablet settings.
         Developer = new DeveloperViewModel(_session, _session);
 
-        // The ADVANCED page groups OpenTabletDriver's own surfaces behind one page-menu entry, with
-        // its own tab menu, like the tablet page. It shares the sub-view models built above.
-        Filters = new FiltersViewModel(_session);
-        Advanced = new AdvancedViewModel(Daemon, Configs, Diagnostics, Log, Plugins, Filters);
-        // The Console tab manages its own scroll, so the outer scroll toggles as the ADVANCED tab changes
-        // (not just when the top-level page changes) — re-evaluate ContentScrollBarVisibility on tab switch.
-        Advanced.PropertyChanged += (_, e) =>
+        // The DRIVER page: OpenTabletDriver on this PC. VMulti and conflicting drivers are Windows matters.
+        DriverPage = new DriverPageViewModel(Daemon, Plugins, OperatingSystem.IsWindows() ? VMulti : null,
+            OperatingSystem.IsWindows() ? DriverCleanup : null, Configs, Log);
+        // The Console tab manages its own scroll, so the outer scroll toggles as the tab changes (not just when the
+        // top-level page changes).
+        DriverPage.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(AdvancedViewModel.SelectedTab))
+            if (e.PropertyName == nameof(DriverPageViewModel.SelectedTab))
+            {
                 OnPropertyChanged(nameof(ContentScrollBarVisibility));
+                OnPropertyChanged(nameof(ContentVerticalAlignment));
+            }
         };
-        // The SETTINGS page holds OTA's own preferences as tabs, sharing the same VM instances,
-        // under its own page-menu entry in front of ADVANCED. Presets (#571) and Developer
-        // (#572) are folded in as tabs.
-        Settings = new SettingsViewModel(Startup, Hotkeys, Theme, Shortcut, DesktopEntry, DriverCleanup,
-            VMulti, Presets, Developer, Capture);
+        // The APP page: this app's own preferences.
+        AppPage = new AppPageViewModel(Theme, new UnitsViewModel(), Hotkeys,
+            AppPageViewModel.StartupContent(OperatingSystem.IsWindows(), OperatingSystem.IsLinux(),
+                [Startup, Shortcut], DesktopEntry),
+            Developer, Capture);
+        // Its DEV tab changes a tablet's settings, so the footer's Save shows there and not on the other tabs.
+        AppPage.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(AppPageViewModel.SelectedTab)) OnPropertyChanged(nameof(Footer));
+        };
 
         // The single TABLET page (#542): a switcher dropdown over the selected tablet's headerless detail
         // view. It resolves detail VMs through the shell (which owns the per-tablet cache + daemon plumbing).
@@ -338,17 +358,19 @@ public partial class MainViewModel : ObservableObject, IDisposable
             getLastUsed: () => _session.ActiveTabletName,
             setLastUsed: name => _session.SetActiveTablet(name));
 
-        // The whole top-level nav as one ordered list (Zune Phase 0.2). Presets live in
-        // SETTINGS tabs (#571). Selection is synced in OnCurrentPageChanged. TABLET's page carries a
-        // placeholder when no tablet is known; SETTINGS + ADVANCED each open a tabbed page.
-        NavSections.Add(new NavLeafViewModel("Home", Dashboard));
-        NavSections.Add(new NavLeafViewModel("Tablet", TabletPage));
-        NavSections.Add(new NavLeafViewModel("Pen", PenPage));
-        NavSections.Add(new NavLeafViewModel("Scribble", Test));
-        NavSections.Add(new NavLeafViewModel("Settings", Settings));
-        NavSections.Add(new NavLeafViewModel("Advanced", Advanced));
+        // The whole top-level nav as one ordered list (Zune Phase 0.2).
+        // PRESETS is a page of its own, not a settings tab: a preset holds every tablet's setup (#1127).
+        // Selection is synced in OnCurrentPageChanged. TABLET's page carries a placeholder when no tablet is
+        // known; DRIVER and APP each open a tabbed page.
+        NavSections.Add(new NavLeafViewModel("HOME", Dashboard));
+        NavSections.Add(new NavLeafViewModel("TABLET", TabletPage));
+        NavSections.Add(new NavLeafViewModel("PEN", PenPage));
+        NavSections.Add(new NavLeafViewModel("SCRIBBLE", Test));
+        NavSections.Add(new NavLeafViewModel("PRESETS", Presets));
+        NavSections.Add(new NavLeafViewModel("DRIVER", DriverPage, inCorner: true));
+        NavSections.Add(new NavLeafViewModel("APP", AppPage, inCorner: true));
         // HEALTH sits right-most: it is a status indicator (badge) rather than a place you configure.
-        NavSections.Add(new NavLeafViewModel("Health", HealthPage, badge: HealthBadge));
+        NavSections.Add(new NavLeafViewModel("HEALTH", HealthPage, badge: HealthBadge, inCorner: true));
 
         // Keep the TABLET + PEN switchers pointed at the app-wide active tablet, so all three tablet
         // switchers (incl. SCRIBBLE, which drives it directly) stay linked when it changes from anywhere
@@ -371,7 +393,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
         // expose the same name -- and a change it was holding belonged to the daemon that has gone
         // (#905).
         _session.SettingsReplaced += ResetEditorInput;
-        _session.PropertyChanged += (_, _) => OnPropertyChanged(nameof(PageInputEnabled));
+        _session.PropertyChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(PageInputEnabled));
+            OnPropertyChanged(nameof(Footer));
+        };
         RebuildTablets();
 
         CurrentPage = Dashboard;
@@ -388,23 +414,23 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void Navigate(object page) => CurrentPage = page as ObservableObject;
 
-    /// <summary>Open the ADVANCED tabbed page on a specific tab — the deep-link target for health-issue
-    /// "Fix" buttons (Windows Ink, VMulti, Driver Cleanup) and the Home daemon card's "Open daemon page".</summary>
-    private void OpenAdvancedTab(AdvancedTab tab)
+    /// <summary>Open the DRIVER page on a tab: where health findings, the footer's daemon state and the tablet
+    /// page's links lead.</summary>
+    private void OpenDriverTab(DriverTab tab)
     {
-        Advanced.SelectedTab = tab;
-        Navigate(Advanced);
+        DriverPage.SelectedTab = tab;
+        Navigate(DriverPage);
     }
 
-    /// <summary>Open the SETTINGS tabbed page on a specific tab (the command-palette deep-link target).</summary>
-    private void OpenSettingsTab(SettingsTab tab)
+    /// <summary>Open the APP page on a tab.</summary>
+    private void OpenAppTab(AppTab tab)
     {
-        Settings.SelectedTab = tab;
-        Navigate(Settings);
+        AppPage.SelectedTab = tab;
+        Navigate(AppPage);
     }
 
     /// <summary>The ordered set of pages the "screenshot all pages" developer aid visits (#437): Home,
-    /// every visible root nav leaf, and each ADVANCED sub-tab. Each entry is a filename slug + the action
+    /// every visible root nav leaf, and each tab of the DRIVER and APP pages. Each entry is a filename slug + the action
     /// that navigates to it; the caller renders after each and restores the original page.</summary>
     public IReadOnlyList<(string Slug, Action Navigate)> ScreenshotTargets()
     {
@@ -415,25 +441,25 @@ public partial class MainViewModel : ObservableObject, IDisposable
             var name = choice.Name;
             list.Add(($"tablet-{Slugify(name)}", () => NavigateToTabletByName(name)));
         }
-        // The simple leaf sections (Scribble) — Home, Tablet, Settings, and Advanced are captured
-        // separately above/below (Home explicitly, each tablet via the switcher, Settings/Advanced by tab).
+        // The simple leaf sections (Scribble, Presets) — Home, Tablet, Driver, and App are captured
+        // separately above/below (Home explicitly, each tablet via the switcher, Driver/App by tab).
         foreach (var leaf in NavSections.Where(l => l.IsVisible
                      && !ReferenceEquals(l.Page, Dashboard) && !ReferenceEquals(l.Page, TabletPage)
-                     && !ReferenceEquals(l.Page, Settings) && !ReferenceEquals(l.Page, Advanced)))
+                     && !ReferenceEquals(l.Page, DriverPage) && !ReferenceEquals(l.Page, AppPage)))
         {
             var page = leaf.Page;
             list.Add((Slugify(leaf.Label), () => CurrentPage = page));
         }
         // Capture the visible tabs only.
-        foreach (var tab in Advanced.Tabs.Where(t => t.IsVisible))
+        foreach (var tab in DriverPage.Tabs.Where(t => t.IsVisible))
         {
             var t = tab.Tab;
-            list.Add(($"advanced-{Slugify(t.ToString())}", () => OpenAdvancedTab(t)));
+            list.Add(($"driver-{Slugify(t.ToString())}", () => OpenDriverTab(t)));
         }
-        foreach (var tab in Settings.Tabs.Where(t => t.IsVisible))
+        foreach (var tab in AppPage.Tabs.Where(t => t.IsVisible))
         {
             var t = tab.Tab;
-            list.Add(($"settings-{Slugify(t.ToString())}", () => OpenSettingsTab(t)));
+            list.Add(($"app-{Slugify(t.ToString())}", () => OpenAppTab(t)));
         }
         return list;
     }
@@ -447,12 +473,16 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (!_tabletDetails.TryGetValue(name, out var vm))
         {
             vm = _dialogs.CreateTabletDetail(name, () => ForgetTabletByNameAsync(name),
-                () => OpenAdvancedTab(AdvancedTab.CustomTabletConfigs));
+                () => OpenDriverTab(DriverTab.Configs));
             if (vm == null) return null;
             vm.TouchStripCycle = _touchStripCycle; // the Touch Strip tab's mode-cycling section
             _tabletDetails[name] = vm;
         }
         vm.ShowHeader = false;
+        vm.DisplayToggle.Hotkeys = Hotkeys; // the display toggle tab names the shortcut the hotkeys tab sets
+        vm.Diagnostics = Diagnostics;
+        vm.PcPenOutput = PenOutput;
+        vm.Links ??= new TabletPageLinks(OpenHotkeys: () => OpenAppTab(AppTab.Hotkeys));
         return vm;
     }
 
@@ -495,7 +525,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
             settings.Profiles.Remove(profile);
             // Reload rebuilds the list + prunes the VM; the TABLET page reselects a survivor (or shows the
             // no-tablet placeholder) in RebuildTablets.
+            _autoMapper.Forget(name);
             await _session.ApplySettingsAsync(settings);
+            // A connected tablet has a new profile by now. Load it, so that it is set up as a new one is.
+            if (connected) await _session.ReloadAsync();
         }
     }
 
@@ -535,8 +568,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         TabletPage.SetTablets(choices);
         PenPage.SetTablets(choices);
         // Both switchers now reflect the shared active tablet (e.g. after the daemon auto-selected one) —
-        // but only where they have nothing valid selected. This runs on every ~15s poll, so it must fill
-        // gaps, not overrule the user (#tablet-selection-sticks).
+        // but not where the user picked another. This runs on every ~15s poll, so it must not overrule them
+        // (#tablet-selection-sticks).
         SyncPagesToActiveTablet(force: false);
     }
 
@@ -546,8 +579,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     ///
     /// <para><paramref name="force"/> distinguishes the two callers. When the active tablet genuinely
     /// CHANGED (the tray, another switcher, auto-select on connect) the pages must follow, so it forces.
-    /// The periodic rebuild passes false: there it is only filling in a selection that is missing or
-    /// stale, and must not overwrite one the user made. Forcing there was the bug behind "selecting a
+    /// The periodic rebuild passes false: there it only replaces a selection that is missing, stale or a
+    /// fallback, and must not overwrite one the user made. Forcing there was the bug behind "selecting a
     /// remembered tablet doesn't stick" — ActiveTabletName only ever names a CONNECTED tablet
     /// (SetActiveTablet ignores anything else, deliberately, so single-target flows can't point at a
     /// disconnected one), so re-asserting it every ~15s poll dragged the switcher off any tablet that
@@ -705,9 +738,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     partial void OnCurrentPageChanged(ObservableObject? oldValue, ObservableObject? newValue)
     {
-        // Stop the debug stream when leaving the ADVANCED tabbed page (which hosts Diagnostics).
-        // The tabbed-page view also stops it on tab-switch; this covers navigating away entirely.
-        if (ReferenceEquals(oldValue, Advanced) && !ReferenceEquals(newValue, Advanced))
+        // Stop the debug stream when leaving the tablet page, whose DIAGNOSTICS tab starts it. The view also
+        // stops it when another tab is picked; this covers navigating away entirely.
+        if (ReferenceEquals(oldValue, TabletPage) && !ReferenceEquals(newValue, TabletPage))
             _ = Diagnostics.StopDebuggingAsync();
 
         // Start/stop the Test page's driver-input source so the daemon debug stream is only on
@@ -717,10 +750,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
         else if (ReferenceEquals(oldValue, Test) && !ReferenceEquals(newValue, Test))
             _ = Test.DeactivateAsync();
 
-        // Rescan hotkeys when the settings page opens so newly saved presets are available.
-        if (ReferenceEquals(newValue, Settings))
+        // Rescan hotkeys when the app page opens, so newly saved presets are available.
+        if (ReferenceEquals(newValue, AppPage))
         {
             _ = Hotkeys.RefreshAsync();
+        }
+        // A preset's row names its shortcut, which is set on the hotkeys tab.
+        else if (ReferenceEquals(newValue, Presets))
+        {
+            Presets.RefreshHotkeys();
         }
 
         // Refresh the page-menu highlight — every page highlights via its own IsSelected.
@@ -728,13 +766,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
             section.IsSelected = ReferenceEquals(CurrentPage, section.Page);
         OnPropertyChanged(nameof(ContentScrollBarVisibility));
         OnPropertyChanged(nameof(ContentVerticalAlignment));
-        OnPropertyChanged(nameof(ShowTabletSwitcher));
+        OnPropertyChanged(nameof(Scope));
+        OnPropertyChanged(nameof(Footer));
         OnPropertyChanged(nameof(PageInputEnabled));
     }
 
-    /// <summary>Whether the shell's top bar shows the tablet switcher (#switcher-in-shell): on the three
-    /// pages that scope what they show to one tablet — TABLET, PEN and SCRIBBLE. PenPageViewModel derives
-    /// from TabletPageViewModel, so the one type test covers the first two.
+    /// <summary>What the page on screen applies to, shown at the right of the top bar (#1127). On the three
+    /// pages about one tablet (TABLET, PEN and SCRIBBLE) it is the tablet switcher (#switcher-in-shell).
     /// <para>
     /// Scribble used to carry its OWN switcher instead, in the page's control row, and only when two or
     /// more tablets were connected — so the app taught two different answers to "is there a switcher, and
@@ -742,7 +780,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// TabletPage because every one of them writes through AppSession.SetActiveTablet, and Scribble
     /// follows ActiveTabletName like the others.
     /// </para></summary>
-    public bool ShowTabletSwitcher => CurrentPage is TabletPageViewModel or TestViewModel;
+    public PageScope Scope => PageScope.For(CurrentPage);
+
+    /// <summary>What the footer offers on the page on screen: Save and Revert, or a line saying there is nothing
+    /// to save here.</summary>
+    public FooterActions Footer => FooterActions.For(
+        FooterActions.HoldsTabletSettings(CurrentPage), _session.HasUnsavedChanges, _session.SettingsPaused,
+        onlyUnsaved: _session.SaveState == SettingsSaveState.Unsaved);
 
     public void Dispose()
     {
@@ -751,25 +795,24 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _session.DataLoaded -= RebuildTablets;
         _session.DataLoaded -= ReconcileOpenTabletDetails;
         _session.SettingsReplaced -= ResetEditorInput;
-        _autoMapper.Dispose();    // unsubscribes DataLoaded (first-detection auto-mapping)
-        _winInkAutoSetup.Dispose(); // unsubscribes DataLoaded (Windows Ink auto-setup)
+        _penOutputAutoSetup.Dispose(); // unsubscribes DataLoaded (pen-output auto-setup)
         Daemon.Dispose();         // stops the connection card's uptime timer + unsubscribes
         _daemonStatus.Dispose();  // unsubscribes from session PropertyChanged
         foreach (var vm in _tabletDetails.Values) vm.Dispose(); // unsubscribe per-tablet detection
         Diagnostics.Dispose();    // stops debugging + unsubscribes connection sync
         Dashboard.Dispose();      // cancels VMulti install/uninstall token + unsubscribes
         HealthPage.Dispose();     // unsubscribes from the health catalog + daemon status
-        Filters.Dispose();        // unsubscribes DataLoaded
         HealthBadge.Dispose();    // unsubscribes from the health catalog + daemon status
         Presets.Dispose();        // unsubscribes DataLoaded
         Hotkeys.Dispose();        // unsubscribes DataLoaded
         Test.Dispose();           // stops the daemon debug stream if running
         Log.Dispose();        // unsubscribes the daemon log stream + connection sync
         Plugins.Dispose();        // unsubscribes DataLoaded
-        WindowsInk.Dispose();     // unsubscribes DataLoaded + connection sync
+        PenOutput.Dispose();      // unsubscribes the preference and both plugin cards' DataLoaded
         VMulti.Dispose();         // cancels the VMulti install/uninstall token
         DriverCleanup.Dispose();
         _conflicts.Dispose();
+        _penPointerFailures.Dispose();
         _health.Dispose();        // unsubscribes from DataLoaded + connection changes
         _expressKeyHud.Dispose();  // releases the report stream if the HUD was holding it
         _autoSwitch.Dispose();     // stops the focused-application poll
@@ -791,8 +834,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
 /// entries hide themselves). Clicking it runs the shell's Navigate command with <see cref="Page"/>.</summary>
 public partial class NavLeafViewModel : ObservableObject
 {
-    public NavLeafViewModel(string label, ObservableObject page, bool isVisible = true, HealthBadgeViewModel? badge = null)
+    public NavLeafViewModel(string label, ObservableObject page, bool isVisible = true, HealthBadgeViewModel? badge = null,
+        bool inCorner = false)
     {
+        InCorner = inCorner;
         Label = label;
         Page = page;
         Badge = badge;
@@ -801,6 +846,9 @@ public partial class NavLeafViewModel : ObservableObject
 
     /// <summary>The badge beside this tab's word, or null for a tab that has none (#1050).</summary>
     public HealthBadgeViewModel? Badge { get; }
+
+    /// <summary>In the window's corner, and not among the large words of the page menu.</summary>
+    public bool InCorner { get; }
 
     public string Label { get; }
     public ObservableObject Page { get; }
@@ -820,9 +868,12 @@ public record ConfigurationItem(string Name, string FileName, string Path, strin
 /// <param name="AutoSwitchApps">The applications this preset loads for on its own, as shown on its row
 /// ("krita, Photoshop"). Empty when it is not linked to any.</param>
 public record PresetInfo(string Name, string Path, string Content, string LastModified, bool IsLastLoaded = false,
-    string AutoSwitchApps = "")
+    string AutoSwitchApps = "", string Hotkey = "")
 {
     public bool HasAutoSwitchApps => AutoSwitchApps.Length > 0;
     public IReadOnlyList<string> AutoSwitchAppNames =>
         HasAutoSwitchApps ? AppAutoSwitchRules.ParseList(AutoSwitchApps) : [];
+
+    /// <summary>The link on the preset's row: the shortcut that loads it, or the way to give it one.</summary>
+    public string HotkeyLink => Hotkey.Length > 0 ? Hotkey : "Set a hotkey";
 }

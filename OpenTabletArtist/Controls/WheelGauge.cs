@@ -142,10 +142,10 @@ public sealed class WheelGauge : Control
 
         double steps = StepCount > 1 ? StepCount : 8;
 
-        // Slim hardware touch-strip capsule framing the central rail.
+        // Slim hardware touch-strip capsule framing the central rail (roundish rectangle, 6px corner radius).
         double capsuleWidth = 26;
         var capsuleRect = new Rect(lineX - capsuleWidth / 2, topY - 10, capsuleWidth, (bottomY - topY) + 20);
-        ctx.DrawRectangle(CapsuleFill, new Pen(CapsuleStroke, 1), capsuleRect, capsuleWidth / 2, capsuleWidth / 2);
+        ctx.DrawRectangle(CapsuleFill, new Pen(CapsuleStroke, 1), capsuleRect, 6, 6);
 
         // Slim central track rail.
         var trackPen = new Pen(Track, 3, lineCap: PenLineCap.Round);

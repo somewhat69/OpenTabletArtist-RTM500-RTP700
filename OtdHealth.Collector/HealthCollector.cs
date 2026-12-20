@@ -46,6 +46,14 @@ public static class HealthCollector
                 }
                 catch (OperationCanceledException) when (!deadline.IsCancellationRequested)
                 { throw new TimeoutException("The probe exceeded its time limit."); }
+                catch (Exception ex) when (ex is not OperationCanceledException && deadline.IsCancellationRequested)
+                {
+                    // The collection was interrupted while this probe ran, so whatever the probe said on its way
+                    // out (a source that answers "disconnected" once its token is cancelled, say) is not an
+                    // observation. Which of the two surfaced first used to be a race, and the report changed
+                    // with it: master's Linux build failed on it on 12 Dec 2026.
+                    throw new OperationCanceledException("Collection was interrupted.", ex, deadline.Token);
+                }
                 deadline.Token.ThrowIfCancellationRequested();
                 // What the probe saw rides along with its outcome; it never feeds findings or completeness.
                 results.Add(new(id, true, true, ProbeOutcome.Completed) { Details = (value as IHasProbeDetails)?.Details });
@@ -103,11 +111,13 @@ public static class HealthCollector
             FileProbes.ConfigurationOverrides(await source.ConfigurationDirectory(ct).ConfigureAwait(false)), !profilesKnown || hasDetected);
         bool usePenPointer = policy.PreferPenPointer ?? WindowsPenOutput.IsWindowsArm64;
         var ink = await Run(ProbeId.WindowsInk, async ct =>
-            FileProbes.PenOutputPlugin(await source.PluginDirectory(ct).ConfigureAwait(false), policy.ExpectedOtdVersion,
-                WindowsPenOutput.DefaultPluginName(usePenPointer)),
-            source.Platform == HealthPlatform.Windows);
+            FileProbes.WindowsInk(await source.PluginDirectory(ct).ConfigureAwait(false), policy.ExpectedOtdVersion),
+            source.Platform == HealthPlatform.Windows && !usePenPointer);
         var vmulti = await Run(ProbeId.VMulti, async ct => await source.VMulti(ct).ConfigureAwait(false),
             source.Platform == HealthPlatform.Windows && !usePenPointer);
+        var pointer = await Run(ProbeId.PenPointerCapability, source.PenPointerCapability, source.Platform == HealthPlatform.Windows);
+        var penPointer = await Run(ProbeId.PenPointer, async ct =>
+            FileProbes.PenPointer(await source.PluginDirectory(ct).ConfigureAwait(false), policy.ExpectedOtdVersion), source.Platform == HealthPlatform.Windows);
         var conflicts = await Run(ProbeId.DriverConflicts, source.Conflicts);
         var elevated = await Run(ProbeId.ProcessElevation, source.ProcessElevation, source.Platform == HealthPlatform.Windows);
         bool linuxApplicable = source.Platform == HealthPlatform.Linux && !hasDetected;
@@ -132,6 +142,10 @@ public static class HealthCollector
             WinInkInstalled = ink?.Installed,
             WinInkVersionMismatch = ink?.VersionMismatch == true,
             VMultiInstalled = vmulti?.Installed,
+            PenPointerSupported = pointer?.PenPointerSupported,
+            WindowsVersion = pointer?.VersionText ?? "",
+            PenPointerInstalled = penPointer?.Installed,
+            PenPointerVersionMismatch = penPointer?.VersionMismatch == true,
             HasDriverConflict = conflicts?.HasConflict == true,
             BlockingDriverConflict = conflicts?.Blocking == true,
             RunningElevated = elevated,
@@ -146,5 +160,6 @@ public static class HealthCollector
     }
 
     internal static bool IsDaemonDependent(ProbeId id) => id is ProbeId.DaemonVersion or ProbeId.Profiles
-        or ProbeId.ConfigurationOverrides or ProbeId.WindowsInk or ProbeId.DriverConflicts or ProbeId.MacOSAccess;
+        or ProbeId.ConfigurationOverrides or ProbeId.WindowsInk or ProbeId.PenPointer
+        or ProbeId.DriverConflicts or ProbeId.MacOSAccess;
 }

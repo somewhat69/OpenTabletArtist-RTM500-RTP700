@@ -58,14 +58,14 @@ public class PressureSliderTests
         var window = HarnessTests.Show(host);
         Dispatcher.UIThread.RunJobs();
         var view = host.GetVisualDescendants().OfType<PenDetailView>().Single();
-        view.FindControl<RadioButton>("DynamicsTab")!.IsChecked = true;
+        view.FindControl<RadioButton>("PressureTab")!.IsChecked = true;
         Dispatcher.UIThread.RunJobs();
-        Assert.Equal(softness, vm.Softness, 5);                       // the slider loaded it as it was (stored as a float)
+        Assert.Equal(softness, vm.Dynamics.Softness, 5);                       // the slider loaded it as it was (stored as a float)
 
         host.Content = new TextBlock { Text = "another page" };       // navigate away, as the shell does
         Dispatcher.UIThread.RunJobs();
 
-        Assert.Equal(softness, vm.Softness, 5);
+        Assert.Equal(softness, vm.Dynamics.Softness, 5);
         window.Close();
     }
 
@@ -73,7 +73,7 @@ public class PressureSliderTests
     {
         var view = new PenDetailView { DataContext = vm };
         var window = HarnessTests.Show(view);
-        view.FindControl<RadioButton>("DynamicsTab")!.IsChecked = true;
+        view.FindControl<RadioButton>("PressureTab")!.IsChecked = true;
         Dispatcher.UIThread.RunJobs();
         var slider = view.GetVisualDescendants().OfType<LabeledSlider>().Single(l => l.Label == "Deadzone" && l.IsEffectivelyVisible);
         return (window, view, slider);
@@ -84,12 +84,12 @@ public class PressureSliderTests
     {
         var vm = Vm(0.4);
         var (window, _, slider) = DeadzonePage(vm);
-        var before = vm.Curve;
+        var before = vm.Dynamics.Curve;
 
         slider.Value = 0.3;
         Dispatcher.UIThread.RunJobs();
 
-        Assert.Equal(before with { InputMinimum = 0.3 }, vm.Curve);
+        Assert.Equal(before with { InputMinimum = 0.3 }, vm.Dynamics.Curve);
         window.Close();
     }
 
@@ -100,7 +100,7 @@ public class PressureSliderTests
         var (window, _, slider) = DeadzonePage(vm);
         Assert.Equal(0, slider.Value);
 
-        vm.Curve = vm.Curve with { InputMinimum = 0.4, Minimum = 0.1 };   // a drag of the node, sideways and up
+        vm.Dynamics.Curve = vm.Dynamics.Curve with { InputMinimum = 0.4, Minimum = 0.1 };   // a drag of the node, sideways and up
         Dispatcher.UIThread.RunJobs();
 
         Assert.Equal(0.4, slider.Value, 5);
@@ -116,7 +116,7 @@ public class PressureSliderTests
         slider.Value = 0.1234;
         Dispatcher.UIThread.RunJobs();
 
-        Assert.Equal(0.12, vm.Deadzone, 6);
+        Assert.Equal(0.12, vm.Dynamics.Deadzone, 6);
         Assert.Equal(0.12, slider.Value, 6);
         window.Close();
     }
@@ -130,7 +130,7 @@ public class PressureSliderTests
         slider.Value = 1;
         Dispatcher.UIThread.RunJobs();
 
-        Assert.Equal(0.99, vm.Deadzone, 6);
+        Assert.Equal(0.99, vm.Dynamics.Deadzone, 6);
         Assert.Equal(0.99, slider.Value, 6);       // the slider is not left saying 1
         window.Close();
     }
@@ -139,7 +139,7 @@ public class PressureSliderTests
     public void SwappingThePenPageOut_LeavesTheDeadzoneAlone()
     {
         var vm = Vm(0);
-        vm.Curve = vm.Curve with { InputMinimum = 0.3 };
+        vm.Dynamics.Curve = vm.Dynamics.Curve with { InputMinimum = 0.3 };
         var host = new ContentControl
         {
             Content = vm,
@@ -147,13 +147,13 @@ public class PressureSliderTests
         };
         var window = HarnessTests.Show(host);
         Dispatcher.UIThread.RunJobs();
-        host.GetVisualDescendants().OfType<PenDetailView>().Single().FindControl<RadioButton>("DynamicsTab")!.IsChecked = true;
+        host.GetVisualDescendants().OfType<PenDetailView>().Single().FindControl<RadioButton>("PressureTab")!.IsChecked = true;
         Dispatcher.UIThread.RunJobs();
 
         host.Content = new TextBlock { Text = "another page" };
         Dispatcher.UIThread.RunJobs();
 
-        Assert.Equal(0.3, vm.Deadzone, 5);
+        Assert.Equal(0.3, vm.Dynamics.Deadzone, 5);
         window.Close();
     }
 
@@ -174,10 +174,10 @@ public class PressureSliderTests
         var vm = Vm(0);
         // Subscribed before the view binds, so this sees each value before the slider can answer it.
         var seen = new System.Collections.Generic.List<double>();
-        vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(vm.Softness)) seen.Add(vm.Softness); };
+        vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(vm.Dynamics.Softness)) seen.Add(vm.Dynamics.Softness); };
         var view = new PenDetailView { DataContext = vm };
         var window = HarnessTests.Show(view);
-        view.FindControl<RadioButton>("DynamicsTab")!.IsChecked = true;
+        view.FindControl<RadioButton>("PressureTab")!.IsChecked = true;
         Dispatcher.UIThread.RunJobs();
         var chart = view.GetVisualDescendants().OfType<PressureCurveChart>().Single(c => c.IsEffectivelyVisible);
 
@@ -191,7 +191,7 @@ public class PressureSliderTests
 
         // The node used to reach 0.95, which the slider then clamped to 0.9 and wrote back: the curve went out
         // to 0.95 and back on every move, and was applied to the daemon both times.
-        Assert.Equal(-direction * PressureCurveSettings.MaxSoftness, vm.Softness, 6);
+        Assert.Equal(-direction * PressureCurveSettings.MaxSoftness, vm.Dynamics.Softness, 6);
         Assert.All(seen, v => Assert.InRange(Math.Abs(v), 0, PressureCurveSettings.MaxSoftness + 1e-9));
         window.Close();
     }

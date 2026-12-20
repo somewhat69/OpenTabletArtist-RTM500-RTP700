@@ -16,19 +16,25 @@ using OpenTabletArtist.Concurrency;
 using OpenTabletArtist.Domain;
 using OpenTabletArtist.Services;
 using OtdInterop;
+using OtdHealth;
 
 namespace OpenTabletArtist.ViewModels;
 
 /// <summary>A tablet-page tab that a health-issue "Fix" can deep-link to (so the fix opens on the tab
-/// that carries it, not the default About tab). See <see cref="TabletDetailViewModel.RequestTab"/>.</summary>
+/// that carries it, not the default basics tab). See <see cref="TabletDetailViewModel.RequestTab"/>.</summary>
 public enum TabletDetailTab
 {
-    PenBehavior,
+    /// <summary>tablet › basics: movement, pressing, the pen-output method, and what the tablet is.</summary>
+    Basics,
     DisplayMapping,
-    // Pen-page pivots targeted by the artist-pen-behavior health links (#artist-pen-health).
-    PenInputs,
-    PenDynamics,
+    // The pen page's tabs, targeted by the artist-pen-behavior health links (#artist-pen-health).
+    /// <summary>pen › tip &amp; eraser.</summary>
+    PenEnds,
+    /// <summary>pen › pressure.</summary>
+    PenPressure,
+    /// <summary>pen › smoothing.</summary>
     PenSmoothing,
+    /// <summary>pen › orientation.</summary>
     PenTilt,
 }
 
@@ -39,9 +45,8 @@ public enum TabletDetailTab
 /// are "—" for legacy reports captured before the pixel-equivalent was recorded.</summary>
 public sealed record CalibrationReportRow(string Index, string Target, string Measured, string Delta, string Raw, string Samples);
 
-/// <summary>One choice in the Display Mapping tab's Rotation dropdown: the angle, and how it reads.
-/// <c>None</c> rather than "0°" because not rotating is the normal state, not a measurement.</summary>
-public sealed record RotationOption(int Degrees, string Label);
+/// <summary>One figure under the calibration results: a name that says exactly what it measures, and its value.</summary>
+public sealed record CalibrationFigure(string Label, string Value);
 
 /// <summary>
 /// View model for a single tablet's settings — the tabbed editor (Screen Mapping, Pen Switches,
@@ -53,12 +58,49 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
 {
     private static bool PreferPenPointer => OtdHealth.WindowsPenOutput.IsWindowsArm64;
 
-    private string ModePath(bool absolute, bool disableWinInk, bool? preferPenPointer = null)
+    private const string WinInkAbsoluteModePath = PenOutput.WinInkAbsoluteModePath;
+    private const string WinInkRelativeModePath = PenOutput.WinInkRelativeModePath;
+    // OTD's built-in output modes — used on macOS/Linux, where Windows Ink doesn't exist. Their type
+    // names carry "Absolute"/"Relative", so the substring detection in RefreshFromProfile recognises
+    // them exactly as it does the WinInk modes (#140).
+    private const string NativeAbsoluteModePath = "OpenTabletDriver.Desktop.Output.AbsoluteMode";
+    private const string NativeRelativeModePath = "OpenTabletDriver.Desktop.Output.RelativeMode";
+
+    // The OTD mode path for a movement direction + pen-output choice. A pen mode (pressure/tilt) is the
+    // default on Windows; the Mouse-like pressing choice (#549) — and any non-Windows host, where
+    // neither pen plugin exists — selects OTD's native output instead.
+    //
+    // Which pen mode depends on the method (docs/design/windows-pen-pointer.md): VMulti + Windows Ink has
+    // an absolute and a relative mode, but Windows Pen Pointer is absolute only, so Relative under it is
+    // OTD's native relative mode, with no pressure or tilt.
+    internal static string ModePath(bool absolute, bool disablePenOutput, PenOutputBackend backend) =>
+        ModePath(absolute, disablePenOutput, backend, OperatingSystem.IsWindows());
+
+    internal static string ModePath(bool absolute, bool disablePenOutput, PenOutputBackend backend, bool isWindows) =>
+        !isWindows || disablePenOutput
+            ? (absolute ? NativeAbsoluteModePath : NativeRelativeModePath)
+            : absolute
+                ? PenOutput.AbsoluteModePath(backend)
+                : PenOutput.RelativeModePath(backend) ?? NativeRelativeModePath;
+
+    /// <summary>The pen-output method for this tablet's next mode change: the method its current mode
+    /// belongs to, so a tablet stays on its method when its direction changes, and otherwise the platform
+    /// default (Windows Pen Pointer on ARM64, Windows Ink on x64).</summary>
+    private PenOutputBackend TabletBackend =>
+        PenOutput.BackendOf(OutputModePath) ?? (PreferPenPointer ? PenOutputBackend.PenPointer : PenOutput.DefaultBackend);
+
+    private string ModePath(bool absolute, bool disablePenOutput) =>
+        ModePath(absolute, disablePenOutput, TabletBackend);
+
+    private string ModePath(bool absolute, bool disableWinInk, bool? preferPenPointer)
     {
         bool penPointer = preferPenPointer
             ?? (PreferPenPointer || (absolute && OtdHealth.WindowsPenOutput.IsPenPointerMode(OutputModePath)));
         return OutputModePaths.PreferredMode(absolute, disableWinInk, OperatingSystem.IsWindows(), OperatingSystem.IsLinux(), penPointer);
     }
+
+    /// <summary>The Pressing choice can change something: on Windows.</summary>
+    public bool CanChoosePressMode => CanDisableWindowsInk;
 
     private Profile _profile;
     private Settings? _settings;
@@ -125,7 +167,7 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     // Opens the calibration overlay for the chosen options; the host supplies the owner window.
     // Null when calibration isn't available (the focused Pen Dynamics dialog hides Screen Mapping).
     private readonly Func<CalibrationOptions, Task>? _onCalibrate;
-    // Navigates to the CONFIGS page — the config-override card's Review button on the ABOUT tab (#467).
+    // Navigates to the CONFIGS page — the config-override card's Review button on the basics tab (#467).
     private readonly Action? _openConfigsPage;
     private readonly Func<string, string?> _readPreference;
     private readonly Action<string, string> _writePreference;
@@ -134,7 +176,6 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     private readonly Func<Task<(Settings? Settings, Profile? Profile)>>? _refreshAction;
     // Probes whether this tablet is currently detected/connected (re-checked on open and on Refresh).
     private readonly Func<bool>? _isDetectedProbe;
-    private readonly (float Width, float Height)? _tabletDigitizer;
 
     // External-change reconciliation: the same app-owned daemon can be edited by another client
     // (notably the OTD UX changing a mapping). The daemon pushes no "settings changed" event on a
@@ -142,58 +183,34 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     // calls ReconcileExternalChange. When a reload diverges from what this editor holds we adopt it
     // silently — unless the user has an unsaved edit, where we stash it and surface a banner instead
     // of discarding their in-progress change.
-    [ObservableProperty] private IReadOnlyList<DisplayInfo> _displays = [];
-    [ObservableProperty] private int? _selectedDisplayNumber;
 
-    /// <summary>How the stored display mapping relates to the connected monitors, so the tab can flag an
-    /// off-screen or custom mapping instead of silently rendering it. Recomputed via
-    /// <see cref="RefreshTabletArea"/> on every mapping/display change.</summary>
-    public DisplayMappingValidity MappingValidity => DisplayMappingApplier.ClassifyMapping(_profile, Displays);
-    public bool ShowMappingOffScreen => MappingValidity == DisplayMappingValidity.OffScreen;
-    public bool ShowMappingCustom => MappingValidity == DisplayMappingValidity.Custom;
+    // ── Mapping tab: its own editor (#751) ──
 
-    /// <summary>The stored display-output rectangle (0-based desktop coords) the screen-mapping diagram
-    /// overlays so an off-screen/custom mapping is shown, not just described. Null when there's no
-    /// Absolute area to map. Recomputed by <see cref="RefreshTabletArea"/>.</summary>
-    [ObservableProperty] private MappedOutputArea? _mappedOutput;
-    public string MappingValidityText => MappingValidity switch
-    {
-        DisplayMappingValidity.OffScreen =>
-            "This tablet's mapped area extends beyond your displays — part of the tablet maps to off-screen " +
-            "space, so the pen reaches dead zones there. Pick a display below to fix it.",
-        DisplayMappingValidity.Custom =>
-            "This tablet isn't mapped to a single whole display (a custom or multi-display area). Pick a " +
-            "display below for a standard, undistorted 1:1 setup.",
-        _ => "",
-    };
+    /// <summary>The Mapping tab's own editor (#751): the displays and the pick, the active area, its size and
+    /// rotation. Calibration, the display toggle and the pen preview read the mapping through this property.</summary>
+    public MappingEditor Mapping { get; }
 
-    // Set while the selection is moved programmatically (initial load, an adopted external change, a
-    // display hot-plug) so it isn't mistaken for a user pick and auto-applied.
-    private bool _suppressMappingApply;
-
-    // Serialize + coalesce display-pick applies (#607): ApplyDisplayAsync mutates the shared profile before
-    // awaiting the daemon RPC, so unawaited fast re-picks could complete out of order and leave the mapping
-    // diverging from the last click. "Latest wins" — the in-flight apply finishes, then only the most
-    // recently picked display is applied.
-    private readonly LatestOnlyGate _mappingApplyGate = new();
-
-    partial void OnSelectedDisplayNumberChanged(int? value)
-    {
-        // Picking a display applies immediately — consistent with every other edit on this tab, so there's
-        // no separate Apply step. No-op when it's already the mapped display, so re-selecting the current
-        // monitor doesn't needlessly re-fit the active area.
-        if (_suppressMappingApply || _applyAction == null || value == null || value == CurrentlyMappedNumber())
-            return;
-        _ = _mappingApplyGate.RunAsync(ApplyDisplayAsync);
-    }
+    private MappingEditor NewMappingEditor((float Width, float Height)? tabletDigitizer,
+        Func<IReadOnlyList<DisplayInfo>> enumerateDisplays) => new(
+        profile: () => _profile,
+        enumerateDisplays: enumerateDisplays,
+        openedDigitizer: tabletDigitizer,
+        liveDigitizer: () => _deviceData?.GetTabletDigitizer(_profile.Tablet ?? ""),
+        canApply: _applyAction != null,
+        applyChange: ApplySettingsChange,
+        noteSizeEdit: () => NoteDraftEdit(DraftGroup.Size),
+        sizeSubmitted: () => DraftSubmitted(DraftGroup.Size),
+        mappingChanged: NotifyCalibrationDisplay,
+        pickChanged: () => DisplayToggle.Refresh());
 
     partial void OnIsAbsoluteOutputModeChanged(bool value)
     {
         OnPropertyChanged(nameof(IsAbsoluteMode)); // keep the Absolute/Relative toggle in sync
-        OnPropertyChanged(nameof(SelectedMovement));
         OnPropertyChanged(nameof(CanCalibrate));   // calibration needs an Absolute mode (#127)
         OnPropertyChanged(nameof(CanRunCalibration));
         OnPropertyChanged(nameof(ShowConnectToCalibrateHint));
+        OnPropertyChanged(nameof(ShowMapToCalibrateHint));
+        NotifyCalibrationLayout();
         if (!_skipOutputModeChange && value)
             _ = SetOutputMode(ModePath(true, DisableWindowsInk));
     }
@@ -208,15 +225,30 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     /// <summary>Calibration captures live pen taps, so it additionally needs the tablet connected
     /// (#177) and a host that can open the overlay. Gates the Calibrate button so it can't be clicked
     /// into the "not detected" dead-end, and flips live as the tablet is (un)plugged.</summary>
-    public bool CanRunCalibration => CanCalibrate && IsTabletDetected && _onCalibrate != null;
+    public bool CanRunCalibration => CanCalibrate && IsTabletDetected && _onCalibrate != null && CalibrationDisplay != null;
 
     /// <summary>In an Absolute mode but the tablet isn't connected, so calibration is shown but
     /// disabled — prompt the user to connect it (#177).</summary>
     public bool ShowConnectToCalibrateHint => CanCalibrate && !IsTabletDetected;
 
+    /// <summary>The display a calibration runs on: the one this tablet is mapped to, whole. Null when it isn't mapped
+    /// to exactly one whole display.
+    /// <para>A tablet may be mapped anywhere on purpose (a pen display used as a pen tablet, or wherever the
+    /// display toggle left it), so that is never treated as a mistake. It only means there is no one display to
+    /// calibrate on: calibration is for a pen display mapped to its own screen, and the matching is done on the
+    /// mapping tab, not here.</para></summary>
+    public DisplayInfo? CalibrationDisplay => Mapping.MappedDisplay;
+
+    /// <summary>In an Absolute mode and connected, but not mapped to one whole display: say so, and offer the
+    /// mapping tab, in place of a Calibrate that would have no display to run on.</summary>
+    public bool ShowMapToCalibrateHint => CanCalibrate && IsTabletDetected && CalibrationDisplay == null;
+
+    [RelayCommand]
+    private void OpenMappingTab() => RequestTab(TabletDetailTab.DisplayMapping);
+
     /// <summary>Which display the calibration overlay opens on — the tablet's currently-mapped display —
     /// so the user knows which screen to watch. Recomputed whenever the mapping/displays change (via
-    /// <see cref="RefreshTabletArea"/>).</summary>
+    /// <see cref="MappingEditor.Refresh"/>).</summary>
     public string CalibrationDisplayText
     {
         get
@@ -224,9 +256,10 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
             // Reads under the state line, so it says which display this calibration BELONGS to once one
             // exists, and where the overlay will appear when one doesn't. "Calibration opens on: …" was
             // right beneath a Start button and wrong beneath "Calibrated · 9 points" (#cal-state-first).
-            var mapped = DisplayMappingApplier.CurrentlyMapped(_profile, Displays);
-            var where = mapped != null ? $"Display {mapped.Number} ({mapped.Name})" : "your tablet's mapped display";
-            return HasCalibration ? $"For {where}" : $"The calibration screen opens on {where}";
+            // Unmapped, it says nothing: the hint under the divider says what to do instead.
+            if (CalibrationDisplay is not { } mapped) return "";
+            var where = $"Display {mapped.Number} ({mapped.Name})";
+            return HasCalibration ? $"For {where}" : $"Calibrates on {where}, the display this tablet is mapped to.";
         }
     }
 
@@ -292,15 +325,79 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         CalibrationModeChoices.FirstOrDefault(c => c.Points == StoredCalibrationPoints)
         ?? CalibrationModeChoices[0];
 
-    /// <summary>The recorded taps that carry a pixel-equivalent, for the error map. Empty for a legacy
-    /// capture, which has no measured position to draw against its target.</summary>
-    [ObservableProperty] private IReadOnlyList<CalibrationReportPoint> _calibrationErrorPoints = [];
+    // ── The tab's layout: a ribbon of state and actions, the drawing below it as large as fits, the figures
+    // beside it (#cal-ribbon). Where there is nothing to draw, the drawing's place keeps a rectangle in the
+    // tablet's own shape, and the words inside it say what is missing — so the page never collapses to a line
+    // of text and then jumps when a calibration arrives.
 
-    /// <summary>There are points to draw — gates the whole map block.</summary>
-    [ObservableProperty] private bool _hasCalibrationErrorMap;
+    /// <summary>The drawing shows: an Absolute mode and a calibration with points to draw. A calibration keeps its
+    /// drawing when the tablet is unplugged or mapped elsewhere; those are said in the notice row instead.</summary>
+    public bool ShowCalibrationDrawing => CanCalibrate && CalibrationResults.HasCalibrationErrorMap;
 
-    /// <summary>The map's caption: typical and worst, never one figure on its own.</summary>
-    [ObservableProperty] private string _calibrationErrorSummary = "";
+    /// <summary>The rectangle with words in it, in the drawing's place.</summary>
+    public bool ShowCalibrationEmpty => !ShowCalibrationDrawing;
+
+    /// <summary>What the empty rectangle says, the first thing missing first: Absolute mode, then a connected
+    /// tablet, then one whole display, then a calibration.</summary>
+    public string CalibrationEmptyTitle =>
+        !CanCalibrate ? "Not in Absolute mode"
+        : !IsTabletDetected ? "Tablet not connected"
+        : CalibrationDisplay == null ? "No display to calibrate on"
+        : !HasCalibration ? "Not calibrated"
+        : "Nothing to draw";
+
+    public string CalibrationEmptyText =>
+        !CanCalibrate ? "Calibration is available in Absolute mode."
+        : !IsTabletDetected ? "Connect this tablet to calibrate."
+        : CalibrationDisplay == null ? MapToCalibrateText
+        : !HasCalibration ? "Nothing is wrong — most tablets never need this. Calibrate if the pointer sits away from the pen nib."
+        // A legacy capture: calibrated, but its taps recorded no screen position to draw.
+        : "This calibration was saved without the tap positions the drawing needs. Repeat it to see them.";
+
+    /// <summary>Not mapped to one whole display: the rectangle offers the mapping tab.</summary>
+    public bool ShowCalibrationEmptyOpenMapping => ShowCalibrationEmpty && ShowMapToCalibrateHint;
+
+    /// <summary>Said where there is no one display to calibrate on. Plain, not a warning: mapping elsewhere is
+    /// often deliberate.</summary>
+    public const string MapToCalibrateText =
+        "This tablet isn't mapped to one whole display, so there's no display to calibrate on. Map it to the display you want to calibrate, usually the pen display's own screen.";
+
+    /// <summary>The row under the ribbon, for a calibration whose drawing stays but which can't be repeated now:
+    /// the tablet is mapped elsewhere, or unplugged.</summary>
+    public bool ShowCalibrationMappingNotice => ShowCalibrationDrawing && ShowMapToCalibrateHint;
+    public bool ShowCalibrationConnectNotice => ShowCalibrationDrawing && ShowConnectToCalibrateHint;
+
+    /// <summary>The empty rectangle's shape: the tablet's own surface, turned as the tablet is. 16:10 until the
+    /// digitizer's size is known.</summary>
+    public Avalonia.Size CalibrationTabletShape =>
+        Mapping.TabletArea is { FullWidth: > 0, FullHeight: > 0 } a
+            ? (Mapping.TabletRotation is 90 or 270 ? new(a.FullHeight, a.FullWidth) : new(a.FullWidth, a.FullHeight))
+            : new(16, 10);
+
+    /// <summary>The tilt checkbox: for a capture that recorded tilt, and (disabled) in the empty state, so the
+    /// column keeps its shape.</summary>
+    public bool ShowCalibrationTiltOption => CalibrationResults.HasCalibrationTilt || !ShowCalibrationDrawing;
+
+    /// <summary>Turn off / Turn on, and the line saying a new calibration replaces this one only when it finishes:
+    /// for a stored calibration, in an Absolute mode. In Relative mode the ribbon keeps only its state line.</summary>
+    public bool CanToggleCalibration => HasCalibration && CanCalibrate;
+
+    /// <summary>The ribbon's display line, under the state.</summary>
+    public bool ShowCalibrationDisplayText => CanCalibrate && CalibrationDisplay != null;
+
+    private void NotifyCalibrationLayout()
+    {
+        OnPropertyChanged(nameof(CanToggleCalibration));
+        OnPropertyChanged(nameof(ShowCalibrationDisplayText));
+        OnPropertyChanged(nameof(ShowCalibrationDrawing));
+        OnPropertyChanged(nameof(ShowCalibrationEmpty));
+        OnPropertyChanged(nameof(CalibrationEmptyTitle));
+        OnPropertyChanged(nameof(CalibrationEmptyText));
+        OnPropertyChanged(nameof(ShowCalibrationEmptyOpenMapping));
+        OnPropertyChanged(nameof(ShowCalibrationMappingNotice));
+        OnPropertyChanged(nameof(ShowCalibrationConnectNotice));
+        OnPropertyChanged(nameof(ShowCalibrationTiltOption));
+    }
 
     /// <summary>Flip the stored correction on or off. Was a two-way-bound ToggleSwitch; it is a button
     /// now so the state line can say what pressing it does ("Turn off" / "Turn on") rather than leaving
@@ -345,7 +442,11 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     private bool _refreshingCalibration;
 
     public bool CanClearCalibration => HasCalibration && _applyAction != null;
-    partial void OnHasCalibrationChanged(bool value) => OnPropertyChanged(nameof(CanClearCalibration));
+    partial void OnHasCalibrationChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanClearCalibration));
+        NotifyCalibrationLayout();
+    }
 
     partial void OnCalibrationEnabledChanged(bool value)
     {
@@ -361,23 +462,6 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         await ApplySettingsChange(p => CalibrationProfile.Write(_settings, p.Tablet ?? "", cal with { Enabled = enabled }));
     }
 
-    // Positional report of the recorded points from the current calibration (#460). Shown as a card on
-    // the Calibration tab whenever a calibration with stored points is active.
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanExportCalibration))]
-    private bool _hasCalibrationReport;
-    [ObservableProperty] private string _calibrationReportSummary = "";
-    // Fit quality derived from the recorded taps (#461): the pre-calibration pointing error, and a
-    // warning when one tap looks like a misfire.
-    [ObservableProperty] private bool _hasCalibrationFit;
-    [ObservableProperty] private string _calibrationFitText = "";
-    [ObservableProperty] private bool _hasCalibrationFitWarning;
-    [ObservableProperty] private string _calibrationFitWarning = "";
-    // Average pen tilt across the taps (#481) — surfaced so the natural drawing angle is visible.
-    [ObservableProperty] private bool _hasCalibrationTilt;
-    [ObservableProperty] private string _calibrationTiltText = "";
-    public ObservableCollection<CalibrationReportRow> CalibrationReportRows { get; } = new();
-
     private void RefreshCalibrationStatus()
     {
         _refreshingCalibration = true;
@@ -388,128 +472,35 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
             CalibrationStale = CalibrationProfile.IsStale(cal, CurrentMappingFingerprint());
             CalibrationEnabled = cal is { Enabled: true };
 
-            static string ModeLabel(CalibrationProfile.CalibrationData c) => c.Model switch
-            {
-                CalibrationProfile.CalibrationModel.Homography => "4 point (perspective)", // older stores
-                CalibrationProfile.CalibrationModel.Grid => $"{(c.Grid?.Cols ?? 0) * (c.Grid?.Rows ?? 0)} point",
-                _ => "4 point", // least-squares affine — the current 4-point model (#483)
-            };
+            static string ModeLabel(CalibrationProfile.CalibrationData c) =>
+                c.Model == CalibrationProfile.CalibrationModel.Homography
+                    ? "4 point (perspective)" // older stores
+                    : $"{CalibrationProfile.PointCount(c)} point";
             CalibrationStatusText = cal == null ? "Not calibrated"
                 : CalibrationEnabled ? $"Calibrated — {ModeLabel(cal)}"
                 : $"Calibration off — {ModeLabel(cal)}";
 
             // "In use" badges reflect the active correction, so nothing is "in use" while it's off.
-            CurrentCalibrationPoints = !CalibrationEnabled || cal == null ? 0 : PointsOf(cal);
+            CurrentCalibrationPoints = !CalibrationEnabled || cal == null ? 0 : CalibrationProfile.PointCount(cal);
             // The state line and the named action describe what is STORED, which survives turning the
             // correction off — that is the whole point of being able to turn it off.
-            StoredCalibrationPoints = cal == null ? 0 : PointsOf(cal);
-
-            static int PointsOf(CalibrationProfile.CalibrationData c) => c.Model switch
-            {
-                CalibrationProfile.CalibrationModel.Homography => 4,
-                CalibrationProfile.CalibrationModel.Grid => (c.Grid?.Cols ?? 0) * (c.Grid?.Rows ?? 0),
-                _ => 4,
-            };
+            StoredCalibrationPoints = cal == null ? 0 : CalibrationProfile.PointCount(cal);
             // The report describes the stored capture — show it whether the correction is on or off.
-            UpdateCalibrationReport(cal?.Report);
+            ShowCalibrationReport(cal?.Report);
         }
         finally { _refreshingCalibration = false; }
     }
 
-    // Rebuild the report rows from the calibration's stored points (#460), or clear them if none.
-    private void UpdateCalibrationReport(CalibrationReport? report)
+    /// <summary>The calibration's results (#751): the report, its figures and the drawing's points. The Calibration
+    /// tab's results and the report dialog bind through this property.</summary>
+    public CalibrationResults CalibrationResults { get; } = new();
+
+    // Show a report, then tell what depends on it: the tab's layout and Export.
+    private void ShowCalibrationReport(CalibrationReport? report)
     {
-        CalibrationReportRows.Clear();
-        CalibrationFitText = "";
-        CalibrationFitWarning = "";
-        HasCalibrationFit = false;
-        HasCalibrationFitWarning = false;
-        CalibrationTiltText = "";
-        HasCalibrationTilt = false;
-        CalibrationErrorPoints = System.Array.Empty<CalibrationReportPoint>();
-        HasCalibrationErrorMap = false;
-        CalibrationErrorSummary = "";
-        if (report is null || report.Points.Count == 0)
-        {
-            HasCalibrationReport = false;
-            CalibrationReportSummary = "";
-            return;
-        }
-
-        // The map draws target -> measured per point, so it needs the points that recorded a
-        // pixel-equivalent; legacy captures stored NaN there and simply have no map.
-        var mappable = report.Points.Where(p => !float.IsNaN(p.MeasuredX) && !float.IsNaN(p.MeasuredY)).ToList();
-        CalibrationErrorPoints = mappable;
-        HasCalibrationErrorMap = mappable.Count > 0;
-        for (int i = 0; i < report.Points.Count; i++)
-        {
-            var p = report.Points[i];
-            bool hasPx = !float.IsNaN(p.MeasuredX) && !float.IsNaN(p.MeasuredY);
-            // Δ is the signed per-axis offset (measured − target) so its direction is visible, e.g. "-7, 3".
-            string delta = hasPx
-                ? $"{(int)MathF.Round(p.MeasuredX - p.TargetX)}, {(int)MathF.Round(p.MeasuredY - p.TargetY)}"
-                : "—";
-            CalibrationReportRows.Add(new CalibrationReportRow(
-                (i + 1).ToString(),
-                $"{p.TargetX:0}×{p.TargetY:0}",
-                hasPx ? $"{p.MeasuredX:0}×{p.MeasuredY:0}" : "—",
-                delta,
-                $"{p.RawX:0}, {p.RawY:0}",
-                p.Samples.ToString()));
-        }
-        CalibrationReportSummary = $"{report.DisplayName} · captured {report.CapturedAt}";
-        HasCalibrationReport = true;
-
-        // Fit quality: the pre-calibration pointing error the taps recorded (#461). A single outlier tap
-        // is flagged as a likely misfire — the practical "this capture looks off" signal.
-        if (report.ComputeFit() is { } fit)
-        {
-            CalibrationFitText = $"Pointing error corrected: {fit.RmsErrorPx:0} px RMS · up to {fit.MaxErrorPx:0} px";
-            // The map's caption, deliberately in the plural. A single average is the thing the map exists
-            // to replace — the drift usually grows toward one corner, and "typical" alone hides that.
-            CalibrationErrorSummary = $"Typical {fit.RmsErrorPx:0} px · worst {fit.MaxErrorPx:0} px";
-            HasCalibrationFit = true;
-            if (fit.HasOutlier && fit.OutlierIndex < report.Points.Count)
-            {
-                CalibrationFitWarning =
-                    $"Point {fit.OutlierIndex + 1} stands out ({report.Points[fit.OutlierIndex].ErrorPx:0} px) — " +
-                    "that tap may have missed the target; consider redoing the calibration.";
-                HasCalibrationFitWarning = true;
-            }
-        }
-
-        // Natural pen tilt across the taps (#481). Absent when the tablet doesn't report tilt.
-        if (report.ComputeTilt() is { } tilt)
-        {
-            CalibrationTiltText =
-                $"Pen tilt while calibrating: {tilt.AltitudeDeg:0}° from the surface, leaning {Compass(tilt.AzimuthDeg)}.";
-            HasCalibrationTilt = true;
-        }
-    }
-
-    // Azimuth (0° = +X / right, increasing toward +Y / down) → a rough compass word for the readout.
-    private static string Compass(float azimuthDeg)
-    {
-        string[] dirs = { "right", "down-right", "down", "down-left", "left", "up-left", "up", "up-right" };
-        int idx = (int)MathF.Round(azimuthDeg / 45f) & 7;
-        return dirs[idx];
-    }
-
-    /// <summary>Copy the calibration report as tab-separated text for sharing / debugging (#460).</summary>
-    [RelayCommand]
-    private void CopyCalibrationReport()
-    {
-        if (!HasCalibrationReport) return;
-        var sb = new System.Text.StringBuilder();
-        sb.AppendLine($"Calibration report — {CalibrationReportSummary}");
-        sb.AppendLine("#\tTarget (px)\tMeasured (px)\tΔ (px)\tMeasured raw (tablet)\tSamples");
-        foreach (var r in CalibrationReportRows)
-            sb.Append(r.Index).Append('\t').Append(r.Target).Append('\t').Append(r.Measured).Append('\t')
-              .Append(r.Delta).Append('\t').Append(r.Raw).Append('\t').Append(r.Samples).Append('\n');
-        if (HasCalibrationFit) sb.Append('\n').AppendLine(CalibrationFitText);
-        if (HasCalibrationFitWarning) sb.AppendLine(CalibrationFitWarning);
-        if (HasCalibrationTilt) sb.AppendLine(CalibrationTiltText);
-        ClipboardText.TrySet(sb.ToString());
+        CalibrationResults.Show(report);
+        NotifyCalibrationLayout();
+        OnPropertyChanged(nameof(CanExportCalibration));
     }
 
     /// <summary>Remove the calibration filter, returning the pointer to its uncorrected default.</summary>
@@ -522,7 +513,7 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     private string? CurrentMappingFingerprint()
     {
         var abs = _profile.AbsoluteModeSettings;
-        if (abs?.Tablet is not { } t || abs.Display is not { } d || CurrentlyMappedNumber() is not { } num)
+        if (abs?.Tablet is not { } t || abs.Display is not { } d || Mapping.MappedDisplay?.Number is not { } num)
             return null;
         var input = new MappingArea(t.X, t.Y, t.Width, t.Height, t.Rotation);
         var output = new MappingArea(d.X, d.Y, d.Width, d.Height);
@@ -542,7 +533,7 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     public bool HasCaptureStatus => !string.IsNullOrEmpty(CaptureStatus);
 
     /// <summary>Export is only offered when there's a calibration with recorded taps to save.</summary>
-    public bool CanExportCalibration => HasCalibrationReport;
+    public bool CanExportCalibration => CalibrationResults.HasCalibrationReport;
 
     /// <summary>A default file name for the export dialog: <c>calibration-{N}point-{tablet}-{stamp}.json</c>.</summary>
     public string SuggestedCaptureFileName
@@ -613,7 +604,7 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         if (_deviceData?.GetDigitizerSpec(_profile.Tablet ?? "") is not { } digi)
         { error = $"Couldn't read {TabletName}'s digitizer spec."; return false; }
 
-        if (DisplayMappingApplier.CurrentlyMapped(_profile, Displays) is not { } display)
+        if (Mapping.MappedDisplay is not { } display)
         { error = "Couldn't match the mapped area to a connected display."; return false; }
 
         var input = new MappingArea(t.X, t.Y, t.Width, t.Height, t.Rotation);
@@ -642,21 +633,8 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     /// selection is now command-driven and the checked state is display-only.</summary>
     public bool IsAbsoluteMode => IsAbsoluteOutputMode;
 
-    /// <summary>One entry in a rich dropdown on the pen page: a short title plus the line that explains it.
-    /// <see cref="Key"/> is the argument the matching Select… command takes.</summary>
+    /// <summary>One entry in a rich dropdown: kept for tests and legacy bindings while the UI uses ChoiceCardViewModel.</summary>
     public sealed record ChoiceOption(string Key, string Title, string Description);
-
-    public ChoiceOption[] MovementOptions { get; } =
-    [
-        new("absolute", "Normal (Absolute)", "The pen maps 1:1 to the screen — good for artists."),
-        new("relative", "Mouse-like (Relative)", "The pen moves the cursor like a mouse — often used with games."),
-    ];
-
-    public ChoiceOption[] PressModeOptions { get; } =
-    [
-        new("pen", "Presses normally", "Works like an artist would expect, with pressure sensitivity and tilt"),
-        new("mouse", "Presses like a mouse", "No pressure sensitivity or tilt"),
-    ];
 
     public ChoiceOption[] PenOutputOptions { get; } =
     [
@@ -664,41 +642,11 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         new("penpointer", "Windows Pen Pointer", "Driverless Windows pointer API; enables Barrel Rotation (Absolute only)."),
     ];
 
-    /// <summary>The Movement dropdown's selection. Derived from the profile, and the setter only forwards a
-    /// real pick to <see cref="SelectMovementCommand"/> — which no-ops when the mode is already there, so
-    /// the ComboBox echoing the getter back on a reload cannot start an apply↔reload loop.</summary>
-    public ChoiceOption SelectedMovement
-    {
-        get => MovementOptions[IsAbsoluteMode ? 0 : 1];
-        set
-        {
-            if (value == null) return;
-            SelectMovementCommand.Execute(value.Key);
-            OnPropertyChanged(); // snap back to the profile's mode if the change did not apply
-        }
-    }
-
-    /// <summary>The Pressing dropdown's selection — same shape as <see cref="SelectedMovement"/>.</summary>
-    public ChoiceOption SelectedPressMode
-    {
-        get => PressModeOptions[DisableWindowsInk ? 1 : 0];
-        set
-        {
-            if (value == null) return;
-            SelectPressModeCommand.Execute(value.Key);
-            OnPropertyChanged();
-        }
-    }
-
-    /// <summary>True on Windows x64 when pressing normally, so the user can choose between Windows Ink (VMulti)
-    /// and driverless Windows Pen Pointer per tablet. Hidden on Windows ARM64 (Pen Pointer only) and off Windows.</summary>
     public bool CanChoosePenOutput => OperatingSystem.IsWindows() && !PreferPenPointer && PressureAndTiltAvailable;
-
     public bool IsPenPointerOutputMode => OtdHealth.WindowsPenOutput.IsPenPointerMode(OutputModePath);
     public bool CanSwitchToPenPointer => CanChoosePenOutput && !IsPenPointerOutputMode;
     public bool CanSwitchToWinInk => CanChoosePenOutput && IsPenPointerOutputMode;
 
-    /// <summary>The Pen output dropdown's selection (Windows Ink vs Windows Pen Pointer on x64).</summary>
     public ChoiceOption SelectedPenOutput
     {
         get => PenOutputOptions[OtdHealth.WindowsPenOutput.IsPenPointerMode(OutputModePath) ? 1 : 0];
@@ -718,7 +666,6 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         bool wantAbsolute = wantPenPointer || IsAbsoluteOutputMode;
         _ = SetOutputMode(ModePath(wantAbsolute, disableWinInk: false, preferPenPointer: wantPenPointer));
     }
-
     /// <summary>User picked a Movement card (Absolute / Relative). Fires only on a real click — unlike a
     /// TwoWay IsChecked binding, which the RadioButton group re-triggers on every reload.</summary>
     [RelayCommand]
@@ -731,7 +678,9 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         // Windows behaviour change from the output-mode generalisation (#140 / the #510 review). Only a
         // genuine direction change applies the platform-preferred mode.
         if (wantAbsolute ? IsAbsoluteOutputMode : IsRelativeOutputMode) return;
-        // Preserve the current Windows-Ink choice when switching direction (#549).
+        // Preserve the current pen-output choice when switching direction (#549). Windows Pen Pointer has
+        // no relative mode, so Relative under it is OTD's plain relative mode, which has no method; the
+        // output tab says so, and the default method applies when pen mode comes back.
         _ = SetOutputMode(ModePath(wantAbsolute, DisableWindowsInk));
     }
 
@@ -741,11 +690,11 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         if (OutputModePath.Equals(path, StringComparison.OrdinalIgnoreCase)) return;
 
         // Record the Windows-Ink opt-out BEFORE applying, not after. The apply triggers a daemon reload
-        // whose WindowsInkAutoSetup re-enables Windows Ink on every detected tablet that isn't opted out
-        // (Services/WindowsInkAutoSetup). If the flag is set only after the await, that reconcile races in
+        // whose PenOutputAutoSetup re-enables a pen mode on every detected tablet that isn't opted out
+        // (Services/PenOutputAutoSetup). If the flag is set only after the await, that reconcile races in
         // first, sees this tablet as still-not-opted-out, and flips it back to Windows Ink — so "Don't use
         // Windows Ink" would switch on for a moment then immediately revert (#winink-revert).
-        if (OutputModePaths.IsWindowsPenOutput(path))
+        if (PenOutput.IsPenOutput(path))
             WinInkAutoOptOut.Clear(_profile.Tablet);
         else
             WinInkAutoOptOut.OptOut(_profile.Tablet);
@@ -811,10 +760,22 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     public bool RotationAvailable => RotationNote.Length == 0;
 
     /// <summary>Why the orientation tab's rotation choice is greyed out, or empty when it isn't.</summary>
-    public string RotationNote => RotationNoteFor(OutputModePath, OperatingSystem.IsWindows(), TabletSupportsRotation);
+    public string RotationNote => RotationNoteFor(PenMethod, OperatingSystem.IsWindows(), TabletSupportsRotation);
 
-    /// <summary>The rule behind <see cref="RotationNote"/>, pure so it can be tested. Off Windows nothing is
-    /// said about Windows Ink: OTD's own output decides there, while hardware without a rotation sensor still disables it.</summary>
+    internal static string RotationNoteFor(PenOutputBackend? method, bool onWindows, bool tabletSupportsRotation = true)
+    {
+        if (onWindows)
+        {
+            if (method == null)
+                return "The output mode is set to make the pen press like a mouse. Only Windows Pen Pointer supports rotation.";
+            if (!PenOutput.SendsRotation(method.Value))
+                return "The output mode is set to Windows Ink. Only Windows Pen Pointer supports rotation.";
+        }
+        return tabletSupportsRotation
+            ? ""
+            : "This tablet's pen doesn't support barrel rotation.";
+    }
+
     internal static string RotationNoteFor(string? outputModePath, bool onWindows, bool tabletSupportsRotation = true)
     {
         if (onWindows)
@@ -840,7 +801,6 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(RotationAvailable));
         OnPropertyChanged(nameof(RotationNote));
         OnPropertyChanged(nameof(PressureDisabledNote));
-        OnPropertyChanged(nameof(SelectedPressMode));
         if (_skipOutputModeChange || !OperatingSystem.IsWindows()) return;
         _ = SetOutputMode(ModePath(IsAbsoluteOutputMode, value));
     }
@@ -868,7 +828,8 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         Func<AuxBinding, string, BindingEditorOptions, Task<AuxBinding?>>? editBinding = null,
         Action? openConfigsPage = null,
         Func<string, string?>? readPreference = null,
-        Action<string, string>? writePreference = null)
+        Action<string, string>? writePreference = null,
+        Func<IReadOnlyList<DisplayInfo>>? displays = null)
     {
         _profile = profile;
         _settings = settings;
@@ -882,22 +843,28 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         _editBinding = editBinding;
         _refreshAction = refreshAction;
         _isDetectedProbe = isDetected;
-        _tabletDigitizer = tabletDigitizer;
         _deviceData = deviceData;
         _forgetAction = forgetAction;
         _onCalibrate = onCalibrate;
         _openConfigsPage = openConfigsPage;
         _readPreference = readPreference ?? AppSettings.Get;
         _writePreference = writePreference ?? AppSettings.Set;
+        // The connected displays come from the OS by default, and from a fixed list in tests. Passed in rather than
+        // read from DisplayEnumerator by the editor, so a test that builds this one neither reads the machine's
+        // monitors nor races a test that has a fake installed on that global (#729, #751).
+        Mapping = NewMappingEditor(tabletDigitizer, displays ?? DisplayEnumerator.Enumerate);
+        HoverLimit = NewHoverLimitEditor();
+        WheelBindings = NewWheelBindingsEditor();
+        Dynamics = NewPenDynamicsEditor();
 
         if (penInput != null)
         {
             _penInput = new DaemonPenInputSource(penInput, AcceptDeviceReportForThisTablet);
             _penInput.Sample += OnPenSample;
             _penInput.AuxButtons += OnAuxButtons;
-            _penInput.WheelButtons += OnWheelButtons;
-            _penInput.WheelPositions += OnWheelPositions;
-            _penInput.WheelDeltas += OnWheelDeltas;
+            _penInput.WheelButtons += WheelBindings.OnWheelButtons;
+            _penInput.WheelPositions += WheelBindings.OnWheelPositions;
+            _penInput.WheelDeltas += WheelBindings.OnWheelDeltas;
         }
 
         // Live-refresh the detection banner + tablet-dependent actions as tablets connect/disconnect
@@ -910,25 +877,43 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
 
         // Show/hide the developer-only Filters/JSON tabs live as their Developer-tab toggles change.
         DeveloperSettings.Instance.PropertyChanged += OnDeveloperSettingsChanged;
+        UnitsSettings.Changed += OnUnitsChanged;
 
         TabletName = profile.Tablet ?? "Unknown Tablet";
         HasAreaMapping = profile.AbsoluteModeSettings != null;
+        DisplayToggle = NewDisplayToggleEditor(); // after TabletName, before the displays are first read
 
-        Displays = DisplayEnumerator.Enumerate();
+        Mapping.ReadDisplays();
         LoadAuxEnabledState();
-        LoadWheelEnabledState();
+        WheelBindings.LoadEnabledState(); // before the first reload: suspended rows show the stash
         RefreshFromProfile();
         RefreshDetectionStatus();
         RefreshConfigOverride();
-        // Highlight the display the tablet is currently mapped to (else the primary). Suppress auto-apply
-        // for this initial, programmatic selection so opening the page doesn't re-apply the mapping.
-        _suppressMappingApply = true;
-        SelectedDisplayNumber = DefaultSelectedDisplay();
-        _suppressMappingApply = false;
+        Mapping.SelectMappedDisplay(); // highlights it; opening the page applies nothing
     }
 
-    /// <summary>Show the JSON tab — the raw settings JSON, hidden unless enabled on Advanced → Developer.</summary>
+    // The tablet page's developer tabs, hidden unless turned on under app › dev. They are here because each one
+    // shows this tablet's data (#1127).
+    /// <summary>Show the JSON tab: the raw settings JSON.</summary>
     public bool ShowJsonTab => DeveloperSettings.Instance.ShowJsonTab;
+    /// <summary>Show the FILTERS tab: this tablet's filters, in the order its profile lists them (see FiltersView for how that orders them).</summary>
+    public bool ShowFiltersTab => DeveloperSettings.Instance.ShowFiltersTab;
+    /// <summary>Show the DIAGNOSTICS tab: the live reports from this tablet's pen.</summary>
+    public bool ShowDiagnosticsTab => DeveloperSettings.Instance.ShowDiagnosticsTab && Diagnostics != null;
+
+    /// <summary>The live report viewer. The shell has one and shares it between tablets, since the driver has one
+    /// stream; it follows the active tablet. Null in the tray's dialog, which has no tabs.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowDiagnosticsTab))]
+    private DiagnosticsViewModel? _diagnostics;
+
+    /// <summary>This tablet's filters, rebuilt whenever its settings are read or written.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFilters))]
+    private IReadOnlyList<FilterCardViewModel> _filters = [];
+
+    public bool HasFilters => Filters.Count > 0;
+
     /// <summary>Show the "Cut below input minimum" dead-zone checkbox in Pressure Dynamics — hidden unless
     /// re-enabled on the Developer tab (#569).</summary>
     public bool ShowCutBelowMinimum => DeveloperSettings.Instance.ShowCutBelowMinimum;
@@ -936,6 +921,8 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     private void OnDeveloperSettingsChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(DeveloperSettings.ShowJsonTab)) OnPropertyChanged(nameof(ShowJsonTab));
+        else if (e.PropertyName == nameof(DeveloperSettings.ShowFiltersTab)) OnPropertyChanged(nameof(ShowFiltersTab));
+        else if (e.PropertyName == nameof(DeveloperSettings.ShowDiagnosticsTab)) OnPropertyChanged(nameof(ShowDiagnosticsTab));
         else if (e.PropertyName == nameof(DeveloperSettings.ShowCutBelowMinimum)) OnPropertyChanged(nameof(ShowCutBelowMinimum));
     }
 
@@ -950,7 +937,11 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         _readPreference = _ => null;
         _writePreference = (_, _) => { };
         TabletName = "Design Tablet";
-        Displays = [];
+        Mapping = NewMappingEditor(null, () => []);
+        DisplayToggle = NewDisplayToggleEditor();
+        HoverLimit = NewHoverLimitEditor();
+        WheelBindings = NewWheelBindingsEditor();
+        Dynamics = NewPenDynamicsEditor();
     }
 
     private static string? GetPluginFriendlyName(string? path) =>
@@ -983,6 +974,8 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         // Tablet-dependent actions follow the live detection state (#177).
         OnPropertyChanged(nameof(CanRunCalibration));
         OnPropertyChanged(nameof(ShowConnectToCalibrateHint));
+        OnPropertyChanged(nameof(ShowMapToCalibrateHint));
+        NotifyCalibrationLayout();
     }
 
     /// <summary>Re-evaluate the detection banner + tablet-dependent actions from the current session
@@ -995,7 +988,7 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         DetectionDetail = IsTabletDetected ? "" : "Not currently detected — showing this tablet's saved settings.";
         // Detection changing is exactly when the digitizer specs (dis)appear, so recompute the active
         // area too. This self-heals "Active-area details aren't available" on reconnect — no restart.
-        RefreshTabletArea();
+        Mapping.Refresh();
         RefreshAbout(); // the ABOUT facts come from the same specs, so recover them on reconnect too
         OnPropertyChanged(nameof(TabletSupportsRotation));
         OnPropertyChanged(nameof(RotationNote));
@@ -1014,14 +1007,14 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     public string WheelTabTitle => TabletUsesTouchStrip ? "Touch Strip" : "Wheels";
     public string WheelAboutHeading => TabletUsesTouchStrip ? "About Touch Strip" : "About Wheels";
 
-    /// <summary>Rebuild the ABOUT tab's fact lists from the tablet's live specs (empty when not detected).</summary>
+    /// <summary>Rebuild the basics tab's fact lists from the tablet's live specs (empty when not detected).</summary>
     private void RefreshAbout()
     {
         var info = _deviceData != null ? TabletAboutInfo.From(_deviceData.Tablets, TabletName) : null;
         TabletFacts = info != null ? TabletAboutFacts.BuildFacts(info) : System.Array.Empty<TabletFact>();
-        ActiveAreaFacts = info != null ? TabletAboutFacts.BuildActiveAreaFacts(info) : System.Array.Empty<TabletFact>();
-        TabletFeatures = info != null ? TabletAboutFacts.BuildFeatures(info) : System.Array.Empty<TabletFact>();
-        SetAboutDiagram(info);
+        ActiveAreaFacts = info != null ? TabletAboutFacts.BuildActiveAreaFacts(info, UnitsSettings.Current) : System.Array.Empty<TabletFact>();
+        TabletFeatures = info != null ? TabletAboutFacts.BuildFeatures(info, UnitsSettings.Current) : System.Array.Empty<TabletFact>();
+        ShowActiveArea(info, UnitsSettings.Current);
     }
 
     // ── ABOUT tab's active-area diagram ─────────────────────────────────────────────────────────────
@@ -1031,7 +1024,7 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
 
     /// <summary>Longest edge of the drawing, in DIPs. The rectangle is scaled to fit this box on its longer
     /// side, so a wide tablet and a squarer one are drawn at comparable visual weight.</summary>
-    private const double AboutDiagramMax = 232;
+    private const double AboutDiagramMax = 140;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasAboutDiagram))]
@@ -1056,7 +1049,7 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     /// <summary>Only drawn when the tablet is detected and reports a sane active area.</summary>
     public bool HasAboutDiagram => AboutDiagramWidth > 0;
 
-    private void SetAboutDiagram(TabletAboutInfo? a)
+    internal void ShowActiveArea(TabletAboutInfo? a, MeasurementUnits units)
     {
         if (a is null || a.WidthMm <= 0 || a.HeightMm <= 0)
         {
@@ -1071,12 +1064,12 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         AboutDiagramHeight = System.Math.Round(a.HeightMm * scale);
 
         double diag = System.Math.Sqrt(a.WidthMm * a.WidthMm + a.HeightMm * a.HeightMm);
-        AboutDiagramWidthLabel = $"{a.WidthMm:0.#} mm";
-        AboutDiagramHeightLabel = $"{a.HeightMm:0.#} mm";
-        AboutDiagramDiagonalLabel = $"{diag:0.#} mm";
+        AboutDiagramWidthLabel = TabletAboutInfo.FormatLength(a.WidthMm, units);
+        AboutDiagramHeightLabel = TabletAboutInfo.FormatLength(a.HeightMm, units);
+        AboutDiagramDiagonalLabel = TabletAboutInfo.FormatLength(diag, units);
     }
 
-    /// <summary>The tablet's core spec read-out for the ABOUT tab's SPECIFICATIONS card (identity + active
+    /// <summary>The tablet's core spec read-out for the basics tab's SPECIFICATIONS card (identity + active
     /// area size / diagonal / aspect ratio). Each row is included only when known.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasTabletFacts))]
@@ -1092,7 +1085,7 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
 
     public bool HasActiveAreaFacts => ActiveAreaFacts.Count > 0;
 
-    /// <summary>The tablet's capability read-out for the ABOUT tab's FEATURES card — everything after the
+    /// <summary>The tablet's capability read-out for the basics tab's FEATURES card — everything after the
     /// active-area aspect ratio (resolution, pressure, buttons, wheels/strips, touch, USB id).</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasTabletFeatures))]
@@ -1101,11 +1094,11 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     public bool HasTabletFeatures => TabletFeatures.Count > 0;
 
 
-    // --- Config-override notice (#467): mirror the Home "Needs attention" card on the ABOUT tab, so the
+    // --- Config-override notice (#467): mirror the Home "Needs attention" card on the basics tab, so the
     // use of a custom config that shadows OTD's built-in is visible right where the tablet is inspected. ---
 
     /// <summary>This tablet is driven by a user config file that overrides OTD's vetted built-in of the
-    /// same name — shows an attention card on the ABOUT tab (#467).</summary>
+    /// same name — shows an attention card on the basics tab (#467).</summary>
     [ObservableProperty] private bool _isConfigOverride;
 
     private void RefreshConfigOverride()
@@ -1144,9 +1137,9 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         _profile = profile;
         RefreshWarning = null;
         RefreshFromProfile();
-        _suppressMappingApply = true;
-        SelectedDisplayNumber = DefaultSelectedDisplay();
-        _suppressMappingApply = false;
+        Mapping.SelectMappedDisplay();
+        // The strip marks the display picked on the Mapping tab, which the adopted profile may have changed.
+        DisplayToggle.Refresh();
         RefreshDetectionStatus();
     }
 
@@ -1162,16 +1155,11 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     {
         NoteDraftEdit();
         _unsubmitted = DraftGroup.None;
-        _persistDebounce.CancelPending();
-        _hoverPersistDebounce.CancelPending();
-        _sizeDebounce.CancelPending();
-        _wheelThresholdDebounce.CancelPending();
-        _wheelMotionDebounce.CancelPending();
+        Dynamics.CancelPending();
+        HoverLimit.CancelPending();
+        Mapping.CancelPending();
+        WheelBindings.CancelPending();
         _relativeDebounce.CancelPending();
-        _pendingThresholds.Clear();
-        _pendingMotionSpeeds.Clear();
-        _pendingMotionGlides.Clear();
-        _sizeEditPending = false;
         RefreshFromProfile();
     }
 
@@ -1180,11 +1168,10 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     /// <summary>Save flushes every input group before persisting the shared workspace.</summary>
     public async Task FlushPendingEditsAsync()
     {
-        await _persistDebounce.FlushAsync();
-        await _hoverPersistDebounce.FlushAsync();
-        await _sizeDebounce.FlushAsync();
-        await _wheelThresholdDebounce.FlushAsync();
-        await _wheelMotionDebounce.FlushAsync();
+        await Dynamics.FlushAsync();
+        await HoverLimit.FlushAsync();
+        await Mapping.FlushAsync();
+        await WheelBindings.FlushAsync();
         await _relativeDebounce.FlushAsync();
     }
 
@@ -1262,10 +1249,10 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         _ = ApplySettingsChange(p => p.BindingSettings.DisableTilt = value);
     }
 
-    /// <summary>The tilt tab's Enabled choice: the other side of <see cref="DisableTilt"/>.</summary>
+    /// <summary>The orientation tab's tilt Enabled choice: the other side of <see cref="DisableTilt"/>.</summary>
     public bool TiltEnabled => !DisableTilt;
 
-    // The tilt tab's two segments. Always executable, so the lit one is never drawn greyed out (see PenSwitchCard).
+    // The tilt choice's two segments. Always executable, so the lit one is never drawn greyed out (see PenSwitchCard).
     [RelayCommand] private void TurnTiltOn() => DisableTilt = false;
     [RelayCommand] private void TurnTiltOff() => DisableTilt = true;
 
@@ -1306,24 +1293,20 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         OutputModePath = _profile.OutputMode?.Path ?? "Not set";
         OutputModeShort = OutputModePath.Split('.').LastOrDefault() ?? OutputModePath;
 
-        var isWinInk = OutputModePaths.IsWindowsPenOutput(OutputModePath);
+        // Either pen-output method counts: Windows Pen Pointer sends pressure and tilt just as Windows Ink does.
+        var isWinInk = PenOutput.IsPenOutput(OutputModePath);
 
         _skipOutputModeChange = true;
-        // Detect the movement direction from the mode path, recognizing Windows Ink, native OTD
-        // Absolute/Relative, and LinuxArtistMode (Linux default with pressure/tilt).
-        IsAbsoluteOutputMode = OutputModePaths.IsAbsolute(OutputModePath);
-        IsRelativeOutputMode = OutputModePaths.IsRelative(OutputModePath);
+        IsAbsoluteOutputMode = OutputModePaths.IsAbsolute(OutputModePath) || PenOutput.IsAbsoluteMode(OutputModePath);
+        IsRelativeOutputMode = OutputModePaths.IsRelative(OutputModePath) || PenOutput.IsRelativeMode(OutputModePath);
         // "Don't use Windows Ink" is on whenever a Windows tablet is on a non-WinInk mode — either
         // direction (#549).
         DisableWindowsInk = OperatingSystem.IsWindows() && !isWinInk;
         _skipOutputModeChange = false;
-
-        // "Fix output mode → Windows Ink" is a Windows-only remediation (VMulti + WinInk). Off-Windows the
-        // native mode is the correct output, so there's nothing to fix. On Windows it's fixable when the
-        // mode isn't already a WinInk one — UNLESS the user deliberately opted out via the "Don't use
-        // Windows Ink" sub-option, in which case nagging them to undo it would be wrong (#549).
-        CanFixOutputMode = OperatingSystem.IsWindows() && !isWinInk && _applyAction != null
-            && !WinInkAutoOptOut.IsOptedOut(_profile.Tablet);
+        OnPropertyChanged(nameof(CanChoosePressMode));
+        OnPropertyChanged(nameof(PenMethod));
+        OnPropertyChanged(nameof(RotationNote));
+        OnPropertyChanged(nameof(RotationAvailable));
 
         // Bindings — pen switches (tip, eraser, barrel buttons)
         var bindings = _profile.BindingSettings;
@@ -1339,6 +1322,7 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(PressureDisabledNote));
         OnPropertyChanged(nameof(RotationNote));
         OnPropertyChanged(nameof(RotationAvailable));
+        RefreshOutputChoices(); // after the pen input toggles, which decide part of what apps get
 
         // ExpressKeys — editable single-key bindings. While mapping is suspended we show the stashed
         // bindings (greyed) so the user still sees what will come back.
@@ -1359,47 +1343,29 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
                 canEdit: canEditAux,
                 applyBinding: ApplyAuxBindingAsync,
                 editBinding: AuxEditBinding,
-                outputIsWindowsInk: IsWindowsInkOutput,
-                otherHazard: binding == null ? BindingSafety.Assess(store, IsWindowsInkOutput) : BindingHazard.None));
+                output: TabletPenOutput,
+                otherHazard: binding == null ? BindingSafety.Assess(store, TabletPenOutput) : BindingHazard.None));
         }
         AuxButtons = newAuxButtons;
         NoAuxButtons = newAuxButtons.Count == 0;
         ShowAuxControls = newAuxButtons.Count > 0 && _applyAction != null;
         SyncTabletButtonPresets();
 
-        // Wheel bindings — rotation (Slide down / Slide up) + strip buttons + thresholds.
-        RefreshWheels();
+        // Wheel bindings — rotation (Slide down / Slide up) + strip buttons + thresholds + motion.
+        WheelBindings.Refresh();
 
         // Filters + raw JSON view (also refreshed after a dynamics toggle/edit persists, so the
         // JSON tab reflects the DynamicsFilter's enabled state without a manual Refresh).
         UpdateRawJson();
 
         // Active-area diagram (full + effective area + mapped display).
-        RefreshTabletArea();
+        Mapping.Refresh();
 
-        // Pen dynamics — curve + smoothing (load without triggering a persist)
-        var pc = PressureCurveProfile.Read(_settings, _profile.Tablet ?? "");
-        var dynamics = pc?.Dynamics ?? PenDynamicsSettings.Default;
-        _skipCurvePersist = true;
-        Curve = dynamics.Curve;
-        // Clamp both to their slider ceilings (#487, #496) so a profile saved with a heavier value (or one
-        // set by another tool) reads back within the usable range.
-        PressureSmoothing = Math.Min(dynamics.PressureSmoothing, PenSmoothing.MaxPressureSmoothingAmount);
-        PositionSmoothing = Math.Min(dynamics.PositionSmoothing, PenSmoothing.MaxPositionSmoothingAmount);
-        // Order is no longer user-configurable (#558): pressure smoothing always runs after the curve.
-        SmoothAfterCurve = true;
-        _skipCurvePersist = false;
-        CanEditPressure = _applyAction != null;
-        NotifyDynamicsStatus();
+        // Pen dynamics — curve + smoothing; the editor loads without triggering a persist.
+        Dynamics.Load(PressureCurveProfile.Read(_settings, _profile.Tablet ?? "")?.Dynamics, canEdit: _applyAction != null);
 
-        // Hover limit (#188) — load without triggering a persist.
-        var hover = HoverProfile.Read(_settings, _profile.Tablet ?? "");
-        _skipHoverPersist = true;
-        MaxHoverDistance = hover?.MaxHoverDistance ?? DefaultMaxHoverDistance;
-        HoverLimitEnabled = hover?.Enabled ?? false;
-        NearProximityOnly = hover?.NearProximityOnly ?? false;
-        _skipHoverPersist = false;
-        CanEditHover = _applyAction != null;
+        // Hover limit (#188) — the editor loads without triggering a persist.
+        HoverLimit.Load(HoverProfile.Read(_settings, _profile.Tablet ?? ""), canEdit: _applyAction != null);
 
         // Relative / mouse-mode sensitivity — load without triggering a persist.
         var rel = _profile.RelativeModeSettings ?? RelativeModeSettings.GetDefaults();
@@ -1412,11 +1378,13 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         RefreshCalibrationStatus();
     }
 
-    /// <summary>Recomputes the raw-JSON view from the current <see cref="_profile"/>. Called on a full refresh and
-    /// again after a dynamics edit persists, so the JSON tab tracks it without a manual Refresh. (The filters have
-    /// their own tab, on the Advanced page, and read the saved profiles themselves, #1049.)</summary>
-    private void UpdateRawJson() =>
+    /// <summary>Recomputes the raw JSON and the filter list from the current <see cref="_profile"/>. Called on a full
+    /// refresh and again after a dynamics edit persists, so both developer tabs track it without a manual Refresh.</summary>
+    private void UpdateRawJson()
+    {
         RawJson = JsonConvert.SerializeObject(_profile, Formatting.Indented);
+        Filters = FilterCardViewModel.Cards(_profile.Filters);
+    }
 
     [RelayCommand]
     private async Task FixOutputMode()
@@ -1424,79 +1392,31 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         await SetOutputMode(OtdHealth.WindowsPenOutput.DefaultAbsoluteModePath(PreferPenPointer));
     }
 
-    /// <summary>Map the tablet to the currently-selected display. Called automatically when the user picks
-    /// a display in the diagram (there's no separate Apply button — the pick applies immediately).</summary>
-    private async Task ApplyDisplayAsync()
-    {
-        var display = Displays.FirstOrDefault(d => d.Number == SelectedDisplayNumber);
-        if (_applyAction == null || _settings == null || display == null) return;
-
-        // Same mapping the tray's "Switch display" uses — aspect-locked, full-monitor (#187).
-        await ApplySettingsChange(p => DisplayMappingApplier.ApplyToProfile(p, _tabletDigitizer, display, Displays));
-    }
-
-    /// <summary>Re-read the connected monitors from Windows (manual Refresh or a live display change).</summary>
-    [RelayCommand]
-    private void RefreshDisplays()
-    {
-        var keep = SelectedDisplayNumber;
-        Displays = DisplayEnumerator.Enumerate();
-        // A display hot-plug moves the selection programmatically — suppress auto-apply so re-enumerating
-        // monitors never silently remaps the tablet.
-        _suppressMappingApply = true;
-        SelectedDisplayNumber =
-            (keep != null && Displays.Any(d => d.Number == keep)) ? keep
-            : DefaultSelectedDisplay();
-        _suppressMappingApply = false;
-        RefreshTabletArea(); // displays changed → recompute the mapped-display side of the diagram
-    }
-
-    [RelayCommand]
-    private void OpenDisplaySettings()
-    {
-        Services.PlatformShell.OpenDisplaySettings();
-    }
-
-    /// <summary>The display the profile is currently mapped to (full-monitor match), or null.</summary>
-    private int? CurrentlyMappedNumber() => DisplayMappingApplier.CurrentlyMapped(_profile, Displays)?.Number;
-
-    /// <summary>The display to pre-select in the picker. A clean mapping selects its monitor; a custom /
-    /// off-screen mapping selects nothing (so the diagram doesn't fake a clean pick — the warning guides
-    /// the user to choose); no mapping falls back to the primary as a sensible starting point.</summary>
-    private int? DefaultSelectedDisplay() => DisplayMappingApplier.ClassifyMapping(_profile, Displays) switch
-    {
-        DisplayMappingValidity.Clean => CurrentlyMappedNumber(),
-        DisplayMappingValidity.Custom or DisplayMappingValidity.OffScreen => null,
-        _ => Displays.FirstOrDefault(d => d.IsPrimary)?.Number ?? Displays.FirstOrDefault()?.Number,
-    };
-
     private void RefreshPenSwitchRows()
     {
         var bindings = _profile.BindingSettings;
         var canEdit = _applyAction != null;
-        var outputIsWindowsInk = IsWindowsInkOutput;
+        var output = TabletPenOutput;
         var tip = new PenSwitchRowViewModel(PenSwitchKind.Tip, 1, bindings.TipButton, canEdit, ApplyPenSwitchBindingAsync,
-            DisablePenTipAsync);
+            DisablePenTipAsync, penOutput: output != null);
         var eraser = new PenSwitchRowViewModel(PenSwitchKind.Eraser, 1, bindings.EraserButton, canEdit, ApplyPenSwitchBindingAsync,
-            DisablePenEraserAsync);
+            DisablePenEraserAsync, penOutput: output != null);
         tip.IsFirst = true; // suppresses the leading divider in the merged card
 
         // Barrel buttons are the three choices of #1015 (Default action / Keyboard shortcut / Disabled).
         var buttons = new List<PenButtonRowViewModel>();
         for (int i = 0; i < bindings.PenButtons.Count; i++)
-            buttons.Add(new PenButtonRowViewModel(i + 1, bindings.PenButtons[i], outputIsWindowsInk, canEdit,
+            buttons.Add(new PenButtonRowViewModel(i + 1, bindings.PenButtons[i], output, canEdit,
                 ApplyPenButtonAsync, _editBinding, bindings.PenButtons.Count));
-        NoteSharedBarrel(buttons, outputIsWindowsInk);
         PenButtonRows = buttons;
-        PenSharedButtons = buttons.Where(b => b.IsSharedBarrel).Select(b => b.Number).ToList();
 
-        // Expose each switch by slot so the visual pen diagram can bind tip/eraser/buttons (#pen-switch-diagram).
         PenTipRow = tip;
         PenEraserRow = eraser;
         PenButton1Row = buttons.ElementAtOrDefault(0);
         PenButton2Row = buttons.ElementAtOrDefault(1);
         PenButton3Row = buttons.ElementAtOrDefault(2);
         SyncPenButtonPresets(bindings.PenButtons);
+        PenEnds = [tip, eraser];
     }
 
     /// <summary>Under Windows Ink every barrel button is the same Barrel bit, so two buttons both set to the
@@ -1526,9 +1446,10 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     private Func<AuxBinding, string, Task<AuxBinding?>>? AuxEditBinding => _editBinding == null
         ? null
         : (binding, title) => _editBinding(binding, title,
-            new BindingEditorOptions(AllowMouse: !IsWindowsInkOutput, AllowScroll: true));
+            new BindingEditorOptions(AllowMouse: true, AllowScroll: true));
 
-    private bool IsWindowsInkOutput => BindingSafety.IsWindowsInkOutput(_profile.OutputMode?.Path);
+    /// <summary>The tablet's pen-output method from its saved mode, or null for a mouse-like mode.</summary>
+    private PenOutputBackend? TabletPenOutput => PenOutput.BackendOf(_profile.OutputMode?.Path);
 
     private async Task ApplyPenSwitchBindingAsync(PenSwitchKind kind, int penButtonIndex, PluginSettingStore store)
     {
@@ -1843,124 +1764,45 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
             })
             .ToList();
 
-    // ── Wheel tab: rotation bindings (CW/CCW), wheel buttons, thresholds, live flash ──
-    // Reuses the ExpressKeys ButtonBinding editor — each rotation/button is a single OTD
-    // PluginSettingStore, exactly what AuxKeyBinding.Read/MakeBinding handle.
-    private string WheelEnabledKey => $"WheelEnabled:{_profile.Tablet}";
-    private string WheelBackupKey => $"WheelBackup:{_profile.Tablet}";
-    private string WheelAppKey(int wheelIndex) => $"WheelApp:{_profile.Tablet}:{wheelIndex}";
-
-    [ObservableProperty] private List<WheelEditor> _wheels = new();
-    public bool HasWheels => Wheels.Count > 0;
-    public bool NoWheels => Wheels.Count == 0;
-    public bool ShowWheelControls => Wheels.Count > 0 && _applyAction != null;
-
-    /// <summary>Master enable for all wheel bindings (stash/restore, like ExpressKeys).</summary>
-    [ObservableProperty] private bool _wheelEnabled = true;
-    private bool _suppressWheelEnabledApply;
-
-    partial void OnWheelsChanged(List<WheelEditor> value)
-    {
-        OnPropertyChanged(nameof(HasWheels));
-        OnPropertyChanged(nameof(NoWheels));
-        OnPropertyChanged(nameof(ShowWheelControls));
-    }
-
-    private void LoadWheelEnabledState()
-    {
-        _suppressWheelEnabledApply = true;
-        WheelEnabled = _readPreference(WheelEnabledKey) != "false";
-        _suppressWheelEnabledApply = false;
-    }
-
-    /// <summary>Live wheel bindings, or the stashed set while wheels are suspended (so the greyed
-    /// editor still shows what will come back).</summary>
-    private List<WheelBindingSettings> EffectiveWheelBindings()
-    {
-        if (!WheelEnabled)
-        {
-            var backup = _readPreference(WheelBackupKey);
-            if (!string.IsNullOrEmpty(backup))
-            {
-                try
-                {
-                    var restored = JsonConvert.DeserializeObject<List<WheelBindingSettings>>(backup);
-                    if (restored != null) return restored;
-                }
-                catch { /* corrupt stash — fall through to live */ }
-            }
-        }
-        return _profile.BindingSettings.WheelBindings;
-    }
-
-    private void RefreshWheels()
-    {
-        var wheels = EffectiveWheelBindings();
-        var canEdit = _applyAction != null && WheelEnabled;
-        var list = new List<WheelEditor>();
-        bool multi = wheels.Count > 1;
-        for (int w = 0; w < wheels.Count; w++)
-        {
-            var ws = wheels[w];
-            int wi = w;
-            // Physical rotation runs opposite to OTD's reported direction on tested rings (the Wacom
-            // Intuos Pro ring's position increments counter-clockwise), so our "Clockwise" maps to
-            // OTD's CounterClockwiseRotation and vice versa. WheelEditor's live flash is inverted to
-            // match, and PersistThresholdsAsync swaps the threshold fields the same way.
-            var cw = MakeWheelRow(wi, "Slide Down", ws.CounterClockwiseRotation, canEdit,
-                (_, b) => ApplyWheelRotationAsync(wi, false, b));
-            var ccw = MakeWheelRow(wi, "Slide Up", ws.ClockwiseRotation, canEdit,
-                (_, b) => ApplyWheelRotationAsync(wi, true, b));
-            var buttons = new List<ButtonBinding>();
-            for (int b = 0; b < ws.WheelButtons.Count; b++)
-            {
-                int bi = b;
-                var label = ws.WheelButtons.Count > 1 ? $"Button {b + 1}" : "Strip Button";
-                buttons.Add(MakeWheelRow(wi, label, ws.WheelButtons[b], canEdit,
-                    (_, bind) => ApplyWheelButtonAsync(wi, bi, bind)));
-            }
-            var savedApp = _selectedWheelAppKeys.TryGetValue(wi, out var cachedApp)
-                ? cachedApp
-                : _readPreference(WheelAppKey(wi));
-            if (!string.IsNullOrWhiteSpace(savedApp))
-            {
-                savedApp = AppScrollPresets.Apps
-                    .FirstOrDefault(a => string.Equals(a.Key, savedApp, StringComparison.OrdinalIgnoreCase))
-                    ?.Key;
-                if (savedApp != null)
-                    _selectedWheelAppKeys[wi] = savedApp;
-            }
-            var baseTitle = TabletUsesTouchStrip ? "Touch Strip" : "Wheel";
-            list.Add(new WheelEditor(
-                wheelIndex: wi,
-                title: multi ? $"{baseTitle} {w + 1}" : baseTitle,
-                showTitle: multi,
-                clockwise: cw, counterClockwise: ccw, buttons: buttons,
-                clockwiseThreshold: ws.CounterClockwiseActivationThreshold,       // physical CW ↔ OTD CCW
-                counterClockwiseThreshold: ws.ClockwiseActivationThreshold,
-                stepSizeDegrees: ws.StepSize,
-                applyThreshold: canEdit ? ApplyWheelThresholdAsync : null,
-                applyPair: canEdit ? ApplyWheelPairAsync : null,
-                initialAppKey: savedApp,
-                onAppSelected: (idx, key) =>
-                {
-                    _selectedWheelAppKeys[idx] = key;
-                    _writePreference(WheelAppKey(idx), key);
-                    if (idx == 0) RefreshTouchStripCycle(); // the cycle's modes are this application's
-                },
-                motionTouchEnabled: ws.EnableMotionTouch,
-                motionTouchSpeed: ws.MotionTouchSpeed,
-                motionTouchGlide: ws.MotionTouchGlide,
-                applyMotionEnabled: canEdit ? ApplyWheelMotionEnabledAsync : null,
-                applyMotionSpeed: canEdit ? ApplyWheelMotionSpeedAsync : null,
-                applyMotionGlide: canEdit ? ApplyWheelMotionGlideAsync : null));
-        }
-        Wheels = list;
-        RefreshTouchStripCycle();
-    }
-
+    // ── Wheel tab: its own editor (#751) with fork Touch Strip / Motion / App-Preset extensions ──
     private readonly Dictionary<int, string> _selectedWheelAppKeys = new();
 
+    /// <summary>The Wheels tab's own editor (#751): rows, enable stash, threshold debounce and live flash.</summary>
+    public WheelBindingsEditor WheelBindings { get; }
+
+    public List<WheelEditor> Wheels => WheelBindings.Wheels;
+    public bool WheelEnabled
+    {
+        get => WheelBindings.WheelEnabled;
+        set => WheelBindings.WheelEnabled = value;
+    }
+    public bool HasWheels => WheelBindings.HasWheels;
+    public bool NoWheels => WheelBindings.NoWheels;
+    public bool ShowWheelControls => WheelBindings.ShowWheelControls;
+
+    private WheelBindingsEditor NewWheelBindingsEditor() => new(
+        profile: () => _profile,
+        canApply: _applyAction != null,
+        applyChange: ApplySettingsChange,
+        makeRow: MakeWheelRow,
+        noteThresholdEdit: () => NoteDraftEdit(DraftGroup.WheelThreshold),
+        thresholdSubmitted: () => DraftSubmitted(DraftGroup.WheelThreshold),
+        readPreference: _readPreference,
+        writePreference: _writePreference,
+        usesTouchStrip: () => TabletUsesTouchStrip,
+        selectedAppKeys: _selectedWheelAppKeys,
+        noteMotionEdit: () => NoteDraftEdit(DraftGroup.WheelMotion),
+        motionSubmitted: () => DraftSubmitted(DraftGroup.WheelMotion),
+        onRefreshed: () =>
+        {
+            OnPropertyChanged(nameof(Wheels));
+            OnPropertyChanged(nameof(HasWheels));
+            OnPropertyChanged(nameof(NoWheels));
+            OnPropertyChanged(nameof(ShowWheelControls));
+            RefreshTouchStripCycle();
+        });
+
+    /// <summary>One wheel row, under the same output-mode rules as an ExpressKey row.</summary>
     private ButtonBinding MakeWheelRow(int wheelIndex, string label, PluginSettingStore? store,
         bool canEdit, Func<int, AuxBinding, Task> apply)
     {
@@ -1974,221 +1816,8 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
             applyBinding: apply,
             label: label,
             editBinding: AuxEditBinding,
-            outputIsWindowsInk: IsWindowsInkOutput,
-            otherHazard: binding == null ? BindingSafety.Assess(store, IsWindowsInkOutput) : BindingHazard.None);
-    }
-
-    private Task ApplyWheelRotationAsync(int wheelIndex, bool clockwise, AuxBinding binding)
-    {
-        if (!WheelEnabled) return Task.CompletedTask;
-        var store = AuxKeyBinding.MakeBinding(binding); // null = unbound
-        return ApplySettingsChange(p =>
-        {
-            var wheels = p.BindingSettings.WheelBindings;
-            if (wheelIndex < 0 || wheelIndex >= wheels.Count) return;
-            if (clockwise) wheels[wheelIndex].ClockwiseRotation = store;
-            else wheels[wheelIndex].CounterClockwiseRotation = store;
-        });
-    }
-
-    private Task ApplyWheelPairAsync(int wheelIndex, AuxBinding uiClockwise, AuxBinding uiCounterClockwise)
-    {
-        if (!WheelEnabled) return Task.CompletedTask;
-        var cwStore = AuxKeyBinding.MakeBinding(uiClockwise);
-        var ccwStore = AuxKeyBinding.MakeBinding(uiCounterClockwise);
-        return ApplySettingsChange(p =>
-        {
-            var wheels = p.BindingSettings.WheelBindings;
-            if (wheelIndex < 0 || wheelIndex >= wheels.Count) return;
-            // physical CW ↔ OTD CounterClockwiseRotation (matches RefreshWheels)
-            wheels[wheelIndex].CounterClockwiseRotation = cwStore;
-            wheels[wheelIndex].ClockwiseRotation = ccwStore;
-        });
-    }
-
-    private Task ApplyWheelButtonAsync(int wheelIndex, int buttonIndex, AuxBinding binding)
-    {
-        if (!WheelEnabled) return Task.CompletedTask;
-        var store = AuxKeyBinding.MakeBinding(binding); // null = unbound
-        return ApplySettingsChange(p =>
-        {
-            var wheels = p.BindingSettings.WheelBindings;
-            if (wheelIndex < 0 || wheelIndex >= wheels.Count) return;
-            var buttons = wheels[wheelIndex].WheelButtons;
-            if (buttonIndex >= 0 && buttonIndex < buttons.Count) buttons[buttonIndex] = store!;
-        });
-    }
-
-    // Thresholds change rapidly while a slider is dragged — debounce into one apply (and one rebuild)
-    // so the slider isn't yanked out from under the drag.
-    private readonly Dictionary<(int Wheel, bool Clockwise), double> _pendingThresholds = new();
-    private readonly TrailingDebounce _wheelThresholdDebounce = new(350, "wheel threshold");
-
-    private Task ApplyWheelThresholdAsync(int wheelIndex, bool clockwise, double degrees)
-    {
-        _pendingThresholds[(wheelIndex, clockwise)] = degrees;
-        NoteDraftEdit(DraftGroup.WheelThreshold);
-        _wheelThresholdDebounce.Schedule(PersistThresholdsAsync);
-        return Task.CompletedTask;
-    }
-
-    private async Task PersistThresholdsAsync()
-    {
-        DraftSubmitted(DraftGroup.WheelThreshold);
-        if (_pendingThresholds.Count == 0 || !WheelEnabled) return;
-        var pending = new Dictionary<(int Wheel, bool Clockwise), double>(_pendingThresholds);
-        _pendingThresholds.Clear();
-        await ApplySettingsChange(p =>
-        {
-            var wheels = p.BindingSettings.WheelBindings;
-            foreach (var (key, deg) in pending)
-            {
-                if (key.Wheel < 0 || key.Wheel >= wheels.Count) continue;
-                // physical clockwise ↔ OTD CounterClockwise (see RefreshWheels)
-                if (key.Clockwise) wheels[key.Wheel].CounterClockwiseActivationThreshold = (float)deg;
-                else wheels[key.Wheel].ClockwiseActivationThreshold = (float)deg;
-            }
-        });
-    }
-
-    private readonly Dictionary<int, double> _pendingMotionSpeeds = new();
-    private readonly Dictionary<int, double> _pendingMotionGlides = new();
-    private readonly TrailingDebounce _wheelMotionDebounce = new(350, "wheel motion touch");
-
-    private async Task ApplyWheelMotionEnabledAsync(int wheelIndex, bool enabled)
-    {
-        if (!WheelEnabled) return;
-        _wheelMotionDebounce.CancelPending();
-        var pendingSpeeds = new Dictionary<int, double>(_pendingMotionSpeeds);
-        var pendingGlides = new Dictionary<int, double>(_pendingMotionGlides);
-        _pendingMotionSpeeds.Clear();
-        _pendingMotionGlides.Clear();
-        DraftSubmitted(DraftGroup.WheelMotion);
-        ActionHud.Show(enabled ? "Motion-based touch on" : "Motion-based touch off");
-        await ApplySettingsChange(p =>
-        {
-            var wheels = p.BindingSettings.WheelBindings;
-            ApplyPendingMotion(wheels, pendingSpeeds, pendingGlides);
-            if (wheelIndex >= 0 && wheelIndex < wheels.Count)
-                wheels[wheelIndex].EnableMotionTouch = enabled;
-        });
-    }
-
-    private Task ApplyWheelMotionSpeedAsync(int wheelIndex, double speed)
-    {
-        _pendingMotionSpeeds[wheelIndex] = speed;
-        NoteDraftEdit(DraftGroup.WheelMotion);
-        _wheelMotionDebounce.Schedule(PersistMotionAsync);
-        return Task.CompletedTask;
-    }
-
-    private Task ApplyWheelMotionGlideAsync(int wheelIndex, double glide)
-    {
-        _pendingMotionGlides[wheelIndex] = glide;
-        NoteDraftEdit(DraftGroup.WheelMotion);
-        _wheelMotionDebounce.Schedule(PersistMotionAsync);
-        return Task.CompletedTask;
-    }
-
-    private async Task PersistMotionAsync()
-    {
-        DraftSubmitted(DraftGroup.WheelMotion);
-        if ((_pendingMotionSpeeds.Count == 0 && _pendingMotionGlides.Count == 0) || !WheelEnabled) return;
-        var pendingSpeeds = new Dictionary<int, double>(_pendingMotionSpeeds);
-        var pendingGlides = new Dictionary<int, double>(_pendingMotionGlides);
-        _pendingMotionSpeeds.Clear();
-        _pendingMotionGlides.Clear();
-        await ApplySettingsChange(p => ApplyPendingMotion(p.BindingSettings.WheelBindings, pendingSpeeds, pendingGlides));
-    }
-
-    private static void ApplyPendingMotion(List<WheelBindingSettings> wheels,
-        Dictionary<int, double> pendingSpeeds, Dictionary<int, double> pendingGlides)
-    {
-        foreach (var (wheelIdx, speed) in pendingSpeeds)
-            if (wheelIdx >= 0 && wheelIdx < wheels.Count) wheels[wheelIdx].MotionTouchSpeed = (float)speed;
-        foreach (var (wheelIdx, glide) in pendingGlides)
-            if (wheelIdx >= 0 && wheelIdx < wheels.Count) wheels[wheelIdx].MotionTouchGlide = (float)glide;
-    }
-
-    partial void OnWheelEnabledChanged(bool value)
-    {
-        if (_suppressWheelEnabledApply) return;
-        ActionHud.Show(value ? "Touch strip on" : "Touch strip off");
-        _ = SetWheelEnabledAsync(value);
-    }
-
-    private async Task SetWheelEnabledAsync(bool enabled)
-    {
-        if (_applyAction == null) return;
-        _writePreference(WheelEnabledKey, enabled ? "true" : "false");
-        if (!enabled)
-        {
-            // Suspend: stash the current bindings, then clear them so the wheel does nothing.
-            _writePreference(WheelBackupKey, JsonConvert.SerializeObject(_profile.BindingSettings.WheelBindings));
-            await ApplySettingsChange(ClearWheels);
-        }
-        else
-        {
-            // Resume: restore the stashed rotation/button bindings (if any), then drop the stash.
-            var backup = _readPreference(WheelBackupKey);
-            await ApplySettingsChange(p =>
-            {
-                if (string.IsNullOrEmpty(backup)) return;
-                try
-                {
-                    var restored = JsonConvert.DeserializeObject<List<WheelBindingSettings>>(backup);
-                    if (restored == null) return;
-                    var wheels = p.BindingSettings.WheelBindings;
-                    for (int i = 0; i < wheels.Count && i < restored.Count; i++)
-                    {
-                        wheels[i].ClockwiseRotation = restored[i].ClockwiseRotation;
-                        wheels[i].CounterClockwiseRotation = restored[i].CounterClockwiseRotation;
-                        var live = wheels[i].WheelButtons;
-                        var saved = restored[i].WheelButtons;
-                        for (int b = 0; b < live.Count && b < saved.Count; b++) live[b] = saved[b];
-                    }
-                }
-                catch { /* corrupt stash — leave the (cleared) profile as-is */ }
-            });
-            _writePreference(WheelBackupKey, "");
-        }
-    }
-
-    // The "Clear all" button and its command are gone (#wheel-row-actions): every row clears itself now,
-    // and a wheel has three rows at most. ClearWheels stays — the enable toggle's suspend path uses it to
-    // empty the bindings after stashing them.
-    private static void ClearWheels(Profile p)
-    {
-        foreach (var w in p.BindingSettings.WheelBindings)
-        {
-            w.ClockwiseRotation = null;
-            w.CounterClockwiseRotation = null;
-            for (int b = 0; b < w.WheelButtons.Count; b++) w.WheelButtons[b] = null!;
-        }
-    }
-
-    // ── Live wheel feedback: flash the matching rotation row / light a pressed wheel button ──
-    private void OnWheelButtons(bool[][] states)
-    {
-        for (int w = 0; w < Wheels.Count; w++)
-        {
-            var buttons = Wheels[w].Buttons;
-            var wheelStates = w < states.Length ? states[w] : Array.Empty<bool>();
-            for (int b = 0; b < buttons.Count; b++)
-                buttons[b].IsPressed = b < wheelStates.Length && wheelStates[b];
-        }
-    }
-
-    private void OnWheelPositions(uint?[] positions)
-    {
-        for (int w = 0; w < Wheels.Count && w < positions.Length; w++)
-            Wheels[w].OnAbsolutePosition(positions[w]);
-    }
-
-    private void OnWheelDeltas(int[] deltas)
-    {
-        for (int w = 0; w < Wheels.Count && w < deltas.Length; w++)
-            Wheels[w].OnRelativeDelta(deltas[w]);
+            output: TabletPenOutput,
+            otherHazard: binding == null ? BindingSafety.Assess(store, TabletPenOutput) : BindingHazard.None);
     }
 
     partial void OnAuxButtonsEnabledChanged(bool value)
@@ -2273,6 +1902,28 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     private bool _skipOutputModeChange;
     public bool HasAreaMapping { get; }
 
+    // ── Display toggle tab: its own editor (#751) ──
+    // The stops the display toggle (the hotkey) steps through for this tablet, and its shortcut. Saved at once
+    // to OTA's own settings, so Save/Revert are not involved. It reads the displays, the Mapping tab's pick and
+    // the profile from here, and is told to refresh when any of them changes.
+
+    public DisplayToggleEditor DisplayToggle { get; }
+
+    private DisplayToggleEditor NewDisplayToggleEditor() => new(
+        TabletName, displays: () => Mapping.Displays, selectedDisplay: () => Mapping.SelectedDisplayNumber);
+
+    // The mapping was read again: the mapped display is the one calibration runs on, and gates it, and the empty
+    // calibration rectangle takes the tablet's shape and rotation.
+    private void NotifyCalibrationDisplay()
+    {
+        OnPropertyChanged(nameof(CalibrationTabletShape));
+        OnPropertyChanged(nameof(CalibrationDisplay));
+        OnPropertyChanged(nameof(CalibrationDisplayText));
+        OnPropertyChanged(nameof(CanRunCalibration));
+        OnPropertyChanged(nameof(ShowMapToCalibrateHint));
+        NotifyCalibrationLayout();
+    }
+
     /// <summary>A tab the page should open on, set by a health-issue "Fix" deep-link (e.g. Display Mapping
     /// for an off-screen mapping) so the fix lands on the tab that carries it rather than the default
     /// About tab. The view reads and clears it on attach; <see cref="TabRequested"/> also fires so a page
@@ -2298,9 +1949,10 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         PendingTab = null;
         return tab;
     }
-    // Per-slot views for the visual pen diagram (button slots are null when the pen lacks that button).
     [ObservableProperty] private PenSwitchRowViewModel? _penTipRow;
     [ObservableProperty] private PenSwitchRowViewModel? _penEraserRow;
+
+    /// <summary>The pen's barrel buttons in order, button 1 first (nearest the tip). Empty for a pen with none.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasPenButtons))]
     [NotifyPropertyChangedFor(nameof(CanEditPenButtonPresets))]
@@ -2308,117 +1960,52 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     [ObservableProperty] private PenButtonRowViewModel? _penButton2Row;
     [ObservableProperty] private PenButtonRowViewModel? _penButton3Row;
 
-    /// <summary>The pen's barrel buttons in order, button 1 first (nearest the tip). The buttons tab lays out one
-    /// card per entry, so it works for a pen with one, two or three buttons alike.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSwapPenButtons))]
     [NotifyPropertyChangedFor(nameof(CanSwapPenButtons2And3))]
     private IReadOnlyList<PenButtonRowViewModel> _penButtonRows = [];
 
-    /// <summary>The numbers of the buttons that share one action (the Barrel Switch under Windows Ink), for the pen
-    /// picture to draw them in a matching colour (#1045). Empty when no two buttons do the same thing.</summary>
     [ObservableProperty] private IReadOnlyList<int> _penSharedButtons = [];
 
-    /// <summary>True when the pen has at least one barrel button — gates the PEN BUTTONS tab (#494), so
-    /// pens with none don't show an empty tab.</summary>
-    public bool HasPenButtons => PenButton1Row != null;
+    /// <summary>The pen has barrel buttons, so the pen page has a buttons tab.</summary>
+    public bool HasPenButtons => PenButtonRows.Count > 0;
     public bool CanEditPenButtonPresets => _applyAction != null && HasPenButtons;
     public bool CanSwapPenButtons => _applyAction != null && PenButtonRows.Count >= 2;
     public bool CanSwapPenButtons2And3 => _applyAction != null && PenButtonRows.Count >= 3;
+
+    /// <summary>The tip and the eraser, in that order: the columns of the pen page's first tab.</summary>
+    [ObservableProperty] private IReadOnlyList<PenSwitchRowViewModel> _penEnds = [];
 
     [ObservableProperty] private string _auxButtonCount = "0";
     [ObservableProperty] private bool _noAuxButtons;
     [ObservableProperty] private List<ButtonBinding> _auxButtons = [];
     [ObservableProperty] private string _rawJson = "";
 
-    // ── Pressure curve tab ──────────────────────────────────────
+    // ── Pressure tab: its own editor (#751) ──
 
-    [ObservableProperty] private PressureCurveSettings _curve = PressureCurveSettings.Default;
-    [ObservableProperty] private bool _canEditPressure;
+    /// <summary>Pen dynamics' own editor (#751): curve, smoothing, presets, debounce and the live processed dot.
+    /// The pressure and smoothing tabs bind through this property.</summary>
+    public PenDynamicsEditor Dynamics { get; }
 
-    /// <summary>The curve's softness (−0.9 hard … 0 linear … 0.9 soft) as a bindable value, so it has a
-    /// keyboard-operable slider alongside the drag node on the chart (#603). Both write the same
-    /// <see cref="PressureCurveSettings.Softness"/>, so they stay in sync.</summary>
-    public double Softness
-    {
-        get => Curve.Softness;
-        set { if (Math.Abs(Curve.Softness - value) > 1e-6) Curve = Curve with { Softness = value }; }
-    }
-
-    /// <summary>The pressure deadzone: how hard the pen must press before it registers, which is the curve's
-    /// input minimum, the horizontal position of its pink lower-left node. Dragging that node sideways and this
-    /// slider write the same <see cref="PressureCurveSettings.InputMinimum"/>, and under the same rule (two
-    /// decimals, and a hundredth short of the input maximum), so they stay in sync. The node's vertical drag is
-    /// the output minimum, a different setting that this does not touch.</summary>
-    public double Deadzone
-    {
-        get => Curve.InputMinimum;
-        set
+    private PenDynamicsEditor NewPenDynamicsEditor() => new(
+        noteEdit: () =>
         {
-            double want = Math.Min(Math.Round(Clamp01(value), 2), Curve.InputMaximum - 0.01);
-            if (Math.Abs(Curve.InputMinimum - want) > 1e-6) Curve = Curve with { InputMinimum = Clamp01(want) };
-            else OnPropertyChanged(nameof(Deadzone)); // a rounded or clamped value: put the slider back on it
-        }
-    }
+            // With no settings to write to there is no edit to track; the persist below writes nothing either.
+            if (_settings != null) NoteDraftEdit(DraftGroup.Curve);
+        },
+        persist: PersistDynamicsAsync);
 
-    // The Pen Dynamics filter is always enabled internally (#dynamics-always-on); there's no on/off toggle.
-    // Users neutralize dynamics by leaving the curve linear and smoothing at 0 (a genuine no-op).
-    private PenDynamicsSettings CurrentDynamics =>
-        new(Curve, PressureSmoothing, PositionSmoothing, SmoothAfterCurve);
-
-    private void NotifyDynamicsStatus() =>
-        OnPropertyChanged(nameof(ShowLiveProcessed)); // depends on curve + pressure smoothing (#559)
-
-    [ObservableProperty] private double _pressureSmoothing;
-    [ObservableProperty] private double _positionSmoothing;
-    [ObservableProperty] private bool _smoothAfterCurve = true;
-
-    // Where each slider's reset puts it back (#1048): OTA's recommended value where it has one, else OTD's. For the
-    // dynamics sliders the two are the same, a linear curve with no smoothing, which is a true no-op.
-    public double SoftnessDefault => PenDynamicsSettings.Default.Curve.Softness;
-    public double DeadzoneDefault => PenDynamicsSettings.Default.Curve.InputMinimum;
-    public double PressureSmoothingDefault => PenDynamicsSettings.Default.PressureSmoothing;
-    public double PositionSmoothingDefault => PenDynamicsSettings.Default.PositionSmoothing;
-
-    public string PressureSmoothingText => PressureSmoothing.ToString("0.00");
-    public string PositionSmoothingText => PositionSmoothing.ToString("0.00");
-
-    /// <summary>Upper bound for the position-smoothing slider (#487); heavier smoothing is too laggy to be
-    /// useful, so the slider stops here (see <see cref="PenSmoothing.MaxPositionSmoothingAmount"/>).</summary>
-    public double PositionSmoothingMax => PenSmoothing.MaxPositionSmoothingAmount;
-
-    /// <summary>Upper bound for the pressure-smoothing slider (#496); past this the lag outweighs the jitter
-    /// reduction, so the slider stops here (see <see cref="PenSmoothing.MaxPressureSmoothingAmount"/>).</summary>
-    public double PressureSmoothingMax => PenSmoothing.MaxPressureSmoothingAmount;
-
-    private bool _skipCurvePersist;
-    private readonly TrailingDebounce _persistDebounce = new(400, "pen dynamics");
-
-    partial void OnPressureSmoothingChanged(double value)
+    private async Task PersistDynamicsAsync(PenDynamicsSettings dynamics)
     {
-        OnPropertyChanged(nameof(PressureSmoothingText));
-        NotifyDynamicsStatus();
-        SchedulePersist();
-    }
-
-    partial void OnPositionSmoothingChanged(double value)
-    {
-        OnPropertyChanged(nameof(PositionSmoothingText));
-        NotifyDynamicsStatus();
-        SchedulePersist();
-    }
-
-    partial void OnSmoothAfterCurveChanged(bool value) => SchedulePersist();
-
-    /// <summary>Cut (dead-zone) vs Clamp (floor) below the input minimum.</summary>
-    public bool CutBelowMinimum
-    {
-        get => Curve.MinApproach == PressureMinApproach.Cut;
-        set
-        {
-            var want = value ? PressureMinApproach.Cut : PressureMinApproach.Clamp;
-            if (Curve.MinApproach != want) Curve = Curve with { MinApproach = want };
-        }
+        DraftSubmitted(DraftGroup.Curve);
+        if (_applyAction == null || _settings == null) return;
+        var draft = _draftGeneration;
+        // The filter is always enabled internally; users neutralize it with linear/zero settings, not a toggle.
+        PressureCurveProfile.Write(_settings, _profile.Tablet ?? "", dynamics, enable: true);
+        // The write mutated _profile.Filters (added/enabled/disabled the DynamicsFilter); reflect that
+        // in the JSON view immediately rather than waiting for a manual Refresh.
+        UpdateRawJson();
+        TakeOutcome(await SubmitAsync(_settings), draft);
     }
 
     // Live pressure read-out (#559): the current input pressure, for the LIVE PRESSURE bar's "raw" label.
@@ -2426,37 +2013,7 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     // distinguishes "no data" from an actual 0).
     public string LiveInputText => LivePressure is { } v ? v.ToString("0.0000") : "—";
 
-    // Live processed pressure for the top pressure-level bar (#559): the raw pressure run through the SAME
-    // pipeline the daemon's Pen Dynamics filter uses — curve, then EMA smoothing — via a stateful
-    // PenDynamicsProcessor fed each pen sample. So the processed dot reflects smoothing's lag too, not just
-    // the curve. (Its exact magnitude tracks the UI sample rate, which may be coarser than the daemon's.)
-    private readonly PenDynamicsProcessor _liveProcessor = new();
-    [ObservableProperty] private double? _liveProcessed;
-    public string LiveProcessedText => LiveProcessed is { } v ? v.ToString("0.0000") : "—";
-    partial void OnLiveProcessedChanged(double? value) => OnPropertyChanged(nameof(LiveProcessedText));
-
-    /// <summary>Whether pen dynamics actually change the pressure, so the bar shows a processed dot.</summary>
-    public bool ShowLiveProcessed => CurrentDynamics.CurveShapesPressure || CurrentDynamics.HasPressureSmoothing;
-
     private static double Clamp01(double v) => v < 0 ? 0 : v > 1 ? 1 : v;
-
-    partial void OnCurveChanged(PressureCurveSettings value)
-    {
-        OnPropertyChanged(nameof(CutBelowMinimum));
-        OnPropertyChanged(nameof(Softness)); // keep the Softness slider in sync with node drags / presets
-        OnPropertyChanged(nameof(Deadzone)); // and the Deadzone slider with the lower-left node
-        NotifyDynamicsStatus();
-        SchedulePersist();
-    }
-
-    /// <summary>Quick-start curve presets (#103): a Soft→Hard ramp shown as curve thumbnails. The
-    /// parameter is the target <see cref="PressureCurveSettings.Softness"/> (0 = linear, &gt;0 soft/concave,
-    /// &lt;0 hard/convex); everything else resets to Default so a preset is a clean starting point.</summary>
-    [RelayCommand]
-    private void ApplyPreset(string softness) => Curve = PressureCurveSettings.Default with
-    {
-        Softness = double.Parse(softness, System.Globalization.CultureInfo.InvariantCulture),
-    };
 
     // ── Live device-report preview: pen-pressure dot (#102) + aux-button highlight + area map ──
     private readonly DaemonPenInputSource? _penInput;
@@ -2563,7 +2120,7 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     public Vector2? MapRawToDesktop(double rawX, double rawY) =>
         _previewMapping is { } m
             ? AbsolutePositionMapper.MapToDesktop(new Vector2((float)rawX, (float)rawY), m.Digi, m.Input, m.Output, m.Clip, m.Limit)
-                + DisplayMappingApplier.DesktopOrigin(Displays) // OTD's space is 0-based; the view wants screen coords
+                + DisplayMappingApplier.DesktopOrigin(Mapping.Displays) // OTD's space is 0-based; the view wants screen coords
             : null;
 
     // DeviceReportSample normalizes to 0..1; feed both the pressure dot and the active-area map.
@@ -2578,21 +2135,16 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
             double raw = Clamp01(s.Pressure);
             LivePressure = raw;
             // Run the raw sample through the same curve+smoothing pipeline (#559) so the processed dot
-            // reflects smoothing's lag. Settings are refreshed each sample to track live edits.
-            _liveProcessor.Settings = CurrentDynamics;
-            // Same rule as the daemon's filter: a sample the curve maps to nothing (hover, the dead zone) is
-            // zero pressure and resets the smoothing. Without it, smoothing's tail from the last stroke kept
-            // the processed value above zero for hundreds of samples under a pen that reports hover pressure.
-            LiveProcessed = _liveProcessor.ProcessSample(raw);
+            // reflects smoothing's lag, with the dynamics as the tab shows them now.
+            var processed = Dynamics.ProcessLive(raw);
             // Preview canvases get the raw position (RawX/RawY, mapped by the view), the RAW pressure in the
             // sample, and the SHAPED pressure alongside it.
-            PreviewSample?.Invoke(s with { Pressure = raw }, LiveProcessed ?? raw);
+            PreviewSample?.Invoke(s with { Pressure = raw }, processed);
         }
         else
         {
             LivePressure = null;
-            _liveProcessor.ResetPressure(); // next press starts crisp, matching the filter
-            LiveProcessed = null;
+            Dynamics.ResetLive(); // next press starts crisp, matching the filter
             PreviewSample?.Invoke(s, s.Pressure); // IsDown = false → the canvases end the stroke
         }
     }
@@ -2622,317 +2174,44 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     public void StopLiveInput()
     {
         LivePressure = null;
-        LiveProcessed = null;
-        _liveProcessor.ResetPressure();
+        Dynamics.ResetLive();
         LivePenX = null;
         LivePenY = null;
         LiveAzimuth = null;
         LiveAltitude = null;
         LiveRotation = null;
         foreach (var b in AuxButtons) b.IsPressed = false;
-        foreach (var w in Wheels) w.ClearLiveState();
+        WheelBindings.ClearLiveState();
         _ = _penInput?.StopAsync();
     }
 
-    /// <summary>Active-area diagram geometry (full + effective area + mapped display), or null when
-    /// the tablet has no absolute mapping / digitizer specs. (#250/#252)</summary>
-    [ObservableProperty] private TabletAreaInfo? _tabletArea;
-
-    // ── Active-area rotation (#199) ──────────────────────────────────────────────────────────────
-    // Rotating the tablet's active area to match physically turning the tablet. OTD applies the TABLET
-    // (input) area's Rotation about its centre, and OTA's mapper already honours it — so this is just
-    // writing Tablet.Rotation through the normal apply path.
-
-    /// <summary>Current active-area rotation in degrees, normally 0/90/180/270. OTD's own UX can store
-    /// any angle, and <see cref="RefreshTabletArea"/> rounds what it finds to whole degrees and
-    /// normalises it into 0–359 — so a stored -90 arrives here as 270 and selects it, while a stored
-    /// 45.4 arrives as 45 and leaves the dropdown empty.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SelectedRotation))]
-    private int _tabletRotation;
-
-    private static readonly RotationOption[] Rotations =
-        [new(0, "None"), new(90, "90°"), new(180, "180°"), new(270, "270°")];
-
-    /// <summary>What the Rotation dropdown lists. An instance property because that is what Avalonia's
-    /// bindings look for.</summary>
-    public IReadOnlyList<RotationOption> RotationOptions => Rotations;
-
-    /// <summary>The dropdown's selection, which is <see cref="TabletRotation"/> read as one of the four
-    /// choices — null, and so an empty box, for any other angle. Setting it applies immediately, as
-    /// ticking one of the radio buttons this replaced used to; the write-back the following refresh
-    /// causes lands on the value already stored, which <see cref="ApplyRotationAsync"/> ignores.</summary>
-    public RotationOption? SelectedRotation
+    // The units preference changed on the Theme page: re-print every length this page shows.
+    private void OnUnitsChanged()
     {
-        get => Rotations.FirstOrDefault(o => o.Degrees == TabletRotation);
-        set { if (value is { } option) _ = ApplyRotationAsync(option.Degrees); }
-    }
-
-    /// <summary>True while a rotation apply is in flight; the dropdown binds it and is unavailable
-    /// until the apply lands.</summary>
-    ///
-    /// <remarks>
-    /// This is the radio buttons' behaviour, kept. They were bound to an <c>AsyncRelayCommand</c>, which
-    /// reports it cannot execute while it is running and so greyed them out for the duration — a gate
-    /// that disappeared when the command became a property setter, and whose absence was a real defect
-    /// rather than a tidiness point:
-    ///
-    /// <para>
-    /// <see cref="ApplySettingsChange"/> mutates the profile before awaiting, but
-    /// <see cref="TabletRotation"/> is only refreshed once the apply lands. So a second choice made in
-    /// that window is compared against the <em>pre-apply</em> rotation: pick 90°, then change your mind
-    /// back to None before the first apply returns, and the guard below reads 0 == 0 and drops it. The
-    /// refresh then snaps the dropdown to 90°, and the artist's last choice was never submitted.
-    /// </para>
-    /// </remarks>
-    [ObservableProperty] private bool _rotationApplyRunning;
-
-    /// <summary>Set the active-area rotation (0/90/180/270) and apply it, re-fitting the area to the
-    /// mapped display so it stays undistorted — for 90/270 the area shrinks to fit the rotated tablet
-    /// (#199). Ignores other values defensively, and a value arriving while an apply is still running
-    /// (see <see cref="RotationApplyRunning"/>) — the dropdown is disabled by then, so that is a
-    /// programmatic write or a queued one, and the refresh will correct what it shows.</summary>
-    private async Task ApplyRotationAsync(int deg)
-    {
-        if (RotationApplyRunning || deg is not (0 or 90 or 180 or 270) || deg == TabletRotation) return;
-        RotationApplyRunning = true;
-        try
-        {
-            var dig = _deviceData?.GetTabletDigitizer(_profile.Tablet ?? "") ?? _tabletDigitizer;
-            await ApplySettingsChange(p => DisplayMappingApplier.ApplyRotation(p, dig, deg, Displays));
-        }
-        finally
-        {
-            RotationApplyRunning = false;
-        }
-    }
-
-    private void RefreshTabletArea()
-    {
-        var t = _profile.AbsoluteModeSettings?.Tablet;
-        TabletRotation = t != null ? (((int)Math.Round(t.Rotation)) % 360 + 360) % 360 : 0;
-        // Read the digitizer live: its specs can arrive after this (cached) view-model was created — e.g.
-        // when the tablet (re)connects — so we don't rely only on the value captured at construction.
-        // That snapshot is the fallback (e.g. the tray dialog has no live device data). Previously only
-        // the snapshot was used, so a tablet whose specs weren't ready when its page was first opened
-        // stayed stuck on "Active-area details aren't available" until an app restart.
-        var dig = _deviceData?.GetTabletDigitizer(_profile.Tablet ?? "") ?? _tabletDigitizer;
-        if (t != null && dig is { } d && d.Width > 0 && d.Height > 0)
-        {
-            var mapped = DisplayMappingApplier.CurrentlyMapped(_profile, Displays);
-            TabletArea = new TabletAreaInfo(
-                FullWidth: d.Width, FullHeight: d.Height,
-                EffWidth: t.Width, EffHeight: t.Height, EffCenterX: t.X, EffCenterY: t.Y,
-                HasDisplay: mapped != null,
-                DisplayNumber: mapped?.Number ?? 0, DisplayName: mapped?.Name ?? "",
-                DisplayWidth: mapped?.Width ?? 0, DisplayHeight: mapped?.Height ?? 0,
-                Rotation: t.Rotation);
-        }
-        else
-        {
-            TabletArea = null;
-        }
-        // The stored display-output rectangle (0-based desktop coords; stored X/Y is its centre) for the
-        // diagram overlay — null when there's no absolute area to map.
-        var disp = _profile.AbsoluteModeSettings?.Display;
-        MappedOutput = disp is { Width: > 0, Height: > 0 }
-            ? new MappedOutputArea(disp.X - disp.Width / 2f, disp.Y - disp.Height / 2f, disp.Width, disp.Height)
-            : null;
-        // The mapped display drives where the calibration overlay pops up (Calibration tab hint).
-        OnPropertyChanged(nameof(CalibrationDisplayText));
-        // The stored mapping's validity drives the Display Mapping tab's warning/note.
-        OnPropertyChanged(nameof(MappingValidity));
-        OnPropertyChanged(nameof(ShowMappingOffScreen));
-        OnPropertyChanged(nameof(ShowMappingCustom));
-        OnPropertyChanged(nameof(MappingValidityText));
-        UpdateActiveAreaSizePercent();
-        RefreshLeftHanded();
-    }
-
-    // ── Active-area editing (#199): interactive resize/move (from the diagram) + a Size slider ──
-
-    /// <summary>Persist an interactive active-area edit from the diagram (it has already clamped the
-    /// values to the tablet + rotation). Keeps the aspect lock on.</summary>
-    public Task CommitActiveArea(double width, double height, double centerX, double centerY) =>
-        ApplySettingsChange(p =>
-        {
-            if (p.AbsoluteModeSettings?.Tablet is { } t)
-            {
-                t.Width = (float)width; t.Height = (float)height;
-                t.X = (float)centerX; t.Y = (float)centerY;
-            }
-        });
-
-    /// <summary>Active-area size as a percent (10–100) of the maximum that fits — the Size slider. User
-    /// changes are debounced and applied (resizing about the current centre); reads back from the stored
-    /// area on every refresh.</summary>
-    [ObservableProperty] private double _activeAreaSizePercent = 100;
-    private bool _syncingSize;
-    private bool _sizeEditPending;   // a user slider edit is in flight (see OnActiveAreaSizePercentChanged)
-    private readonly TrailingDebounce _sizeDebounce = new(250, "active area size");
-
-    partial void OnActiveAreaSizePercentChanged(double value)
-    {
-        if (_syncingSize) return;   // programmatic sync from the stored area, not a user edit
-        // A user edit is now in flight until its debounced apply lands. Guard against the periodic
-        // RefreshTabletArea poll (it fires every few hundred ms) clobbering the slider with the *old*
-        // stored value mid-debounce — that was the "click a new spot, snaps back to the previous value"
-        // bug (#size-snapback).
-        _sizeEditPending = true;
-        NoteDraftEdit(DraftGroup.Size);
-        _sizeDebounce.Schedule(ResizeAsync);
-    }
-
-    // Runs on the UI thread: the debounce preserves the context captured when the slider raised its
-    // change, and the body reads and writes VM state directly.
-    private async Task ResizeAsync()
-    {
-        DraftSubmitted(DraftGroup.Size);
-        var dig = _deviceData?.GetTabletDigitizer(_profile.Tablet ?? "") ?? _tabletDigitizer;
-        var display = DisplayMappingApplier.CurrentlyMapped(_profile, Displays);
-        if (dig is not { } d || display == null) { _sizeEditPending = false; return; }
-
-        var max = AreaMappingCalculator.FitForRotation(d.Width, d.Height, display.Width, display.Height, TabletRotation);
-        float frac = (float)Math.Clamp(ActiveAreaSizePercent / 100.0, 0.1, 1.0);
-        var cur = _profile.AbsoluteModeSettings?.Tablet;
-        float cx = cur?.X ?? d.Width / 2f, cy = cur?.Y ?? d.Height / 2f;
-        var clamped = AreaMappingCalculator.ClampArea(max.Width * frac, max.Height * frac, cx, cy,
-            TabletRotation, d.Width, d.Height, max.Width * 0.1f);
-        // Clear the guard just before committing: CommitActiveArea mutates _profile synchronously (before
-        // its first await), so from here every write-back reads the new value and is safe to apply.
-        _sizeEditPending = false;
-        await CommitActiveArea(clamped.Width, clamped.Height, clamped.X, clamped.Y);
-    }
-
-    // Reflect the stored area's size into the slider without re-triggering an apply.
-    private void UpdateActiveAreaSizePercent()
-    {
-        if (_sizeEditPending) return;   // don't overwrite an in-flight user edit with the pre-commit value
-        var t = _profile.AbsoluteModeSettings?.Tablet;
-        var dig = _deviceData?.GetTabletDigitizer(_profile.Tablet ?? "") ?? _tabletDigitizer;
-        var display = DisplayMappingApplier.CurrentlyMapped(_profile, Displays);
-        if (t == null || dig is not { } d || display == null) return;
-        var max = AreaMappingCalculator.FitForRotation(d.Width, d.Height, display.Width, display.Height, TabletRotation);
-        if (max.Width <= 0) return;
-        _syncingSize = true;
-        ActiveAreaSizePercent = Math.Round(Math.Clamp(t.Width / max.Width * 100.0, 10, 100));
-        _syncingSize = false;
-    }
-
-    // ── Active Area tab: read-out of the full vs. effective (used) area ──────────
-    // The diagram binds TabletArea directly; these drive the stat cells beside it. All recompute
-    // when TabletArea changes (a new mapping applied, displays changed, or profile reloaded).
-    partial void OnTabletAreaChanged(TabletAreaInfo? value)
-    {
-        OnPropertyChanged(nameof(ActiveAreaFullText));
-        OnPropertyChanged(nameof(ActiveAreaUsedText));
-        OnPropertyChanged(nameof(ActiveAreaUsagePercentText));
-        OnPropertyChanged(nameof(FullDiagonalText));
-        OnPropertyChanged(nameof(UsedDiagonalText));
-        OnPropertyChanged(nameof(FullAspectText));
-        OnPropertyChanged(nameof(UsedAspectText));
-    }
-
-    public string ActiveAreaFullText => TabletArea is { } a ? FormatSize(a.FullWidth, a.FullHeight) : "—";
-    public string ActiveAreaUsedText => TabletArea is { } a ? FormatSize(a.EffWidth, a.EffHeight) : "—";
-
-    /// <summary>Corner-to-corner diagonal of the full tablet area / the effective (active) area — the
-    /// TABLET and ACTIVE AREA columns of the mapping-tab comparison table.</summary>
-    public string FullDiagonalText => TabletArea is { } a ? FormatLength(Diagonal(a.FullWidth, a.FullHeight)) : "—";
-    public string UsedDiagonalText => TabletArea is { } a ? FormatLength(Diagonal(a.EffWidth, a.EffHeight)) : "—";
-
-    private static double Diagonal(double w, double h) => System.Math.Sqrt(w * w + h * h);
-
-    /// <summary>Width-to-height aspect ratio of the full tablet area / the effective (active) area. A
-    /// mismatch means the active area is shaped differently from the tablet — expected when it's mapped to
-    /// a display whose aspect differs from the tablet's.</summary>
-    /// <remarks>
-    /// Three decimals, because two cannot tell you what this table exists to tell you. The comparison
-    /// people make here is between the two columns, and at two decimals a 16:10 tablet and a 1.602 active
-    /// area both read "1.60" — so a real mismatch, which is the thing worth noticing, looks like a match.
-    /// The About tab's ratio already uses three for the same reason.
-    /// </remarks>
-    public string FullAspectText => TabletArea is { FullHeight: > 0 } a ? (a.FullWidth / a.FullHeight).ToString("0.000") : "—";
-    public string UsedAspectText => TabletArea is { EffHeight: > 0 } a ? (a.EffWidth / a.EffHeight).ToString("0.000") : "—";
-
-    // Both units, every time (#mapping-units). These used to switch on a toggle beside the table; the
-    // format now lives on TabletAboutInfo so this tab and the About tab cannot drift apart.
-    private static string FormatLength(double mm) => Domain.TabletAboutInfo.FormatLength(mm);
-    private static string FormatSize(double wMm, double hMm) =>
-        Domain.TabletAboutInfo.FormatSize(wMm, hMm);
-
-    /// <summary>Share of the full digitizer area covered by the effective area (width×height) — the
-    /// ACTIVE AREA column of the "Area" row (the TABLET column is always 100%).</summary>
-    public string ActiveAreaUsagePercentText => TabletArea is { FullWidth: > 0, FullHeight: > 0 } a
-        ? $"{a.EffWidth * a.EffHeight / (a.FullWidth * a.FullHeight) * 100:0.0}%" : "—";
-
-    /// <summary>Debounce rapid edits (node drags / slider) into a single daemon apply.</summary>
-    private void SchedulePersist()
-    {
-        if (_skipCurvePersist || _applyAction == null || _settings == null) return;
-        NoteDraftEdit(DraftGroup.Curve);
-        _persistDebounce.Schedule(PersistCurveAsync);
-    }
-
-    private async Task PersistCurveAsync()
-    {
-        DraftSubmitted(DraftGroup.Curve);
-        if (_applyAction == null || _settings == null) return;
-        var draft = _draftGeneration;
-        var dynamics = new PenDynamicsSettings(Curve, PressureSmoothing, PositionSmoothing, SmoothAfterCurve);
-        // The filter is always enabled internally; users neutralize it with linear/zero settings, not a toggle.
-        PressureCurveProfile.Write(_settings, _profile.Tablet ?? "", dynamics, enable: true);
-        // The write mutated _profile.Filters (added/enabled/disabled the DynamicsFilter); reflect that
-        // in the JSON view immediately rather than waiting for a manual Refresh.
-        UpdateRawJson();
-        TakeOutcome(await SubmitAsync(_settings), draft);
+        RefreshAbout();
+        CalibrationResults.Reprint();   // its offsets are lengths too
+        Mapping.Reprint();              // and so are the active area's
     }
 
     // ── Hover limit tab (#188) ──────────────────────────────────
 
-    public const int DefaultMaxHoverDistance = 127; // sensible mid-point when first enabled (range 0-255)
-    public int HoverDistanceMax => HoverProfile.MaxDistance;
+    /// <summary>The Hover tab's own editor (#751): its state, debounce and load suppression live there.</summary>
+    public HoverLimitEditor HoverLimit { get; }
 
-    /// <summary>The hover limit a reset goes back to: OTA's own recommendation, since OTD has no such filter (#1048).</summary>
-    public double MaxHoverDistanceDefault => DefaultMaxHoverDistance;
+    private HoverLimitEditor NewHoverLimitEditor() => new(
+        noteEdit: () =>
+        {
+            // With no settings to write to there is no edit to track; the persist below writes nothing either.
+            if (_settings != null) NoteDraftEdit(DraftGroup.Hover);
+        },
+        persist: PersistHoverAsync);
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HoverControlsOpacity))]
-    private bool _hoverLimitEnabled;
-    [ObservableProperty] private bool _canEditHover;
-    [ObservableProperty] private double _maxHoverDistance = DefaultMaxHoverDistance;
-    /// <summary>Only track while the pen is in the tablet's near-proximity band (Wacom's default). (#311)</summary>
-    [ObservableProperty] private bool _nearProximityOnly;
-
-    public string MaxHoverDistanceText => ((int)MaxHoverDistance).ToString();
-    /// <summary>Dim the hover controls when the limit is off so they read as inactive (like Dynamics).</summary>
-    public double HoverControlsOpacity => HoverLimitEnabled ? 1.0 : 0.4;
-
-    private bool _skipHoverPersist;
-    private readonly TrailingDebounce _hoverPersistDebounce = new(400, "hover");
-
-    partial void OnHoverLimitEnabledChanged(bool value) => SchedulePersistHover();
-    partial void OnNearProximityOnlyChanged(bool value) => SchedulePersistHover();
-
-    partial void OnMaxHoverDistanceChanged(double value)
-    {
-        OnPropertyChanged(nameof(MaxHoverDistanceText));
-        SchedulePersistHover();
-    }
-
-    private void SchedulePersistHover()
-    {
-        if (_skipHoverPersist || _applyAction == null || _settings == null) return;
-        NoteDraftEdit(DraftGroup.Hover);
-        _hoverPersistDebounce.Schedule(PersistHoverAsync);
-    }
-
-    private async Task PersistHoverAsync()
+    private async Task PersistHoverAsync(HoverLimitEditor.Values hover)
     {
         DraftSubmitted(DraftGroup.Hover);
         if (_applyAction == null || _settings == null) return;
         var draft = _draftGeneration;
-        HoverProfile.Write(_settings, _profile.Tablet ?? "", (int)MaxHoverDistance, HoverLimitEnabled, NearProximityOnly);
+        HoverProfile.Write(_settings, _profile.Tablet ?? "", hover.MaxHoverDistance, hover.Enabled, hover.NearProximityOnly);
         UpdateRawJson();
         TakeOutcome(await SubmitAsync(_settings), draft);
     }
@@ -3093,14 +2372,14 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         }
         DeveloperSettings.Instance.PropertyChanged -= OnDeveloperSettingsChanged;
         TouchStripCycle = null; // unsubscribes from the shared shortcut
+        PcPenOutput = null;     // stops listening to it
+        UnitsSettings.Changed -= OnUnitsChanged;
         StopLiveInput();
-        _wheelThresholdDebounce.Dispose();
-        _wheelMotionDebounce.Dispose();
-        _persistDebounce.Dispose();
-        _sizeDebounce.Dispose();
-        _hoverPersistDebounce.Dispose();
+        WheelBindings.Dispose();
+        Dynamics.Dispose();
+        Mapping.Dispose();
+        HoverLimit.Dispose();
         _relativeDebounce.Dispose();
-        _mappingApplyGate.Dispose();
     }
 }
 

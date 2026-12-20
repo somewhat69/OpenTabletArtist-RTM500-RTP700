@@ -32,11 +32,7 @@ public partial class MainWindow : Window
     {
         DataContext = viewModel;
         InitializeComponent();
-        // Title identifies the fork in parentheses (plus ", dev" in Debug) so it's never mistaken for
-        // upstream OpenTabletArtist; the version lives on Home's About card.
         Title = AppTitle.Display;
-        // Regaining focus re-pulls settings so an external edit (e.g. the mapping changed in the OTD UX
-        // while we were in the background) is picked up promptly rather than on the next fallback poll.
         Activated += (_, _) => (DataContext as MainViewModel)?.OnWindowActivated();
         PropertyChanged += OnWindowPropertyChanged;
         Closed += (_, _) =>
@@ -57,7 +53,6 @@ public partial class MainWindow : Window
         if (!active && !IsVisible)
             Dispatcher.UIThread.Post(MemoryOptimizer.TrimBackgroundMemory, DispatcherPriority.ContextIdle);
     }
-
     /// <summary>Permit a real close — used by the tray's Quit. Without it, closing hides to the tray.</summary>
     public void AllowCloseForQuit() => _allowClose = true;
 
@@ -221,7 +216,7 @@ public partial class MainWindow : Window
         };
     }
 
-    /// <summary>Navigate every page in turn (Home, root nav leaves, each ADVANCED sub-tab), saving a
+    /// <summary>Navigate every page in turn (Home, root nav leaves, each tab of the DRIVER and APP pages), saving a
     /// screenshot of each into one fresh timestamped sub-folder, then restore the original page. Returns
     /// how many were saved and the folder they went to. Driven from the Developer tab's "Screenshot all
     /// pages" button (which owns the visual + the shell it navigates).</summary>
@@ -233,9 +228,9 @@ public partial class MainWindow : Window
         var format = DeveloperSettings.Instance.ScreenshotFormat;
         var dir = PageScreenshot.CreateSweepDirectory();
         var originalPage = vm.CurrentPage;
-        var originalTab = vm.Advanced.SelectedTab;
-        // Settings' tab was not restored, so a sweep started from Theme ended on Dev (#690).
-        var originalSettingsTab = vm.Settings.SelectedTab;
+        var originalDriverTab = vm.DriverPage.SelectedTab;
+        // The second page's tab was not restored, so a sweep started from Theme ended on Dev (#690).
+        var originalAppTab = vm.AppPage.SelectedTab;
         int saved = 0;
         try
         {
@@ -245,7 +240,7 @@ public partial class MainWindow : Window
                 await Task.Delay(240); // let the page bind + lay out + a frame compose before rendering
 
                 // Whatever is on screen may divide again — the tablet and pen pages' tab menus, and the
-                // Theme and Dev subtab rails. Capture each, then put the selected one back. Found through
+                // Theme and Dev subtabs. Capture each, then put the selected one back. Found through
                 // ITabbedContent in the visual tree rather than by testing the page VM's type: the old
                 // check was "CurrentPage is TabletPageViewModel, then find a TabletDetailView", which the
                 // Pen page passed and then failed — PenPageViewModel derives from TabletPageViewModel but
@@ -269,8 +264,8 @@ public partial class MainWindow : Window
         }
         finally
         {
-            vm.Advanced.SelectedTab = originalTab;
-            vm.Settings.SelectedTab = originalSettingsTab;
+            vm.DriverPage.SelectedTab = originalDriverTab;
+            vm.AppPage.SelectedTab = originalAppTab;
             vm.CurrentPage = originalPage;
         }
         return (saved, dir);

@@ -5,10 +5,8 @@ using OpenTabletArtist.Services;
 namespace OpenTabletArtist.ViewModels;
 
 /// <summary>
-/// View model for the Startup card (Settings → System): auto-run toggle backed by the per-user
-/// Windows Run registry key, the Linux XDG autostart entry
-/// (<c>~/.config/autostart/OpenTabletArtist.desktop</c>) or a macOS LaunchAgent
-/// (<c>~/Library/LaunchAgents/</c>).
+/// View model for the startup tab (app › startup): the "launch with Windows" / login toggle (#360),
+/// backed by Windows Run registry, Linux XDG autostart, or macOS LaunchAgent.
 /// </summary>
 public partial class StartupViewModel : ObservableObject
 {

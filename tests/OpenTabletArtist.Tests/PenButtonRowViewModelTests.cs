@@ -29,7 +29,7 @@ public class PenButtonRowViewModelTests
 
     private static PenButtonRowViewModel Row(Recorder r, PluginSettingStore? store, bool ink = Ink, int index = 1,
         bool canEdit = true) =>
-        new(index, store, ink, canEdit, r.Apply, r.Edit);
+        new(index, store, ink ? OtdHealth.PenOutputBackend.VMultiWindowsInk : null, canEdit, r.Apply, r.Edit);
 
     private static AuxBinding Shortcut(bool ctrl, bool shift, bool alt, string key) =>
         new(AuxKind.Keyboard, new AuxCombo(ctrl, shift, alt, key), AuxKeyBinding.None, AuxKeyBinding.None);
@@ -47,7 +47,7 @@ public class PenButtonRowViewModelTests
         Assert.Equal("Disabled", row.Summary);
         Assert.Equal("Disabled", row.StateText);
         Assert.False(row.HasWarning);
-        Assert.Equal("BUTTON 1", row.SectionLabel);
+        Assert.Equal("button 1", row.Heading);
     }
 
     [Fact]
@@ -58,7 +58,7 @@ public class PenButtonRowViewModelTests
         Assert.True(row.IsDefaultAction);
         Assert.Equal("Barrel Switch", row.StateText);
         // Explains hold+tap behavior and hover Right Click alternative under Windows Ink.
-        Assert.Contains("Barrel Switch", row.DefaultDetail);
+        Assert.Contains("Barrel Switch", row.Detail);
     }
 
     [Fact]
@@ -69,7 +69,7 @@ public class PenButtonRowViewModelTests
 
         Assert.Equal("Right click", one.StateText);
         Assert.Equal("Middle click", two.StateText);
-        Assert.Null(one.DefaultDetail);
+        Assert.DoesNotContain("drawing software", one.Detail);
     }
 
     [Fact]
@@ -80,7 +80,7 @@ public class PenButtonRowViewModelTests
         Assert.True(row.IsShortcut);
         Assert.Equal("Ctrl + Z", row.StateText);
         Assert.Equal("Shortcut or mouse click", row.ShortcutLabel);
-        Assert.Null(row.DefaultDetail);
+        Assert.DoesNotContain("drawing software", row.Detail);
     }
 
     [Fact]
@@ -118,22 +118,22 @@ public class PenButtonRowViewModelTests
     [Fact]
     public void TheDefaultActionDetail_IsOnlyForTheDefaultAction_UnderWindowsInk()
     {
-        Assert.Null(Row(new Recorder(), null).DefaultDetail);
-        Assert.Null(Row(new Recorder(), AuxKeyBinding.MakeKeyBinding("B")).DefaultDetail);
-        Assert.NotNull(Row(new Recorder(), PenButtonBinding.MakeDefault(1)).DefaultDetail);
+        Assert.DoesNotContain("drawing software", Row(new Recorder(), null).Detail);
+        Assert.DoesNotContain("drawing software", Row(new Recorder(), AuxKeyBinding.MakeKeyBinding("B")).Detail);
+        Assert.Contains("drawing software", Row(new Recorder(), PenButtonBinding.MakeDefault(1)).Detail);
     }
 
     // ── Which button, and where ────────────────────────────────────
 
     [Theory]
-    [InlineData(3, 1, "closest to the tip")]
-    [InlineData(3, 2, "middle")]
-    [InlineData(3, 3, "farthest from the tip")]
-    [InlineData(2, 1, "closest to the tip")]
-    [InlineData(2, 2, "farthest from the tip")]
+    [InlineData(3, 1, "Closest to the tip.")]
+    [InlineData(3, 2, "In the middle.")]
+    [InlineData(3, 3, "Farthest from the tip.")]
+    [InlineData(2, 1, "Closest to the tip.")]
+    [InlineData(2, 2, "Farthest from the tip.")]
     public void PositionHint_SaysWhereTheButtonSitsOnThePen(int count, int index, string hint)
     {
-        var row = new PenButtonRowViewModel(index, null, Ink, true, new Recorder().Apply, null, count);
+        var row = new PenButtonRowViewModel(index, null, OtdHealth.PenOutputBackend.VMultiWindowsInk, true, new Recorder().Apply, null, count);
 
         Assert.Equal(hint, row.PositionHint);
         Assert.Equal(index, row.Number);
@@ -142,7 +142,7 @@ public class PenButtonRowViewModelTests
     [Fact]
     public void APenWithOneButton_HasNothingToTellApart()
     {
-        Assert.Null(new PenButtonRowViewModel(1, null, Ink, true, new Recorder().Apply, null, 1).PositionHint);
+        Assert.Null(new PenButtonRowViewModel(1, null, OtdHealth.PenOutputBackend.VMultiWindowsInk, true, new Recorder().Apply, null, 1).PositionHint);
     }
 
     [Fact]
@@ -343,6 +343,25 @@ public class PenButtonRowViewModelTests
         Assert.True(opts.AllowScroll);
     }
 
+    /// <summary>Both pen methods behave alike on a button card (#1101): the Default action is the Barrel Switch,
+    /// the shortcut is keyboard-only and the editor refuses mouse and scroll. Only the hazard's wording differs,
+    /// and with no pen method the card offers mouse clicks instead.</summary>
+    [Theory]
+    [InlineData(OtdHealth.PenOutputBackend.VMultiWindowsInk, "Shortcut or mouse click", "Barrel Switch", true)]
+    [InlineData(OtdHealth.PenOutputBackend.PenPointer, "Shortcut or mouse click", "Barrel Switch", true)]
+    [InlineData(null, "Shortcut or mouse click", "Right click", true)]
+    public async Task EachPenMethod_AndNone_GetTheirOwnButtonChoices(OtdHealth.PenOutputBackend? output,
+        string shortcutLabel, string defaultSummary, bool mouseAllowed)
+    {
+        var r = new Recorder { EditorResult = null };
+        var row = new PenButtonRowViewModel(1, PenButtonBinding.MakeDefault(1), output, true, r.Apply, r.Edit);
+
+        Assert.Equal(shortcutLabel, row.ShortcutLabel);
+        Assert.Equal(defaultSummary, row.Summary);
+        await row.UseShortcutCommand.ExecuteAsync(null);
+        Assert.Equal(mouseAllowed, Assert.Single(r.EditorOpened).Options.AllowMouse);
+    }
+
     [Fact]
     public async Task UseShortcut_OnARightClickUnderInk_OpensTheEditorOnTheClick_SoItIsStillSeenAndClearable()
     {
@@ -367,77 +386,5 @@ public class PenButtonRowViewModelTests
         Assert.False(row.DisableCommand.CanExecute(null));
         Assert.False(row.SwitchToBarrelCommand.CanExecute(null));
         Assert.True(row.HasWarning);            // it can still tell you what is wrong
-    }
-
-    // ── Shared barrel hint ─────────────────────────────────────────
-
-    private static List<PenButtonRowViewModel> Buttons(bool ink, params bool[] isDefault)
-    {
-        var rows = new List<PenButtonRowViewModel>();
-        for (int i = 0; i < isDefault.Length; i++)
-            rows.Add(Row(new Recorder(), isDefault[i] ? PenButtonBinding.MakeDefault(i + 1) : null, ink, i + 1));
-        TabletDetailViewModel.NoteSharedBarrel(rows, ink);
-        return rows;
-    }
-
-    [Fact]
-    public void TwoBarrelSwitches_UnderWindowsInk_EachSayTheyDoTheSameThing()
-    {
-        var rows = Buttons(Ink, true, true);
-
-        Assert.Contains("button 2", rows[0].SharedBarrelHint);
-        Assert.Contains("button 1", rows[1].SharedBarrelHint);
-        Assert.Contains("keyboard shortcut", rows[0].SharedBarrelHint);
-        Assert.True(rows[0].HasSharedBarrelHint);
-        Assert.Equal("same as 2", rows[0].SameAsLabel);
-        Assert.Equal("same as 1", rows[1].SameAsLabel);
-        Assert.True(rows[0].IsSharedBarrel);
-    }
-
-    [Fact]
-    public void ThreeBarrelSwitches_NameTheOtherTwo()
-    {
-        var rows = Buttons(Ink, true, true, true);
-
-        Assert.Contains("buttons 2, 3", rows[0].SharedBarrelHint);
-        Assert.Contains("buttons 1, 3", rows[1].SharedBarrelHint);
-        Assert.Equal("same as 2 and 3", rows[0].SameAsLabel);
-        Assert.Equal("same as 1 and 3", rows[1].SameAsLabel);
-        Assert.Equal("same as 1 and 2", rows[2].SameAsLabel);
-    }
-
-    [Fact]
-    public void OneBarrelSwitch_OrAShortcutOnTheOther_NeedsNoHint()
-    {
-        Assert.All(Buttons(Ink, true, false), r => Assert.Null(r.SharedBarrelHint));
-        Assert.All(Buttons(Ink, false, false), r => Assert.Null(r.SharedBarrelHint));
-        Assert.All(Buttons(Ink, true, false), r => Assert.False(r.IsSharedBarrel));
-    }
-
-    [Fact]
-    public void UnderMouseOutput_TheButtonsDoDifferentThings_SoNoHint()
-    {
-        // Button 1 is a right click and button 2 a middle click there; they are not the same action.
-        Assert.All(Buttons(MouseOutput, true, true), r => Assert.Null(r.SharedBarrelHint));
-        Assert.All(Buttons(MouseOutput, true, true), r => Assert.Null(r.SameAsLabel));
-    }
-
-    [Fact]
-    public void TheHint_GoesWhenItStopsBeingTrue()
-    {
-        var rows = Buttons(Ink, true, true);
-        Assert.NotNull(rows[0].SharedBarrelHint);
-
-        var after = new List<PenButtonRowViewModel>
-        {
-            rows[0],
-            Row(new Recorder(), AuxKeyBinding.MakeKeyBinding("B"), Ink, 2),
-        };
-        TabletDetailViewModel.NoteSharedBarrel(after, Ink);
-
-        Assert.Null(after[0].SharedBarrelHint);
-        Assert.False(after[0].HasSharedBarrelHint);
-        Assert.Null(after[0].SameAsLabel);
-        Assert.False(after[0].IsSharedBarrel);
     }
 }

@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using OpenTabletArtist.Domain;
 using OpenTabletArtist.Helpers;
 using OpenTabletArtist.Services;
@@ -35,6 +36,7 @@ public partial class TestView : UserControl
         {
             _vm.DriverSample -= OnDriverSample;
             _vm.ClearRequested -= OnClearRequested;
+            _vm.PropertyChanged -= OnModelPropertyChanged;
         }
         _pointerNorm = null;
         _vm = DataContext as TestViewModel;
@@ -42,6 +44,7 @@ public partial class TestView : UserControl
         {
             _vm.DriverSample += OnDriverSample;
             _vm.ClearRequested += OnClearRequested;
+            _vm.PropertyChanged += OnModelPropertyChanged;
         }
     }
 
@@ -93,6 +96,7 @@ public partial class TestView : UserControl
         if (!TryResolveCanvasPosition(s, out var nx, out var ny))
         {
             PaintCanvas.EndStroke(); // pen points outside the canvas region — break the stroke
+            ShowAnnotations(s, at: null);
             _vm.NoteOutcome(TestViewModel.SampleOutcome.OffCanvas);
             return;
         }
@@ -102,6 +106,40 @@ public partial class TestView : UserControl
         var inked = PaintCanvas.AddSample(s with { X = nx, Y = ny, Pressure = pressure, IsDown = pressure > 0 });
         _vm.NoteOutcome(inked ? TestViewModel.SampleOutcome.Drawn : TestViewModel.SampleOutcome.Hover);
         _vm.UpdateCanvasPosition(nx * PaintCanvas.Bounds.Width, ny * PaintCanvas.Bounds.Height);
+
+        ShowAnnotations(s, new Point(nx * PaintCanvas.Bounds.Width, ny * PaintCanvas.Bounds.Height));
+    }
+
+    /// <summary>
+    /// Puts the current brush's annotation on the overlay, at <paramref name="at"/> (canvas position; the overlay
+    /// lies exactly over the canvas), or clears it when the pen is off the canvas (null). Shown hovering as well as
+    /// drawing: the crosshair brush's crosshair, and the Tilt Azimuth, Full Tilt and Barrel Rotation brushes'
+    /// orientation ellipse, so the pen's lean or turn is visible before it touches.
+    /// </summary>
+    internal void ShowAnnotations(PenSample s, Point? at)
+    {
+        if (at is not { } p || _vm is null)
+        {
+            Overlay.HideAll();
+            return;
+        }
+
+        if (_vm.BrushMode == PenBrushMode.PointerOnly) Overlay.ShowCrosshair(p);
+        else Overlay.HideCrosshair();
+
+        if (_vm.BrushMode == PenBrushMode.AzimuthToRotation)
+            Overlay.ShowOrientation(Controls.PenOverlay.AzimuthMarkFor(p, s.TiltX, s.TiltY));
+        else if (_vm.BrushMode == PenBrushMode.AltitudeToSize)
+            Overlay.ShowOrientation(Controls.PenOverlay.FullTiltMarkFor(p, s.TiltX, s.TiltY));
+        else if (_vm.BrushMode == PenBrushMode.TwistToRotation)
+            Overlay.ShowOrientation(Controls.PenOverlay.TwistMarkFor(p, s.Twist, s.HasTwist));
+        else Overlay.HideOrientation();
+    }
+
+    // Changing brush takes the old brush's annotation away at once, not at the pen's next report.
+    private void OnModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(TestViewModel.BrushMode)) Overlay.HideAll();
     }
 
     private bool TryResolveCanvasPosition(PenSample s, out double nx, out double ny)
@@ -136,6 +174,7 @@ public partial class TestView : UserControl
         {
             _vm.DriverSample -= OnDriverSample;
             _vm.ClearRequested -= OnClearRequested;
+            _vm.PropertyChanged -= OnModelPropertyChanged;
         }
     }
 
@@ -148,5 +187,36 @@ public partial class TestView : UserControl
         if (PaintCanvas.Snapshot() is not { } snap) return;
         if (!ClipboardImage.CopyBgra(snap.Bgra, snap.Width, snap.Height))
             ProfileToast.Show(ClipboardImage.FailureHint, "IconAlert");
+    }
+
+    private static readonly FilePickerFileType PngFileType = new("PNG image") { Patterns = ["*.png"], MimeTypes = ["image/png"] };
+
+    // Save the drawing as a PNG. The picker needs the window's StorageProvider, so it lives here, like Copy.
+    private async void OnExportPng(object? sender, RoutedEventArgs e)
+    {
+        if (PaintCanvas.Snapshot() is not { } snap) return;
+        if (TopLevel.GetTopLevel(this)?.StorageProvider is not { } storage) return;
+        if (PngImage.Encode(snap.Bgra, snap.Width, snap.Height) is not { } png)
+        { ProfileToast.Show("Couldn't turn the drawing into a PNG.", "IconAlert"); return; }
+
+        var file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Export drawing as PNG",
+            SuggestedFileName = PngImage.SuggestedFileName(DateTime.Now),
+            DefaultExtension = "png",
+            FileTypeChoices = [PngFileType],
+        });
+        if (file is null) return; // cancelled
+
+        try
+        {
+            await using var stream = await file.OpenWriteAsync();
+            await stream.WriteAsync(png);
+            ProfileToast.Show($"Saved {file.Name}", "IconCheckCircle");
+        }
+        catch (Exception ex)
+        {
+            ProfileToast.Show($"Couldn't save the drawing: {ex.Message}", "IconAlert");
+        }
     }
 }

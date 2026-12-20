@@ -27,25 +27,25 @@ public enum HealthSeverity
 /// locally (the same issue appears on Home and at the top of the page that owns the fix).</summary>
 public enum RemediationArea
 {
-    /// <summary>The Daemon page (Advanced → OpenTabletDriver → Daemon), which shows the connection and
+    /// <summary>The daemon tab (driver › daemon), which shows the connection and
     /// its Start/Restart/Refresh controls. Navigates — it does not act on the daemon itself.</summary>
     Daemon,
     /// <summary>macOS: open System Settings at Privacy &amp; Security › Input Monitoring, where the grant
     /// the daemon needs is given. OTA cannot grant it — only take the user to it.</summary>
     InputMonitoring,
-    /// <summary>The Windows Ink Plugin page under Advanced (install / update). (#317)</summary>
+    /// <summary>The Windows Ink plugin (install / update), under driver › plugins. (#317)</summary>
     WindowsInk,
-    /// <summary>The VMulti Driver page under Advanced (install / uninstall). (#317)</summary>
+    /// <summary>The VMulti driver (install / uninstall), under driver › vmulti. (#317)</summary>
     VMulti,
     /// <summary>The Driver cleanup page (remove a conflicting manufacturer driver). (#317)</summary>
     DriverCleanup,
-    /// <summary>A specific tablet's Pen Behavior (output mode) tab.</summary>
+    /// <summary>A specific tablet's basics tab (its output mode).</summary>
     TabletPenBehavior,
     /// <summary>A specific tablet's Display Mapping tab (the mapped area isn't a clean single display).</summary>
     TabletDisplayMapping,
     /// <summary>The Pen Dynamics filter is off/missing on a profile; fixing re-enables it (always-on invariant).</summary>
     TabletPenDynamics,
-    /// <summary>The CONFIGS page under Advanced (a tablet is on a custom config override, #467).</summary>
+    /// <summary>The configs tab, under driver (a tablet is on a custom config override, #467).</summary>
     Configs,
     /// <summary>A synthetic warning induced from the Developer tab; "fixing" it clears the induced flag.</summary>
     DeveloperInducedWarning,
@@ -60,11 +60,16 @@ public enum RemediationArea
     /// <summary>One-click fix for the artist-pen-behavior bundle: re-enable Windows Ink + pen tip + pressure
     /// + tilt on the tablet in a single apply (#artist-pen-health).</summary>
     RestorePenBehavior,
-    /// <summary>Deep-link to a tablet's Pen page › basics tab (the tip card: Default action or Disabled).</summary>
+    /// <summary>Put the Windows Ink plugin bundled in the release back, whatever is installed now, and have the
+    /// daemon pick it up (docs/design/bundled-plugins.md). Acts; works offline.</summary>
+    RestoreWindowsInk,
+    /// <summary>The same for the Windows Pen Pointer plugin.</summary>
+    RestorePenPointer,
+    /// <summary>Deep-link to a tablet's Pen page › tip &amp; eraser tab (the tip card: Default action or Disabled).</summary>
     TabletPenInputs,
     /// <summary>Deep-link to a tablet's Pen page › pressure tab (the Enabled / Disabled choice).</summary>
     TabletPenPressure,
-    /// <summary>Deep-link to a tablet's Pen page › tilt tab (the Enabled / Disabled choice).</summary>
+    /// <summary>Deep-link to a tablet's Pen page › orientation tab (the tilt Enabled / Disabled choice).</summary>
     TabletPenTilt,
     /// <summary>One-click fix for an off-screen (or custom) tablet mapping (#629): re-map the active area
     /// cleanly to the primary display (whole-monitor, undistorted 1:1). Paired with a "Review" secondary
@@ -73,6 +78,13 @@ public enum RemediationArea
     /// <summary>One-click fix for a non-cardinal active-area rotation (#629): snap it to the nearest standard
     /// angle (0/90/180/270) and re-fit. Paired with a "Review" secondary that opens the Display Mapping tab.</summary>
     TabletResetRotation,
+    /// <summary>The Windows Pen Pointer plugin (install / update), under driver › plugins.</summary>
+    PenPointer,
+    /// <summary>One-click fix: move a tablet on Windows Pen Pointer, which this Windows can't run, to Windows
+    /// Ink. Changes the output mode only; pressure, tilt and the pen tip are left as they are.</summary>
+    SwitchTabletToWindowsInk,
+    /// <summary>Deep-link to a tablet's basics tab, which holds its pen-output method.</summary>
+    TabletOutput,
 }
 
 /// <summary>A fix action for an issue: a button label + where it leads. <see cref="TabletName"/> is set
@@ -82,10 +94,10 @@ public sealed record Remediation(string ActionLabel, RemediationArea Area, strin
 /// <summary>One row of a multi-part issue (#artist-pen-health): the specific setting that's off plus a
 /// link to where it's reviewed. Used when a single Fix isn't possible because the offending settings live
 /// in different places. <see cref="Setting"/> names the problem, <see cref="Destination"/> is the location
-/// (e.g. "Pen › basics"), and <see cref="Area"/>/<see cref="TabletName"/> drive the navigation.</summary>
+/// (e.g. "Pen › orientation"), and <see cref="Area"/>/<see cref="TabletName"/> drive the navigation.</summary>
 public sealed record HealthLink(string Setting, string Destination, RemediationArea Area, string TabletName = "")
 {
-    /// <summary>Display text: location first, then the setting — e.g. "Pen › basics › Windows Ink is off".
+    /// <summary>Display text: location first, then the setting — e.g. "Tablet › basics › Windows Ink is off".
     /// A row with no destination is just the setting: when every row of a card leads to the same page,
     /// repeating that page's name down the list is noise, not orientation.</summary>
     public string Label => string.IsNullOrEmpty(Destination) ? Setting : $"{Destination} › {Setting}";
@@ -143,7 +155,8 @@ public sealed record TabletHealthInput(
     // leave the pen useless for drawing. All default false so existing tests/inputs are unchanged.
     bool PenTipDisabled = false,     // the pen tip has no binding, so tapping does nothing (#493)
     bool PressureDisabled = false,   // BindingSettings.DisablePressure — flat, pressure-less strokes (#494)
-    bool TiltDisabled = false, string? Id = null);      // BindingSettings.DisableTilt — apps receive no tilt
+    bool TiltDisabled = false, string? Id = null,      // BindingSettings.DisableTilt — apps receive no tilt
+    bool OutputModeIsPenPointer = false);  // the mode is Windows Pen Pointer (OutputModeIsWinInk covers only Windows Ink's)
 
 /// <summary>
 /// Snapshot of everything the health checks read. The Dashboard already holds all of this state, so it
@@ -225,6 +238,27 @@ public sealed record HealthInputs
     /// <summary>The VMulti virtual-pen driver is installed. Null = not yet detected (no issue raised until
     /// detection reports), so startup doesn't flash a false "not installed".</summary>
     public bool? VMultiInstalled { get; init; }
+    /// <summary>This Windows can run Windows Pen Pointer. Null = unknown. There is no PC-wide pen-output
+    /// method: each tablet's mode says which it uses (docs/design/per-tablet-pen-output.md).</summary>
+    public bool? PenPointerSupported { get; init; }
+    /// <summary>The Windows version, for explanations ("" when unknown).</summary>
+    public string WindowsVersion { get; init; } = "";
+    /// <summary>The Windows Pen Pointer plugin is installed. Null = not yet known.</summary>
+    public bool? PenPointerInstalled { get; init; }
+    /// <summary>The installed Windows Pen Pointer plugin doesn't declare support for the running driver version.</summary>
+    public bool PenPointerVersionMismatch { get; init; }
+    /// <summary>The version of the Windows Ink plugin bundled in this release ("" when this build has none, as in a
+    /// development build). With none, there is nothing for a Fix to restore.</summary>
+    public string WinInkBundledVersion { get; init; } = "";
+    /// <summary>The installed Windows Ink plugin's version when it isn't the bundled one, so not the version OTA was
+    /// tested with ("" when it is, or either is unknown) (docs/design/bundled-plugins.md).</summary>
+    public string WinInkUntestedVersion { get; init; } = "";
+    /// <summary>The version of the Windows Pen Pointer plugin bundled in this release ("" when none).</summary>
+    public string PenPointerBundledVersion { get; init; } = "";
+    /// <summary>The installed Windows Pen Pointer plugin's version when it isn't the bundled one ("" otherwise).</summary>
+    public string PenPointerUntestedVersion { get; init; } = "";
+    /// <summary>The daemon log says the Windows Pen Pointer device could not be created.</summary>
+    public bool PenPointerFailed { get; init; }
     /// <summary>The daemon flagged a conflicting manufacturer tablet driver.</summary>
     public bool HasDriverConflict { get; init; }
     /// <summary>At least one conflicting driver blocks tablet detection (→ Broken instead of Misconfigured).</summary>
@@ -373,7 +407,7 @@ public static class HealthEvaluator
                 Remediation: null));
         }
 
-        // --- Developer-induced synthetic warnings (Advanced → Developer): one per requested severity, so
+        // --- Developer-induced synthetic warnings (app › dev): one per requested severity, so
         //     the "Needs attention" cards can be reviewed at each tier. The Fix just clears the flag. ---
         foreach (var sev in i.InducedSeverities)
         {
@@ -384,6 +418,36 @@ public static class HealthEvaluator
                 new Remediation("Clear", RemediationArea.DeveloperInducedWarning)));
         }
 
+        // --- A pen-output plugin that works but isn't the version bundled in this release, so OTA was never tested
+        //     with it (docs/design/bundled-plugins.md). Only when it is installed and supports the driver: a missing
+        //     or incompatible plugin already has a finding of its own. ---
+        if (i.IsWindows && i.DaemonConnected)
+        {
+            if (i.WinInkInstalled == true && !i.WinInkVersionMismatch && i.WinInkUntestedVersion.Length > 0)
+                issues.Add(UntestedPlugin("winink.untestedVersion", "Windows Ink",
+                    i.WinInkUntestedVersion, i.WinInkBundledVersion, RemediationArea.RestoreWindowsInk));
+            if (i.PenPointerInstalled == true && !i.PenPointerVersionMismatch && i.PenPointerUntestedVersion.Length > 0)
+                issues.Add(UntestedPlugin("penpointer.untestedVersion", "Windows Pen Pointer",
+                    i.PenPointerUntestedVersion, i.PenPointerBundledVersion, RemediationArea.RestorePenPointer));
+        }
+
+        // A plugin Fix puts the bundled version back, which only OTA's own daemon allows and only a build with a
+        // bundle can do. Where it can, the card offers Review beside Fix: Review opens the plugins page, where the
+        // installed version, the tested one and the same Install or Restore are shown, for someone who wants to
+        // see what Fix would change before letting it act. Where it can't, Review is the only button
+        // (docs/design/bundled-plugins.md).
+        for (int n = 0; n < issues.Count; n++)
+        {
+            if (issues[n].Remediation is not { Area: RemediationArea.RestoreWindowsInk or RemediationArea.RestorePenPointer } fix)
+                continue;
+            bool ink = fix.Area == RemediationArea.RestoreWindowsInk;
+            var review = new Remediation("Review", ink ? RemediationArea.WindowsInk : RemediationArea.PenPointer);
+            bool canRestore = !i.ForeignDaemon && (ink ? i.WinInkBundledVersion : i.PenPointerBundledVersion).Length > 0;
+            issues[n] = canRestore
+                ? issues[n] with { Secondary = review }
+                : issues[n] with { Remediation = review, Secondary = null };
+        }
+
         issues.Sort((a, b) =>
         {
             int bySeverity = b.Severity.CompareTo(a.Severity);
@@ -391,6 +455,13 @@ public static class HealthEvaluator
         });
         return issues;
     }
+
+    private static HealthIssue UntestedPlugin(string id, string name, string installed, string bundled,
+        RemediationArea restore) => new(id, HealthSeverity.Recommendation,
+        $"{name} plugin isn't the version OpenTabletArtist was tested with",
+        $"OpenTabletDriver has the {name} plugin v{installed}. This version of OpenTabletArtist was tested with " +
+        $"v{bundled}.",
+        new Remediation("Fix", restore));
 
     private static OtdHealth.HealthSnapshot ToSnapshot(HealthInputs i) => new()
     {
@@ -408,6 +479,11 @@ public static class HealthEvaluator
         WinInkInstalled = i.WinInkInstalled,
         WinInkVersionMismatch = i.WinInkVersionMismatch,
         VMultiInstalled = i.VMultiInstalled,
+        PenPointerSupported = i.PenPointerSupported,
+        WindowsVersion = i.WindowsVersion,
+        PenPointerInstalled = i.PenPointerInstalled,
+        PenPointerVersionMismatch = i.PenPointerVersionMismatch,
+        PenPointerFailed = i.PenPointerFailed,
         HasDriverConflict = i.HasDriverConflict,
         BlockingDriverConflict = i.BlockingDriverConflict,
         RunningElevated = i.RunningElevated,
@@ -433,6 +509,7 @@ public static class HealthEvaluator
             },
             t.NonCardinalRotation, !t.DynamicsFilterActive, t.ConfigIsOverride, t.WinInkOptedOut,
             t.PenTipDisabled, t.PressureDisabled, t.TiltDisabled,
-            Id: t.Id ?? index.ToString(System.Globalization.CultureInfo.InvariantCulture))).ToArray(),
+            Id: t.Id ?? index.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            OutputModeIsPenPointer: t.OutputModeIsPenPointer)).ToArray(),
     };
 }

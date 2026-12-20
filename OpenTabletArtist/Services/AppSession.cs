@@ -12,6 +12,7 @@ using OpenTabletArtist.Domain;
 using OtdInterop;
 using DaemonVersionGate = OtdHealth.DaemonVersionGate;
 using OtdVersion = OtdHealth.OtdVersion;
+using OtdHealth;
 
 namespace OpenTabletArtist.Services;
 
@@ -45,6 +46,10 @@ public interface IConnectionState : INotifyPropertyChanged
     /// <see cref="IsConnected"/>: nothing is loaded from it and nothing is written to it. The pipe is
     /// held open, so the daemon can still be stopped from here, and that is the way out.</summary>
     bool IsDaemonRefused { get; }
+    /// <summary>The connect step has put the bundled plugins in place for this connection
+    /// (docs/design/bundled-plugins.md). Until then Health says nothing about the plugins, so it never reports
+    /// one as missing that OTA is about to install.</summary>
+    bool BundledPluginsChecked { get; }
     /// <summary>Why, in a sentence ending with what to do about it; empty unless
     /// <see cref="IsDaemonRefused"/>.</summary>
     string DaemonRefusalReason { get; }
@@ -250,6 +255,7 @@ public partial class AppSession : ObservableObject, IConnectionState, ISettingsC
 
     [ObservableProperty] private string _connectionStatus = "Disconnected";
     [ObservableProperty] private bool _isConnected;
+    [ObservableProperty] private bool _bundledPluginsChecked;
     [ObservableProperty] private bool _isDaemonRunning;
     /// <summary>
     /// Whose daemon this is (#742). The single source of truth; <see cref="IsAppOwnedDaemon"/> and
@@ -346,6 +352,13 @@ public partial class AppSession : ObservableObject, IConnectionState, ISettingsC
     /// stopped. The other pauses are a driver that changed its own settings, which attaching a tablet it
     /// has not seen does, or another settings app (#919).
     /// </summary>
+    /// <summary>The pause panel's title: what happened, in the daemon's terms, not "Editing paused", which named
+    /// the app's reaction and not its cause. Usually the daemon now holds settings OTA did not give it; when the
+    /// artist's own change came back different, it says that instead.</summary>
+    public string SettingsPauseTitle => SaveState == SettingsSaveState.ApplyFailed
+        ? "The OTD daemon did not take your change"
+        : "The OTD daemon has new settings";
+
     public string SettingsPauseCauseText => SaveState == SettingsSaveState.ApplyFailed
         ? "The change you just made did not take. The OTD daemon answered with different settings than OTA sent it, so OTA stopped rather than guess which of them are live."
         : "Something changed the OTD daemon's settings while you were working. Attaching a new tablet can cause this, as can another settings app.";
@@ -356,33 +369,38 @@ public partial class AppSession : ObservableObject, IConnectionState, ISettingsC
     public bool CanEditSettings => !SettingsBusy && _session.CanEditSettings && !SettingsPaused;
     public bool SaveFailed => SaveState is SettingsSaveState.Failed or SettingsSaveState.ApplyFailed
         or SettingsSaveState.Disconnected or SettingsSaveState.ChangedElsewhere or SettingsSaveState.CouldNotCheck;
-    public string SaveStatusText => !string.IsNullOrEmpty(_session.SettingsProblem) ? _session.SettingsProblem : SaveState switch
-    {
-        SettingsSaveState.Applying => "Applying…",
-        SettingsSaveState.Unsaved => "Unsaved changes",
-        SettingsSaveState.Saving => "Saving…",
-        // Saved says nothing, because there is nothing to say: every edit is already live on the driver,
-        // and the only question this line answers is whether anything would be lost by a restart. An
-        // artist who has just pressed Save watches "Saving…" turn into silence, which is the answer.
-        // "Applied — not saved" tried to explain the whole model in four words and mostly raised the
-        // question of what "applied" meant; "Unsaved changes" names the one thing at stake.
-        SettingsSaveState.Saved => "",
-        SettingsSaveState.Failed => "Save failed",
-        SettingsSaveState.ApplyFailed => "Change not applied",
-        SettingsSaveState.Disconnected => "Disconnected",
-        // Short lines, because this one shares a row with the other save states and is read at a glance.
-        // What caused the pause, and what leaving it costs, is SettingsPausedView's to say -- it is on
-        // screen for exactly these states and has room for a sentence.
-        //
-        // Not "somebody else edited them": the driver does this to itself. Attaching a tablet it has not
-        // seen before makes it generate a profile and write its own settings back (DetectTablets then
-        // SetSettings, and ProfileCollection.GetProfile adds the missing one), which the next observation
-        // reads as a difference like any other. Naming an editor would be wrong most of the time and
-        // would send the artist looking for an application that is not running (#919).
-        SettingsSaveState.ChangedElsewhere => "Reload settings to continue",
-        SettingsSaveState.CouldNotCheck => "Reload settings",
-        _ => "",
-    };
+    public string SaveStatusText => !string.IsNullOrEmpty(_session.SettingsProblem) ? _session.SettingsProblem
+        // Silent while paused: SettingsPausedView fills the page with what happened, what reloading costs
+        // and the button that does it, so "Reload settings to continue" at the bottom repeated it in smaller
+        // print. Save and Revert hide then too, so the footer is empty until the reload.
+        : SettingsPaused ? ""
+        : SaveState switch
+        {
+            SettingsSaveState.Applying => "Applying…",
+            SettingsSaveState.Unsaved => "Unsaved changes",
+            SettingsSaveState.Saving => "Saving…",
+            // Saved says nothing, because there is nothing to say: every edit is already live on the driver,
+            // and the only question this line answers is whether anything would be lost by a restart. An
+            // artist who has just pressed Save watches "Saving…" turn into silence, which is the answer.
+            // "Applied — not saved" tried to explain the whole model in four words and mostly raised the
+            // question of what "applied" meant; "Unsaved changes" names the one thing at stake.
+            SettingsSaveState.Saved => "",
+            SettingsSaveState.Failed => "Save failed",
+            SettingsSaveState.ApplyFailed => "Change not applied",
+            // Nothing: the daemon's own place at the start of the status bar already says "Not connected".
+            SettingsSaveState.Disconnected => "",
+            // The two below are for when one of these states outlives its pause; while paused the line is
+            // silent (above). Short lines, because this one shares a row with the other save states.
+            //
+            // Not "somebody else edited them": the driver does this to itself. Attaching a tablet it has not
+            // seen before makes it generate a profile and write its own settings back (DetectTablets then
+            // SetSettings, and ProfileCollection.GetProfile adds the missing one), which the next observation
+            // reads as a difference like any other. Naming an editor would be wrong most of the time and
+            // would send the artist looking for an application that is not running (#919).
+            SettingsSaveState.ChangedElsewhere => "Reload settings to continue",
+            SettingsSaveState.CouldNotCheck => "Reload settings",
+            _ => "",
+        };
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasDiscardedChangeNotice))]
     [NotifyPropertyChangedFor(nameof(HasSettingsNotice))]
@@ -548,6 +566,7 @@ public partial class AppSession : ObservableObject, IConnectionState, ISettingsC
         OnPropertyChanged(nameof(CanEditSettings));
         OnPropertyChanged(nameof(SaveFailed));
         OnPropertyChanged(nameof(SaveStatusText));
+        OnPropertyChanged(nameof(SettingsPauseTitle));
         OnPropertyChanged(nameof(SettingsPauseCauseText));
     }
 
@@ -702,6 +721,10 @@ public partial class AppSession : ObservableObject, IConnectionState, ISettingsC
     public Settings? CurrentSettings => _workspace?.Current;
     public event Action? DataLoaded;
 
+    /// <summary>Gives a tablet that is new its first setup. Awaited during a load, after the driver's settings are read
+    /// and before <see cref="DataLoaded"/>, so nothing is shown the driver's default first.</summary>
+    internal Func<Task>? SetUpNewTablets { get; set; }
+
     /// <param name="session">
     /// The library session: one connection, and the one settings authority over it. Taken rather than
     /// built here so a test can supply one over a daemon that is not there — and taken whole, because
@@ -782,7 +805,8 @@ public partial class AppSession : ObservableObject, IConnectionState, ISettingsC
             TabletName = "";
             DetectedTablets = [];
             ActiveTabletName = null;
-            _pluginEnsured = false;
+            _pluginsEnsured = false;
+            BundledPluginsChecked = false;
             UpdateSettingsState();
             Disconnected?.Invoke();
         });
@@ -793,8 +817,24 @@ public partial class AppSession : ObservableObject, IConnectionState, ISettingsC
         // event fires off the RPC thread); the load gate coalesces a burst of events into one load.
         _session.Capabilities.TabletsChanged += () => Dispatcher.UIThread.InvokeAsync(() =>
         {
+            _unlistedLoads = 0;
             if (IsConnected) _ = LoadDataAsync();
         });
+    }
+
+    /// <summary>How long to leave the driver to give a tablet it has just found its settings.</summary>
+    internal TimeSpan NewTabletDelay { get; set; } = TimeSpan.FromMilliseconds(500);
+    private const int MaxUnlistedLoads = 10;
+    private int _unlistedLoads;
+
+    /// <summary>The driver announces a tablet before it makes settings for it. A load in between finds the tablet
+    /// without them, and the next one was the poll, up to 30 seconds later: until then a new tablet wasn't listed and
+    /// the pen ran over every display. So load again shortly, a limited number of times.</summary>
+    private async Task LoadAgainForNewTabletAsync()
+    {
+        if (++_unlistedLoads > MaxUnlistedLoads) return;
+        await Task.Delay(NewTabletDelay);
+        if (IsConnected) await LoadDataAsync();
     }
 
     /// <summary>Does the daemon's own HID enumeration contain a tablet it has a configuration for?
@@ -911,12 +951,21 @@ public partial class AppSession : ObservableObject, IConnectionState, ISettingsC
         IsDaemonExeMissing = false;
 
         ConnectStalled = false;
+        // Set before the launch, not after it: the window is up while the launch is being watched, and it
+        // should say the daemon is starting rather than that there is none.
+        ConnectPhase = IsDaemonRunning ? "Connecting to the daemon…" : "Starting the daemon…";
+        ConnectionStatus = "Connecting...";
+        var attempt = ++_connectAttempt;
+        _ = MonitorConnectAttemptAsync(attempt);
         if (!IsDaemonRunning)
         {
             // No flat delay: the pipe connect below already waits for the daemon's pipe to come up,
             // so a fixed sleep only adds latency (and risks eating the connect timeout). (#246)
-            ConnectPhase = "Starting the daemon…";
-            if (_daemonLifecycle.Launch(_daemonPath) is { } launchProblem)
+            var launchProblem = await _daemonLifecycle.LaunchAsync(_daemonPath);
+            // The app can have closed during that wait, or the artist pressed Start, which is offered
+            // throughout it. Start reports its own outcome, so leave the state to it.
+            if (Abandoned || IsConnected || IsDaemonBusy || attempt != _connectAttempt) return;
+            if (launchProblem is not null)
             {
                 DaemonOperationError = launchProblem;
                 ConnectionStatus = "Disconnected";
@@ -924,14 +973,8 @@ public partial class AppSession : ObservableObject, IConnectionState, ISettingsC
             }
             ConnectPhase = "Waiting for the daemon to respond…";
         }
-        else
-        {
-            ConnectPhase = "Connecting to the daemon…";
-        }
 
-        ConnectionStatus = "Connecting...";
         await _session.ConnectAsync(_cts.Token);
-        _ = MonitorConnectAttemptAsync(++_connectAttempt);
     }
 
     /// <summary>Is there a daemon to talk to — our exe present to launch, or one already running
@@ -1175,6 +1218,16 @@ public partial class AppSession : ObservableObject, IConnectionState, ISettingsC
                                 "OTD daemon settings refreshed. It changed them and you had nothing unsaved "
                                 + "in progress, so this page now shows what it holds.";
                         SettingsReplaced?.Invoke();
+                    }
+                    // Before anyone is shown the tablet. Not over input that isn't applied yet, or a pause that waits
+                    // for an answer; the next load tries again.
+                    if (SetUpNewTablets is { } setUp && !workspace.IsPaused && !workspace.HasPendingApply && EditingIsIdle())
+                    {
+                        await setUp();
+                        if (Obsolete() || !ReferenceEquals(workspace, _workspace)) return;
+                    }
+                    if (refreshed.ChangedTheBaseline)
+                    {
                         PublishSettings();
                         SaveState = SettingsSaveState.None;
                     }
@@ -1185,32 +1238,13 @@ public partial class AppSession : ObservableObject, IConnectionState, ISettingsC
             var settings = CurrentSettings;
             if (settings != null)
             {
-                Profiles = settings.Profiles
-                    .Select(p =>
-                    {
-                        bool detected = detectedNames.Contains(p.Tablet);
-                        // lastSeen stays null when this tablet has never been observed connected
-                        // while the helper was running — there's no timestamp we could know (#138).
-                        DateTime? lastSeen = null;
-                        // Prefer the normalized key; fall back to the pre-#138 exact-case key so
-                        // history written before the lowercase migration isn't lost (re-detection
-                        // rewrites it under the normalized key). (Cursor nit on #142.)
-                        var stored = string.IsNullOrEmpty(p.Tablet)
-                            ? null
-                            : AppSettings.Get(LastSeenKey(p.Tablet)) ?? AppSettings.Get($"LastSeen:{p.Tablet}");
-                        if (stored != null && DateTime.TryParse(stored, null, System.Globalization.DateTimeStyles.RoundtripKind, out var dt))
-                            lastSeen = dt;
-                        if (detected)
-                            lastSeen = DateTime.Now;
-                        return new ProfileItem(p, detected, lastSeen);
-                    })
-                    .ToList();
+                Profiles = ProfileItems(settings);
 
                 if (Profiles.Count > 0)
                 {
                     var mode = Profiles[0].Profile.OutputMode?.Path;
                     OutputMode = mode?.Split('.').LastOrDefault() ?? "Unknown";
-                    HasWindowsInk = Domain.OutputModePaths.IsWindowsPenOutput(mode);
+                    HasWindowsInk = PenOutput.BackendOf(mode) != null;
                 }
             }
 
@@ -1232,9 +1266,15 @@ public partial class AppSession : ObservableObject, IConnectionState, ISettingsC
             if (Obsolete()) return;
             DataLoaded?.Invoke();
 
-            // Make sure our pressure-curve plugin is installed in the app-owned daemon (once per
-            // connection). Fire-and-forget so it can't stall the load.
-            _ = EnsurePressurePluginAsync();
+            if (settings != null && detectedNames.Any(name =>
+                    settings.Profiles.All(p => !string.Equals(p.Tablet, name, StringComparison.OrdinalIgnoreCase))))
+                _ = LoadAgainForNewTabletAsync();
+            else
+                _unlistedLoads = 0;
+
+            // Put the bundled plugins in place in the app-owned daemon, once per connection
+            // (docs/design/bundled-plugins.md). Fire-and-forget so it can't stall the load.
+            _ = EnsureBundledPluginsAsync();
         }
         catch (Exception ex)
         {
@@ -1273,16 +1313,28 @@ public partial class AppSession : ObservableObject, IConnectionState, ISettingsC
 
     private static string LastSeenKey(string tabletName) => $"LastSeen:{tabletName.ToLowerInvariant()}";
 
-    private readonly PressurePluginInstaller _pluginInstaller = new();
-    private bool _pluginEnsured;
+    private bool _pluginsEnsured;
 
-    private async Task EnsurePressurePluginAsync()
+    /// <summary>The connect step: install any missing bundled plugin and replace any the version policy says to,
+    /// then let Health report on the plugins. On a daemon OTA didn't start, nothing is installed and Health
+    /// reports at once. A replace restarts the daemon, and the reconnect runs this again and finds them current.</summary>
+    private async Task EnsureBundledPluginsAsync()
     {
         var connectionId = _session.ConnectionId;
-        if (_pluginEnsured || !IsAppOwnedDaemon || string.IsNullOrEmpty(PluginDirectory)) return;
-        _pluginEnsured = true;
-        var dir = PluginDirectory;
-        var outcome = await Task.Run(() => _pluginInstaller.EnsureInstalled(dir));
+        if (_pluginsEnsured) return;
+        _pluginsEnsured = true;
+        if (!IsAppOwnedDaemon || string.IsNullOrEmpty(PluginDirectory))
+        {
+            BundledPluginsChecked = true;
+            return;
+        }
+        BundledPluginSyncResult result;
+        try { result = await BundledPluginSync.SyncAsync(PluginDirectory); }
+        catch (Exception ex)
+        {
+            AppLog.Warn("Couldn't put the bundled plugins in place.", ex);
+            result = BundledPluginSyncResult.Nothing;
+        }
 
         // Narrowly: stops the installer's RESULT being applied to a daemon this application is leaving.
         // Applying reaches the daemon, and this is fire-and-forget, so nothing would observe it failing
@@ -1295,7 +1347,13 @@ public partial class AppSession : ObservableObject, IConnectionState, ISettingsC
         // neither of which the test harness has. Said here rather than left to look covered.
         if (Abandoned || connectionId != _session.ConnectionId) return;
 
-        await PluginInstallApplier.ApplyAsync(this, outcome);
+        await BundledPluginSync.ApplyAsync(this, result);
+        // A replace restarted the daemon: the reconnect runs this step again, and reports then.
+        if (result.Replaced || Abandoned || connectionId != _session.ConnectionId) return;
+        BundledPluginsChecked = true;
+        // Refresh once more, so Health and the default pen output run with the plugins in place rather than on
+        // the next refresh, up to 30 seconds away.
+        if (result.Installed && IsConnected) await LoadDataAsync();
     }
 
     /// <summary>Low-frequency fallback reconciliation. Detection itself is event-driven (#170); this
@@ -1323,6 +1381,11 @@ public partial class AppSession : ObservableObject, IConnectionState, ISettingsC
 
     public Task<SettingsApplyOutcome> ApplyLoadedSettingsAsync(Settings settings) =>
         ApplyThroughAsync(workspace => workspace.ApplyLoadedAsync(settings));
+
+    /// <summary>Sends the live settings to the daemon again so it rebuilds every tablet's pipeline; see
+    /// <see cref="SettingsWorkspace.ResendAsync"/>.</summary>
+    public Task<SettingsApplyOutcome> ResendSettingsAsync() =>
+        ApplyThroughAsync(workspace => workspace.ResendAsync());
 
     public SettingsStamp Stamp => new(_workspace, _workspace?.Generation ?? 0);
 
@@ -1355,14 +1418,28 @@ public partial class AppSession : ObservableObject, IConnectionState, ISettingsC
         return outcome;
     }
 
+    /// <summary>The tablets as the pages show them. The same after an apply as after a load: an apply used to leave out
+    /// when the others were last seen, and the home list lost their status and its order until the next load.</summary>
+    private List<ProfileItem> ProfileItems(Settings settings) => settings.Profiles.Select(p =>
+    {
+        bool detected = DetectedTablets.Any(t => string.Equals(t.Name, p.Tablet, StringComparison.OrdinalIgnoreCase));
+        if (detected) return new ProfileItem(p, true, DateTime.Now);
+        // Null when this tablet has never been seen connected while the app was running: there's no time we could
+        // know (#138). The exact-case key is the one used before that fix; a detection rewrites it.
+        var stored = string.IsNullOrEmpty(p.Tablet) ? null
+            : AppSettings.Get(LastSeenKey(p.Tablet)) ?? AppSettings.Get($"LastSeen:{p.Tablet}");
+        return new ProfileItem(p, false, DateTime.TryParse(stored, null,
+            System.Globalization.DateTimeStyles.RoundtripKind, out var seen) ? seen : null);
+    }).ToList();
+
     private void PublishSettings()
     {
         if (CurrentSettings is { } settings)
         {
-            Profiles = settings.Profiles.Select(p => new ProfileItem(p,
-                DetectedTablets.Any(t => t.Name == p.Tablet), null)).ToList();
-            OutputMode = settings.Profiles.FirstOrDefault()?.OutputMode?.Path?.Split('.').LastOrDefault() ?? "Unknown";
-            HasWindowsInk = Domain.OutputModePaths.IsWindowsPenOutput(settings.Profiles.FirstOrDefault()?.OutputMode?.Path);
+            Profiles = ProfileItems(settings);
+            var modePath = settings.Profiles.FirstOrDefault()?.OutputMode?.Path;
+            OutputMode = modePath?.Split('.').LastOrDefault() ?? "Unknown";
+            HasWindowsInk = PenOutput.BackendOf(modePath) != null;
         }
         DataLoaded?.Invoke();
     }
@@ -1465,6 +1542,24 @@ public partial class AppSession : ObservableObject, IConnectionState, ISettingsC
         }
 
         if (changed) await ApplySettingsAsync(settings);
+    }
+
+    /// <summary>Moves a tablet to <paramref name="backend"/> (the health "Use Windows Ink" for a tablet on Windows
+    /// Pen Pointer that this Windows can't run): sets the tablet's output mode to that method's absolute mode
+    /// and nothing else. No-op when the
+    /// tablet or settings are unavailable, or it is already on that method.</summary>
+    public async Task SwitchTabletToPenOutputAsync(string? tabletName, PenOutputBackend backend)
+    {
+        Dispatcher.UIThread.VerifyAccess();
+        if (CurrentSettings is not { } settings || string.IsNullOrEmpty(tabletName)) return;
+        var profile = settings.Profiles.FirstOrDefault(p => p.Tablet == tabletName);
+        if (profile == null || PenOutput.BackendOf(profile.OutputMode?.Path) == backend) return;
+
+        var mode = PenOutput.AbsoluteModePath(backend);
+        profile.OutputMode ??= new OpenTabletDriver.Desktop.Reflection.PluginSettingStore(mode, true);
+        profile.OutputMode.Path = mode;
+        WinInkAutoOptOut.Clear(tabletName);
+        await ApplySettingsAsync(settings);
     }
 
     /// <summary>The Home health-check "Fix" for an off-screen mapping (#629): re-map the tablet's active
@@ -1573,7 +1668,9 @@ public partial class AppSession : ObservableObject, IConnectionState, ISettingsC
             else
             {
                 DaemonOperationStatus = "Starting daemon…";
-                if (_daemonLifecycle.Launch(_daemonPath) is { } launchProblem)
+                var launchProblem = await _daemonLifecycle.LaunchAsync(_daemonPath);
+                if (Abandoned) return;   // the app closed while the launch was being watched
+                if (launchProblem is not null)
                 {
                     // It died on the spot. Waiting out the 30s connect timeout would replace a precise
                     // explanation with a generic one.
@@ -1766,7 +1863,9 @@ public partial class AppSession : ObservableObject, IConnectionState, ISettingsC
             // Start phase: relaunch and connect to the fresh instance.
             DaemonOperationStatus = "Starting daemon…";
             _session.AutoReconnect = true;
-            if (_daemonLifecycle.Launch(_daemonPath) is { } launchProblem)
+            var launchProblem = await _daemonLifecycle.LaunchAsync(_daemonPath);
+            if (Abandoned) return;   // the app closed while the launch was being watched
+            if (launchProblem is not null)
             {
                 // Worth being loud here: the old daemon is already stopped, so a silent failure leaves
                 // the user with no driver at all and no idea why.

@@ -8,7 +8,7 @@ using OtdInterop;
 
 namespace OpenTabletArtist.Tests;
 
-// The pen page's basics / pressure / buttons split: what the view model reports for it. A pen that presses
+// The pen page: what the view model reports for it. A pen that presses
 // like a mouse (Windows, plain output) takes neither pressure nor tilt, so the toggles for them are inert; and
 // a tip with nothing bound is "Disabled", not "changed to a custom action".
 // Constructs TabletDetailViewModel (see TabletDetailViewModelTests): shares the display-enumerator seam.
@@ -42,7 +42,7 @@ public class PenTabsViewModelTests
     {
         var vm = Open(NativeAbsolute);
 
-        // "Presses like a mouse" is the Windows-only plain output; elsewhere the native pointer takes pressure.
+        // Mouse-like pressing is the Windows-only plain output; elsewhere the native pointer takes pressure.
         Assert.Equal(OperatingSystem.IsWindows(), vm.PressesLikeMouse);
         Assert.Equal(!OperatingSystem.IsWindows(), vm.PressureAndTiltAvailable);
     }
@@ -60,7 +60,7 @@ public class PenTabsViewModelTests
     [Fact]
     public void SwitchingToMouseLike_RaisesTheFlags()
     {
-        if (!OperatingSystem.IsWindows()) return; // the switch is the Windows-only "Presses like a mouse" choice
+        if (!OperatingSystem.IsWindows()) return; // the switch is the Windows-only Mouse-like pressing choice
         var vm = Open(WinInkAbsolute);
         var raised = new List<string?>();
         vm.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
@@ -181,7 +181,7 @@ public class PenTabsViewModelTests
         Assert.False(row.DisableCommand.CanExecute(null));
     }
 
-    // ── Live tilt, for the tilt tab's diagrams ─────────────────────
+    // ── Live tilt, for the orientation tab's picture ───────────────
 
     private static PenSample Sample(double tiltX, double tiltY, bool hasTilt = true) =>
         new(0.5, 0.5, 0, 0, 0, tiltX, tiltY, 0, false, HasTilt: hasTilt);
@@ -269,6 +269,46 @@ public class PenTabsViewModelTests
         Assert.Contains(nameof(TabletDetailViewModel.LiveAltitudeText), raised);
     }
 
+    // ── Barrel rotation ────────────────────────────────────────────
+
+    [Fact]
+    public void OnlyWindowsPenPointer_SendsRotation_SoTheChoiceIsExplainedOnTheOthers()
+    {
+        Assert.Equal("", TabletDetailViewModel.RotationNoteFor(OtdHealth.PenOutputBackend.PenPointer, onWindows: true));
+        Assert.Equal("The output mode is set to Windows Ink. Only Windows Pen Pointer supports rotation.",
+            TabletDetailViewModel.RotationNoteFor(OtdHealth.PenOutputBackend.VMultiWindowsInk, onWindows: true));
+        Assert.Equal("The output mode is set to make the pen press like a mouse. Only Windows Pen Pointer supports rotation.",
+            TabletDetailViewModel.RotationNoteFor(null, onWindows: true));
+        Assert.Equal("", TabletDetailViewModel.RotationNoteFor(null, onWindows: false));
+    }
+
+    [Theory]
+    [InlineData(0, "0°")]
+    [InlineData(92.4, "92°")]
+    [InlineData(359.8, "0°")]       // wraps, never "360°"
+    public void ThePenStream_FeedsTheLiveRotation(double twist, string text)
+    {
+        var vm = Open(WinInkAbsolute);
+
+        vm.OnPenSample(Sample(0, 0) with { Twist = twist, HasTwist = true });
+
+        Assert.Equal(twist, vm.LiveRotation);
+        Assert.Equal(text, vm.LiveRotationText);
+    }
+
+    [Fact]
+    public void APenThatReportsNoRotation_OrAStoppedStream_ShowsADash()
+    {
+        var vm = Open(WinInkAbsolute);
+        vm.OnPenSample(Sample(0, 0) with { Twist = 90, HasTwist = true });
+        vm.OnPenSample(Sample(0, 0));
+        Assert.Equal("—", vm.LiveRotationText);
+
+        vm.OnPenSample(Sample(0, 0) with { Twist = 90, HasTwist = true });
+        vm.StopLiveInput();
+        Assert.Equal("—", vm.LiveRotationText);
+    }
+
     // ── The deadzone: the lower-left node's horizontal position, as a slider ──
 
     [Fact]
@@ -276,21 +316,21 @@ public class PenTabsViewModelTests
     {
         var vm = Open(WinInkAbsolute);
 
-        vm.Curve = vm.Curve with { InputMinimum = 0.3 };
+        vm.Dynamics.Curve = vm.Dynamics.Curve with { InputMinimum = 0.3 };
 
-        Assert.Equal(0.3, vm.Deadzone);
+        Assert.Equal(0.3, vm.Dynamics.Deadzone);
     }
 
     [Fact]
     public void SettingTheDeadzone_WritesTheInputMinimum_AndLeavesTheRestOfTheCurveAlone()
     {
         var vm = Open(WinInkAbsolute);
-        vm.Curve = vm.Curve with { Softness = 0.4, Minimum = 0.2, Maximum = 0.9, InputMaximum = 0.8 };
-        var before = vm.Curve;
+        vm.Dynamics.Curve = vm.Dynamics.Curve with { Softness = 0.4, Minimum = 0.2, Maximum = 0.9, InputMaximum = 0.8 };
+        var before = vm.Dynamics.Curve;
 
-        vm.Deadzone = 0.3;
+        vm.Dynamics.Deadzone = 0.3;
 
-        Assert.Equal(before with { InputMinimum = 0.3 }, vm.Curve);
+        Assert.Equal(before with { InputMinimum = 0.3 }, vm.Dynamics.Curve);
     }
 
     [Fact]
@@ -298,11 +338,11 @@ public class PenTabsViewModelTests
     {
         var vm = Open(WinInkAbsolute);
         var raised = new List<string?>();
-        vm.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        vm.Dynamics.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
 
-        vm.Curve = vm.Curve with { InputMinimum = 0.25 };   // what dragging the node sideways does
+        vm.Dynamics.Curve = vm.Dynamics.Curve with { InputMinimum = 0.25 };   // what dragging the node sideways does
 
-        Assert.Contains(nameof(TabletDetailViewModel.Deadzone), raised);
+        Assert.Contains(nameof(PenDynamicsEditor.Deadzone), raised);
     }
 
     [Theory]
@@ -314,33 +354,33 @@ public class PenTabsViewModelTests
     {
         var vm = Open(WinInkAbsolute);
 
-        vm.Deadzone = asked;
+        vm.Dynamics.Deadzone = asked;
 
-        Assert.Equal(stored, vm.Deadzone, 6);
-        Assert.Equal(stored, vm.Curve.InputMinimum, 6);
+        Assert.Equal(stored, vm.Dynamics.Deadzone, 6);
+        Assert.Equal(stored, vm.Dynamics.Curve.InputMinimum, 6);
     }
 
     [Fact]
     public void TheDeadzone_StopsAHundredthShortOfAnInputMaximumThatWasPulledIn()
     {
         var vm = Open(WinInkAbsolute);
-        vm.Curve = vm.Curve with { InputMaximum = 0.6 };
+        vm.Dynamics.Curve = vm.Dynamics.Curve with { InputMaximum = 0.6 };
 
-        vm.Deadzone = 0.9;
+        vm.Dynamics.Deadzone = 0.9;
 
-        Assert.Equal(0.59, vm.Deadzone, 6);
+        Assert.Equal(0.59, vm.Dynamics.Deadzone, 6);
     }
 
     [Fact]
     public void AClampedDeadzone_IsAnnouncedSoTheSliderCanComeBackToIt()
     {
         var vm = Open(WinInkAbsolute);
-        vm.Deadzone = 0.99;
+        vm.Dynamics.Deadzone = 0.99;
         var raised = new List<string?>();
-        vm.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        vm.Dynamics.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
 
-        vm.Deadzone = 1;      // clamps to what it already is: no curve change, but the slider is showing 1
+        vm.Dynamics.Deadzone = 1;      // clamps to what it already is: no curve change, but the slider is showing 1
 
-        Assert.Contains(nameof(TabletDetailViewModel.Deadzone), raised);
+        Assert.Contains(nameof(PenDynamicsEditor.Deadzone), raised);
     }
 }

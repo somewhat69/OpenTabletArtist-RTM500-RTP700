@@ -65,7 +65,15 @@ Cover at least one from each column.
 
 ## Platform
 
-- [ ] Windows: the shipping platform, and the only one where VMulti and Windows Ink apply.
+- [ ] Windows: the shipping platform, and the only one where the pen output methods apply. Each tablet
+      picks its method on its basics tab (docs/design/per-tablet-pen-output.md). Cover:
+      - [ ] Clean install on a recent Windows 11 PC: both plugins installed, a new tablet lands on
+            Windows Ink, and Health asks for VMulti (orange) until it is installed.
+      - [ ] Switching a tablet to Windows Pen Pointer on tablet › basics: pressure, tilt, pen buttons, and
+            the relative-mode note. Advanced › Output lists the tablet under Windows Pen Pointer.
+      - [ ] An older Windows (Windows 11 23H2 or Windows 10, real or VM): Windows Pen Pointer is offered
+            as unavailable, and a tablet left on it gets the red "can't run here" card with "Use Windows
+            Ink".
 - [ ] macOS: the port's own matrix lives in `docs/design/macos/`. Platform support is claimed from
       end-to-end verification, not from a build that compiled.
 - [ ] Linux: builds in CI; treat any support claim as unverified until a run is recorded here.

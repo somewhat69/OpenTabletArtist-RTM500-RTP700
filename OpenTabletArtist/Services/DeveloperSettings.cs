@@ -4,7 +4,7 @@ using OpenTabletArtist.Domain.Health;
 namespace OpenTabletArtist.Services;
 
 /// <summary>
-/// App-wide developer/testing toggles (Advanced → Developer). A process-wide singleton so the page,
+/// App-wide developer/testing toggles (app › dev). A process-wide singleton so the page,
 /// the health service, and any open tablet page all observe the same state. The tab-visibility toggles
 /// persist (they're genuine preferences); the induced-warning flags are session-only, so a synthetic
 /// warning can never survive a restart and be mistaken for a real one.
@@ -41,12 +41,12 @@ public sealed partial class DeveloperSettings : ObservableObject
         _loading = false;
     }
 
-    /// <summary>Show the Filters tab on the Advanced page (#1049): every tablet's filters. Hidden by default — users
+    /// <summary>Show the filters tab on a tablet's page (#1049). Hidden by default — users
     /// never need it.</summary>
     [ObservableProperty] private bool _showFiltersTab;
     /// <summary>Show the JSON tab on a tablet's page. Hidden by default — users never need it.</summary>
     [ObservableProperty] private bool _showJsonTab;
-    /// <summary>Show the Diagnostics tab on the Advanced page (the live pen-report stream). Hidden by
+    /// <summary>Show the diagnostics tab on a tablet's page (the live pen-report stream). Hidden by
     /// default — it is a developer view, not something an artist needs.</summary>
     [ObservableProperty] private bool _showDiagnosticsTab;
     /// <summary>Show a small capture button at the bottom of the nav bar that screenshots the current
@@ -92,11 +92,19 @@ public sealed partial class DeveloperSettings : ObservableObject
     [ObservableProperty] private bool _forceRunningElevated;
     [ObservableProperty] private bool _forceTrayHostUnavailable;
     [ObservableProperty] private bool _forceForeignDaemon;
-    [ObservableProperty] private bool _forceTabletNotWinInk;
+    [ObservableProperty] private bool _forceTabletNoPenMode;
     [ObservableProperty] private bool _forceTabletMappingOffScreen;
     [ObservableProperty] private bool _forceTabletMappingCustom;
     [ObservableProperty] private bool _forceTabletConfigOverride;
     [ObservableProperty] private bool _forceArtistPenBehavior;
+    // Windows Pen Pointer (docs/design/windows-pen-pointer.md). Display-only, like the rest: they change what the
+    // checks expect, never which method a Fix sets a tablet to.
+    [ObservableProperty] private bool _forcePenPointerSupported;
+    [ObservableProperty] private bool _forcePenPointerUnsupported;
+    [ObservableProperty] private bool _forcePenPointerNotInstalled;
+    [ObservableProperty] private bool _forcePenPointerVersionMismatch;
+    [ObservableProperty] private bool _forcePenPointerFailed;
+    [ObservableProperty] private bool _forceTabletPenPointerUnavailable;
 
     /// <summary>True for any developer flag that changes the health catalog (everything except the
     /// tab-visibility toggles), so the health service knows to re-evaluate.</summary>
@@ -130,8 +138,10 @@ public sealed partial class DeveloperSettings : ObservableObject
         InduceRecommendation || InduceMisconfigured || InduceBroken
         || ForceWinInkNotInstalled || ForceWinInkVersionMismatch || ForceVMultiNotInstalled
         || ForceDriverConflict || ForceRunningElevated || ForceTrayHostUnavailable || ForceForeignDaemon
-        || ForceTabletNotWinInk || ForceTabletMappingOffScreen || ForceTabletMappingCustom
-        || ForceTabletConfigOverride || ForceArtistPenBehavior;
+        || ForceTabletNoPenMode || ForceTabletMappingOffScreen || ForceTabletMappingCustom
+        || ForceTabletConfigOverride || ForceArtistPenBehavior
+        || ForcePenPointerSupported || ForcePenPointerUnsupported || ForcePenPointerNotInstalled
+        || ForcePenPointerVersionMismatch || ForcePenPointerFailed || ForceTabletPenPointerUnavailable;
 
     partial void OnShowFiltersTabChanged(bool value)
     {
@@ -206,9 +216,13 @@ public sealed partial class DeveloperSettings : ObservableObject
             case "app.elevated": ForceRunningElevated = false; break;
             case "tray.gnomeNoSni": ForceTrayHostUnavailable = false; break;
             case "daemon.foreign": ForceForeignDaemon = false; break;
+            case "penpointer.notInstalled": ForcePenPointerNotInstalled = false; break;
+            case "penpointer.versionMismatch": ForcePenPointerVersionMismatch = false; break;
+            case "penpointer.failed": ForcePenPointerFailed = false; break;
+            case "windows.penPointerUnsupported": ForcePenPointerUnsupported = false; break;
             default:
-                if (issue.Id.StartsWith("tablet.notWinInk:", System.StringComparison.Ordinal))
-                    ForceTabletNotWinInk = false;
+                if (issue.Id.StartsWith("tablet.noPenMode:", System.StringComparison.Ordinal))
+                    ForceTabletNoPenMode = false;
                 else if (issue.Id.StartsWith("tablet.mappingOffScreen:", System.StringComparison.Ordinal))
                     ForceTabletMappingOffScreen = false;
                 else if (issue.Id.StartsWith("tablet.mappingCustom:", System.StringComparison.Ordinal))
@@ -217,6 +231,8 @@ public sealed partial class DeveloperSettings : ObservableObject
                     ForceTabletConfigOverride = false;
                 else if (issue.Id.StartsWith("tablet.penBehavior:", System.StringComparison.Ordinal))
                     ForceArtistPenBehavior = false;
+                else if (issue.Id.StartsWith("tablet.penPointerUnavailable:", System.StringComparison.Ordinal))
+                    ForceTabletPenPointerUnavailable = false;
                 break;
         }
     }

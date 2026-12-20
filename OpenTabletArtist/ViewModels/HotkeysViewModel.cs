@@ -33,7 +33,23 @@ public partial class HotkeysViewModel : ObservableObject, IDisposable
     [ObservableProperty] private List<HotkeyRowViewModel> _snapshots = [];
 
     public bool HasMonitorHotkey => !string.IsNullOrEmpty(MonitorHotkeyDisplay);
-    partial void OnMonitorHotkeyDisplayChanged(string value) => OnPropertyChanged(nameof(HasMonitorHotkey));
+    partial void OnMonitorHotkeyDisplayChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasMonitorHotkey));
+        OnPropertyChanged(nameof(MonitorHotkeySentence));
+    }
+
+    /// <summary>What the display toggle tab says about the shortcut: what it does. It is set here, with the other hotkeys. A shortcut that already holds Shift has no way back.</summary>
+    public string MonitorHotkeySentence
+    {
+        get
+        {
+            if (!HasMonitorHotkey) return "No shortcut is set.";
+            var back = _monitor.GetChord() is { } chord && MonitorCycleHotkeys.BackChord(chord) is { } b
+                ? $", and {b.Display} goes back" : "";
+            return $"{MonitorHotkeyDisplay} moves to the next display{back}.";
+        }
+    }
 
     public bool HasSnapshots => Snapshots.Count > 0;
     partial void OnSnapshotsChanged(List<HotkeyRowViewModel> value) => OnPropertyChanged(nameof(HasSnapshots));
@@ -113,7 +129,7 @@ public partial class HotkeysViewModel : ObservableObject, IDisposable
         Actions =
         [
             new HotkeyRowViewModel(
-                "Move to next display",
+                "Move to next display (display toggle)",
                 MonitorRowDetail(monitorChord),
                 MonitorHotkeyDisplay,
                 () => AssignMonitorHotkeyCommand.ExecuteAsync(null),

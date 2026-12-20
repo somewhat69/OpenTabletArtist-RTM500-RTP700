@@ -7,6 +7,7 @@ public enum ProbeId
 {
     Daemon, DaemonVersion, Profiles, Displays, ConfigurationOverrides, WindowsInk, VMulti,
     DriverConflicts, ProcessElevation, LinuxUdev, LinuxModules, LinuxHidAccess, MacOSAccess,
+    PenPointerCapability, PenPointer,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<ProbeOutcome>))]
@@ -38,7 +39,8 @@ public sealed record HealthAnalysisReport(HealthSnapshot Snapshot, IReadOnlyList
                 (p.Applicable ? p.Outcome == ProbeOutcome.Completed : p.Outcome == ProbeOutcome.NotApplicable && CanBeInapplicable(id))));
     private bool CanBeInapplicable(ProbeId id) => id switch
     {
-        ProbeId.WindowsInk or ProbeId.VMulti or ProbeId.ProcessElevation => Snapshot.Platform != HealthPlatform.Windows,
+        ProbeId.WindowsInk or ProbeId.VMulti or ProbeId.ProcessElevation
+            or ProbeId.PenPointerCapability or ProbeId.PenPointer => Snapshot.Platform != HealthPlatform.Windows,
         ProbeId.LinuxUdev or ProbeId.LinuxModules or ProbeId.LinuxHidAccess => Snapshot.Platform != HealthPlatform.Linux || Snapshot.Tablets.Any(t => t.Detected),
         ProbeId.MacOSAccess => Snapshot.Platform != HealthPlatform.MacOS || Snapshot.Tablets.Any(t => t.Detected),
         ProbeId.Displays or ProbeId.ConfigurationOverrides => !Snapshot.Tablets.Any(t => t.Detected),

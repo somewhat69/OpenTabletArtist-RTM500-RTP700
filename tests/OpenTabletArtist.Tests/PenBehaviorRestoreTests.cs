@@ -57,4 +57,31 @@ public class PenBehaviorRestoreTests
 
         Assert.False(PenBehaviorRestore.ToRecommended(profile, isWindows: true));
     }
+
+    private static Profile ProfileOn(string path)
+    {
+        var profile = new Profile
+        {
+            Tablet = "T",
+            OutputMode = new PluginSettingStore(typeof(object), true) { Path = path },
+        };
+        profile.BindingSettings.TipButton = PenSwitchBinding.MakeAdaptiveBinding(PenSwitchKind.Tip);
+        return profile;
+    }
+
+    [Theory]
+    // On no pen mode: set to the default method, Windows Ink.
+    [InlineData("OpenTabletDriver.Desktop.Output.AbsoluteMode", OtdHealth.PenOutput.WinInkAbsoluteModePath)]
+    [InlineData("OpenTabletDriver.Desktop.Output.RelativeMode", OtdHealth.PenOutput.WinInkAbsoluteModePath)]
+    // On either method: kept. The method is per tablet and the user's (per-tablet-pen-output.md).
+    [InlineData(OtdHealth.PenOutput.PenPointerModePath, OtdHealth.PenOutput.PenPointerModePath)]
+    [InlineData(OtdHealth.PenOutput.WinInkAbsoluteModePath, OtdHealth.PenOutput.WinInkAbsoluteModePath)]
+    [InlineData(OtdHealth.PenOutput.WinInkRelativeModePath, OtdHealth.PenOutput.WinInkRelativeModePath)]
+    public void ToRecommended_KeepsTheTabletsMethod_ElseUsesTheDefault(string from, string expected)
+    {
+        var profile = ProfileOn(from);
+        var changed = PenBehaviorRestore.ToRecommended(profile, isWindows: true);
+        Assert.Equal(expected, profile.OutputMode!.Path);
+        Assert.Equal(from != expected, changed);
+    }
 }

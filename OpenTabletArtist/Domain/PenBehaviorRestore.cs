@@ -1,6 +1,7 @@
 using System;
 using OpenTabletDriver.Desktop.Profiles;
 using OpenTabletDriver.Desktop.Reflection;
+using OtdHealth;
 
 namespace OpenTabletArtist.Domain;
 
@@ -11,12 +12,14 @@ namespace OpenTabletArtist.Domain;
 /// </summary>
 public static class PenBehaviorRestore
 {
-    /// <summary>The VoiD Windows Ink absolute output mode (Windows). Mirrors the constant in
-    /// <c>TabletDetailViewModel</c>; the recommended output mode for pressure + tilt.</summary>
-    public const string WinInkAbsoluteModePath = "VoiDPlugins.OutputMode.WinInkAbsoluteMode";
+    /// <summary>The VoiD Windows Ink absolute output mode (Windows); the mode this restores to.</summary>
+    public const string WinInkAbsoluteModePath = PenOutput.WinInkAbsoluteModePath;
 
     /// <summary>Set <paramref name="profile"/> to the artist-recommended pen behaviour. Returns true if it
     /// changed anything (so the caller can skip a no-op apply).</summary>
+    /// <remarks>A tablet on either pen-output method keeps it: the method is per tablet and the user's
+    /// (docs/design/per-tablet-pen-output.md). A tablet on no pen mode is set to the default method's
+    /// absolute mode (Windows Ink on x64, Windows Pen Pointer when preferred on ARM64).</remarks>
     public static bool ToRecommended(Profile profile, bool isWindows, bool preferPenPointer = false)
     {
         var changed = false;
@@ -26,12 +29,12 @@ public static class PenBehaviorRestore
         // there is no Windows Ink / Pen Pointer mode to switch to).
         if (isWindows)
         {
-            var path = profile.OutputMode?.Path ?? "";
-            if (!OutputModePaths.IsWindowsPenOutput(path))
+            if (!PenOutput.IsPenOutput(profile.OutputMode?.Path))
             {
-                var target = OtdHealth.WindowsPenOutput.DefaultAbsoluteModePath(preferPenPointer);
-                profile.OutputMode ??= new PluginSettingStore(typeof(object), true) { Path = target };
-                profile.OutputMode.Path = target;
+                var backend = preferPenPointer ? PenOutputBackend.PenPointer : PenOutput.DefaultBackend;
+                var mode = PenOutput.AbsoluteModePath(backend);
+                profile.OutputMode ??= new PluginSettingStore(mode, true);
+                profile.OutputMode.Path = mode;
                 changed = true;
             }
         }

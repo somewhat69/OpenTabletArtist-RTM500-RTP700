@@ -22,10 +22,7 @@ public class HealthReviewRegressionTests
         var tip = Assert.Single(issues, issue => issue.Links!.Count == 1);
         Assert.Equal("Pen tip is disabled", Assert.Single(tip.Links!).Setting);
         var other = Assert.Single(issues, issue => issue.Links!.Count == 3);
-        var expectedOutputOff = OtdHealth.WindowsPenOutput.IsWindowsArm64
-            ? "Windows Pen Pointer is off"
-            : "Windows Ink is off";
-        Assert.Equal([expectedOutputOff, "Pressure sensitivity is off", "Tilt is disabled"],
+        Assert.Equal(["Pen mode is off", "Pressure sensitivity is off", "Tilt is disabled"],
             other.Links!.Select(link => link.Setting).ToArray());
         Assert.All(issues, issue =>
         {

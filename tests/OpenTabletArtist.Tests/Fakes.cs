@@ -35,6 +35,7 @@ internal sealed class FakeDialogService : IDialogService
 
     /// <summary>Result returned by <see cref="ShowConfirmAsync"/> (default false).</summary>
     public bool ConfirmResult { get; set; }
+    public string LastConfirmMessage { get; private set; } = "";
     /// <summary>Result returned by <see cref="ShowInputAsync"/> (default null = cancelled).</summary>
     public string? InputResult { get; set; }
     /// <summary>Result returned by <see cref="ShowHotkeyCaptureAsync"/> (default null = cancelled).</summary>
@@ -75,6 +76,7 @@ internal sealed class FakeDialogService : IDialogService
 
     public Task<bool> ShowConfirmAsync(string title, string message)
     {
+        LastConfirmMessage = message;
         DuringConfirm?.Invoke();
         return Task.FromResult(ConfirmResult);
     }
@@ -119,7 +121,7 @@ internal sealed class FakeDialogService : IDialogService
 /// <summary>Minimal <see cref="IDeviceData"/> with settable data and a manual DataLoaded trigger.</summary>
 internal sealed class FakeDeviceData : IDeviceData
 {
-    public JToken? Tablets => null;
+    public JToken? Tablets { get; set; }
     public IReadOnlyList<DetectedTablet> DetectedTablets { get; set; } = new List<DetectedTablet>();
     public string? ActiveTabletName { get; set; }
     public void SetActiveTablet(string? name) => ActiveTabletName = name;
@@ -244,6 +246,14 @@ internal sealed class FakeConnectionState : IConnectionState
     {
         get => _isDaemonRefused;
         set => Set(ref _isDaemonRefused, value, nameof(IsDaemonRefused));
+    }
+
+    // True by default: most tests are about what Health says once the connect step has put the plugins in place.
+    private bool _bundledPluginsChecked = true;
+    public bool BundledPluginsChecked
+    {
+        get => _bundledPluginsChecked;
+        set => Set(ref _bundledPluginsChecked, value, nameof(BundledPluginsChecked));
     }
 
     private string _daemonRefusalReason = "";

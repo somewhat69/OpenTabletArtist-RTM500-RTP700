@@ -329,10 +329,10 @@ public class HealthEvaluatorTests
     }
 
     [Fact]
-    public void WinInkNotInstalled_IsBroken_AndSuppressesPerTabletCheck()
+    public void WinInkNotInstalled_AndATabletOnNoPenMode_AreBothReported()
     {
-        // With one detected non-WinInk tablet: installing WinInk is the root fix, so we don't also
-        // nag per-tablet until the plugin exists.
+        // The tablet is judged by itself (docs/design/per-tablet-pen-output.md): it has no pressure whether or
+        // not the default method's plugin is in, so its card is not held back behind the plugin's.
         var input = Healthy() with
         {
             WinInkInstalled = false,
@@ -340,25 +340,25 @@ public class HealthEvaluatorTests
         };
         var issues = HealthEvaluator.Evaluate(input);
         Assert.True(Has(issues, "winink.notInstalled"));
-        Assert.False(Has(issues, "tablet.notWinInk:Tablet A"));
+        Assert.True(Has(issues, "tablet.noPenMode:Tablet A"));
     }
 
     [Fact]
-    public void DetectedTablet_NotWinInk_IsMisconfigured_WithTabletTarget()
+    public void DetectedTablet_NoPenMode_IsMisconfigured_WithTabletTarget()
     {
         var input = Healthy() with
         {
             Tablets = new List<TabletHealthInput> { new("Wacom PTH-660", Detected: true, OutputModeIsWinInk: false) },
         };
         var issue = Assert.Single(HealthEvaluator.Evaluate(input));
-        Assert.Equal("tablet.notWinInk:Wacom PTH-660", issue.Id);
+        Assert.Equal("tablet.noPenMode:Wacom PTH-660", issue.Id);
         Assert.Equal(HealthSeverity.Misconfigured, issue.Severity);
-        // Primary "Fix" switches the tablet to Windows Ink in place; "Review" opens the Pen Behavior tab.
+        // Primary "Fix" puts the tablet on Windows Ink in place; "Review" opens tablet › basics.
         Assert.Equal("Fix", issue.Remediation!.ActionLabel);
         Assert.Equal(RemediationArea.RestorePenBehavior, issue.Remediation.Area);
         Assert.Equal("Wacom PTH-660", issue.Remediation.TabletName);
         Assert.Equal("Review", issue.Secondary!.ActionLabel);
-        Assert.Equal(RemediationArea.TabletPenBehavior, issue.Secondary.Area);
+        Assert.Equal(RemediationArea.TabletOutput, issue.Secondary.Area);
         Assert.Equal("Wacom PTH-660", issue.Secondary.TabletName);
     }
 
@@ -383,7 +383,7 @@ public class HealthEvaluatorTests
         Assert.Equal(RemediationArea.TabletPenBehavior, link.Area);
         // The old standalone notes must not also fire.
         Assert.False(Has(HealthEvaluator.Evaluate(input), "tablet.winInkOff:Wacom PTH-660"));
-        Assert.False(Has(HealthEvaluator.Evaluate(input), "tablet.notWinInk:Wacom PTH-660"));
+        Assert.False(Has(HealthEvaluator.Evaluate(input), "tablet.noPenMode:Wacom PTH-660"));
     }
 
     [Fact]
@@ -437,19 +437,19 @@ public class HealthEvaluatorTests
         };
         var links = Assert.Single(HealthEvaluator.Evaluate(input)).Links!;
 
-        Assert.Equal("Pen › basics", links.Single(l => l.Area == RemediationArea.TabletPenInputs).Destination);        // the tip
+        Assert.Equal("Pen › tip & eraser", links.Single(l => l.Area == RemediationArea.TabletPenInputs).Destination);        // the tip
         Assert.Equal("Pen › pressure", links.Single(l => l.Area == RemediationArea.TabletPenPressure).Destination);    // pressure
-        Assert.Equal("Pen › tilt", links.Single(l => l.Area == RemediationArea.TabletPenTilt).Destination);            // tilt
+        Assert.Equal("Pen › orientation", links.Single(l => l.Area == RemediationArea.TabletPenTilt).Destination);     // tilt
     }
 
     [Theory]
-    [InlineData(RemediationArea.TabletPenInputs, TabletDetailTab.PenInputs)]        // basics
+    [InlineData(RemediationArea.TabletPenInputs, TabletDetailTab.PenEnds)]          // tip & eraser
     [InlineData(RemediationArea.TabletPenTilt, TabletDetailTab.PenTilt)]            // tilt
-    [InlineData(RemediationArea.TabletPenPressure, TabletDetailTab.PenDynamics)]    // pressure
-    [InlineData(RemediationArea.TabletPenBehavior, TabletDetailTab.PenBehavior)]
-    public void AHealthLink_OpensThePenTabThatHoldsItsSwitch(RemediationArea area, TabletDetailTab tab)
+    [InlineData(RemediationArea.TabletPenPressure, TabletDetailTab.PenPressure)]    // pressure
+    [InlineData(RemediationArea.TabletPenBehavior, TabletDetailTab.Basics)]         // on the tablet page
+    public void AHealthLink_OpensTheTabThatHoldsItsSwitch(RemediationArea area, TabletDetailTab tab)
     {
-        Assert.Equal(tab, HealthPageViewModel.PenTabFor(area));
+        Assert.Equal(tab, HealthPageViewModel.TabFor(area));
     }
 
     [Fact]
@@ -742,7 +742,7 @@ public class HealthEvaluatorTests
         Assert.False(Has(issues, "winink.notInstalled"));
         Assert.False(Has(issues, "vmulti.notInstalled"));
         Assert.False(Has(issues, "driver.conflict"));
-        Assert.False(Has(issues, "tablet.notWinInk:Tablet A"));
+        Assert.False(Has(issues, "tablet.noPenMode:Tablet A"));
         Assert.Empty(issues);
     }
 
@@ -769,7 +769,7 @@ public class HealthEvaluatorTests
         Assert.True(Has(issues, "tablet.dynamicsOff:Tablet A"));
         Assert.True(Has(issues, "tablet.configOverride:Tablet A"));
         Assert.True(Has(issues, "otd.driver"));
-        Assert.False(Has(issues, "tablet.notWinInk:Tablet A")); // still a Windows-only concept
+        Assert.False(Has(issues, "tablet.noPenMode:Tablet A")); // still a Windows-only concept
     }
 
     // --- Linux tablet prerequisites (#779) ------------------------------------------------

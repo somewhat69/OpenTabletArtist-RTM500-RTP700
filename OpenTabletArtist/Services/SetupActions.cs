@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using OpenTabletDriver.Desktop.Profiles;
 using OpenTabletDriver.Desktop.Reflection;
 using OpenTabletArtist.Domain;
+using OtdHealth;
 
 namespace OpenTabletArtist.Services;
 
@@ -26,69 +27,42 @@ public sealed class SetupActions
         _preferPenPointer = preferPenPointer ?? OtdHealth.WindowsPenOutput.IsWindowsArm64;
     }
 
-    private static bool IsWinInk(Profile p) =>
-        OutputModePaths.IsWindowsPenOutput(p.OutputMode?.Path);
+    /// <summary>Names of connected tablets that should move to <paramref name="target"/>'s output mode.
+    ///
+    /// Only a tablet on no pen-output mode (no pressure or tilt) is listed. A tablet on either method keeps
+    /// it: the method is per tablet and only the user moves it (docs/design/per-tablet-pen-output.md).</summary>
+    public IReadOnlyList<string> DetectedTabletsToSwitch(PenOutputBackend target) =>
+        _device.Profiles.Where(p => p.IsDetected && NeedsSwitch(p.Profile.OutputMode?.Path))
+            .Select(p => p.Tablet).ToList();
 
-    /// <summary>Names of connected tablets whose output mode isn't a Windows pen mode.</summary>
-    public IReadOnlyList<string> DetectedTabletsNotOnWindowsInk() =>
-        _device.Profiles.Where(p => p.IsDetected && !IsWinInk(p.Profile)).Select(p => p.Tablet).ToList();
+    /// <summary>The rule behind <see cref="DetectedTabletsToSwitch"/>, for one output mode path.</summary>
+    internal static bool NeedsSwitch(string? outputModePath) => PenOutput.BackendOf(outputModePath) == null;
 
-    /// <summary>Sets connected non-Windows-Ink/Pen-Pointer tablets to the preferred Windows pen absolute mode,
-    /// then applies + persists. Returns how many tablets were changed (0 if none needed it or there are no settings).
-    /// Optionally restricted to tablets matching <paramref name="include"/> — auto-setup passes a filter
-    /// to honor per-tablet opt-outs (#380/#406). The single source of truth for the mode-set
-    /// (the manual "enable" button and the auto-setup both call this). Each switched tablet is cleared
-    /// from the opt-out set, since it's now on Windows pen output.</summary>
-    public async Task<int> SetDetectedTabletsToWindowsInkAsync(Func<string, bool>? include = null)
+    /// <summary>Sets the connected tablets that <see cref="DetectedTabletsToSwitch"/> lists to
+    /// <paramref name="target"/>'s absolute mode, then applies. Returns how many tablets were changed (0 if
+    /// none needed it or there are no settings). Optionally restricted to tablets matching
+    /// <paramref name="include"/>: auto-setup passes a filter to honor per-tablet opt-outs (#380/#406).
+    /// The single source of truth for the mode-set (the manual "enable" button and the auto-setup both
+    /// call this). Each switched tablet is cleared from the opt-out set, since it's now on a pen mode.</summary>
+    public async Task<int> SetDetectedTabletsToPenOutputAsync(PenOutputBackend target,
+        Func<string, bool>? include = null)
     {
         if (_settings.CurrentSettings is not { } settings) return 0;
-        var targetMode = OtdHealth.WindowsPenOutput.DefaultAbsoluteModePath(_preferPenPointer);
+        var resolvedTarget = _preferPenPointer ? PenOutputBackend.PenPointer : target;
+        var path = PenOutput.AbsoluteModePath(resolvedTarget);
         int changed = 0;
-        foreach (var name in DetectedTabletsNotOnWindowsInk())
+        foreach (var name in DetectedTabletsToSwitch(target))
         {
             if (include != null && !include(name)) continue;
             var prof = settings.Profiles.FirstOrDefault(p =>
                 string.Equals(p.Tablet, name, StringComparison.OrdinalIgnoreCase));
             if (prof == null) continue;
-            prof.OutputMode ??= new PluginSettingStore(typeof(object), true) { Path = targetMode };
-            prof.OutputMode.Path = targetMode;
-            WinInkAutoOptOut.Clear(name); // now on Windows pen output → no longer opted out (keeps the set fresh)
+            prof.OutputMode ??= new PluginSettingStore(path, true);
+            prof.OutputMode.Path = path;
+            WinInkAutoOptOut.Clear(name); // now on a pen mode → no longer opted out (keeps the set fresh)
             changed++;
         }
         if (changed > 0) await _settings.ApplySettingsAsync(settings);
         return changed;
-    }
-
-    /// <summary>Connected tablets (with Absolute settings) that aren't mapped to a single monitor, when
-    /// more than one display is present — so their pointer would otherwise span every monitor. Empty on
-    /// a single-display setup (nothing to disambiguate).</summary>
-    public IReadOnlyList<string> DetectedUnmappedTablets()
-    {
-        var displays = DisplayEnumerator.Enumerate();
-        if (displays.Count < 2) return Array.Empty<string>();
-        return _device.Profiles
-            .Where(p => p.IsDetected
-                && p.Profile.AbsoluteModeSettings != null
-                && DisplayMappingApplier.CurrentlyMapped(p.Profile, displays) == null)
-            .Select(p => p.Tablet)
-            .ToList();
-    }
-
-    /// <summary>Maps the named tablet to the primary display (aspect-locked) and applies live.</summary>
-    public async Task<bool> MapTabletToPrimaryAsync(string tablet)
-    {
-        if (_settings.CurrentSettings is not { } settings) return false;
-        var prof = settings.Profiles.FirstOrDefault(p =>
-            string.Equals(p.Tablet, tablet, StringComparison.OrdinalIgnoreCase));
-        if (prof == null) return false;
-
-        var displays = DisplayEnumerator.Enumerate();
-        var primary = displays.FirstOrDefault(d => d.IsPrimary) ?? displays.FirstOrDefault();
-        if (primary == null) return false;
-
-        if (!DisplayMappingApplier.ApplyToProfile(prof, _device.GetTabletDigitizer(tablet), primary, displays))
-            return false;
-        await _settings.ApplySettingsAsync(settings);
-        return true;
     }
 }

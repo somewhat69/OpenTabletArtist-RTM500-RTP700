@@ -125,8 +125,25 @@ public partial class HealthPageViewModel : ObservableObject, IDisposable
             case RemediationArea.WindowsInk:
                 _openWindowsInk?.Invoke();
                 break;
+            case RemediationArea.PenPointer:
+                // The plugins page holds both pen-output plugins.
+                _openWindowsInk?.Invoke();
+                break;
+            case RemediationArea.RestoreWindowsInk:
+                _ = RestorePluginAsync(OtdHealth.PenOutputBackend.VMultiWindowsInk);
+                break;
+            case RemediationArea.RestorePenPointer:
+                _ = RestorePluginAsync(OtdHealth.PenOutputBackend.PenPointer);
+                break;
             case RemediationArea.VMulti:
                 _openVMulti?.Invoke();
+                break;
+            case RemediationArea.SwitchTabletToWindowsInk:
+                if (!string.IsNullOrEmpty(r.TabletName))
+                    _ = _session.SwitchTabletToPenOutputAsync(r.TabletName, OtdHealth.PenOutputBackend.VMultiWindowsInk);
+                break;
+            case RemediationArea.TabletOutput:
+                if (!string.IsNullOrEmpty(r.TabletName)) _navigateToTablet(r.TabletName, TabletDetailTab.Basics);
                 break;
             case RemediationArea.DriverCleanup:
                 _openDriverCleanup?.Invoke();
@@ -144,10 +161,8 @@ public partial class HealthPageViewModel : ObservableObject, IDisposable
                 Daemon.OpenDaemonPageCommand.Execute(null);
                 break;
             case RemediationArea.TabletPenBehavior:
-                // Deep-link to the PEN page, on the Movement pivot that carries the fix (pen settings split
-                // out of the tablet page, #pen-split). Falls back to the tablet page if pen nav isn't wired.
-                if (!string.IsNullOrEmpty(r.TabletName))
-                    (_navigateToPen ?? _navigateToTablet)(r.TabletName, TabletDetailTab.PenBehavior);
+                // The output mode is on the tablet page's basics tab (#1127).
+                if (!string.IsNullOrEmpty(r.TabletName)) _navigateToTablet(r.TabletName, TabletDetailTab.Basics);
                 break;
             case RemediationArea.TabletDisplayMapping:
                 // Deep-link to the tablet's page, on the Display Mapping tab that carries the fix.
@@ -166,7 +181,7 @@ public partial class HealthPageViewModel : ObservableObject, IDisposable
                 _ = _session.EnsureDynamicsAsync();
                 break;
             case RemediationArea.RestorePenBehavior:
-                // Artist-pen-behavior bundle: re-enable Windows Ink + tip + pressure + tilt in one apply.
+                // Artist-pen-behavior bundle: back onto the pen-output method in use, plus tip + pressure + tilt, in one apply.
                 _ = _session.RestoreRecommendedPenBehaviorAsync(r.TabletName);
                 break;
             case RemediationArea.Configs:
@@ -185,6 +200,22 @@ public partial class HealthPageViewModel : ObservableObject, IDisposable
                 Services.DeveloperSettings.Instance.ClearInduced(issue.Severity);
                 break;
         }
+    }
+
+    /// <summary>A plugin card's Fix: put the version bundled in the release back, offline, and look again
+    /// (docs/design/bundled-plugins.md). A replace restarts the daemon, and the reconnect re-runs Health by itself.</summary>
+    private async Task RestorePluginAsync(OtdHealth.PenOutputBackend backend)
+    {
+        try
+        {
+            if (!await Services.BundledPluginSync.RestoreAsync(_session, backend))
+                Services.AppLog.Warn($"Couldn't restore the bundled {OtdHealth.PenOutput.PluginName(backend)} plugin.");
+        }
+        catch (Exception ex)
+        {
+            Services.AppLog.Warn($"Couldn't restore the bundled {OtdHealth.PenOutput.PluginName(backend)} plugin.", ex);
+        }
+        Health.Refresh();
     }
 
     /// <summary>Privacy &amp; Security > Input Monitoring. macOS-only; a no-op elsewhere.</summary>
@@ -208,17 +239,19 @@ public partial class HealthPageViewModel : ObservableObject, IDisposable
         // Daemon page, and routing those through the tablet deep-link would open a tablet named "".
         if (link.Area == RemediationArea.Daemon) { Daemon.OpenDaemonPageCommand.Execute(null); return; }
 
-        (_navigateToPen ?? _navigateToTablet)(link.TabletName, PenTabFor(link.Area));
+        var tab = TabFor(link.Area);
+        // The output mode is on the tablet page; the pen's own switches are on the pen page.
+        var navigate = tab == TabletDetailTab.Basics ? _navigateToTablet : _navigateToPen ?? _navigateToTablet;
+        navigate(link.TabletName, tab);
     }
 
-    /// <summary>The Pen-page tab that owns the setting a review link is about: the tip and tilt switches are on
-    /// basics, the pressure switch on the pressure tab.</summary>
-    internal static TabletDetailTab PenTabFor(RemediationArea area) => area switch
+    /// <summary>The tab that owns the setting a review link is about.</summary>
+    internal static TabletDetailTab TabFor(RemediationArea area) => area switch
     {
-        RemediationArea.TabletPenInputs => TabletDetailTab.PenInputs,                                   // basics
-        RemediationArea.TabletPenTilt => TabletDetailTab.PenTilt,                                       // tilt
-        RemediationArea.TabletPenPressure => TabletDetailTab.PenDynamics,                                // pressure
-        _ => TabletDetailTab.PenBehavior, // TabletPenBehavior > Movement
+        RemediationArea.TabletPenInputs => TabletDetailTab.PenEnds,        // pen › tip & eraser
+        RemediationArea.TabletPenTilt => TabletDetailTab.PenTilt,          // pen › orientation
+        RemediationArea.TabletPenPressure => TabletDetailTab.PenPressure,  // pen › pressure
+        _ => TabletDetailTab.Basics,                                       // tablet › basics
     };
 
     /// <summary>Hidden developer affordance: right-clicking a synthetic ("developer-induced") card clears

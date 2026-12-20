@@ -170,7 +170,7 @@ public class SliderResetTests
         submitted.Clear();   // only what the click causes
         PenButtonCardTests.Click(window, Reset(Named(view, "Softness")));
         await vm.FlushPendingEditsAsync();
-        Assert.Equal(0, vm.Softness, 6);
+        Assert.Equal(0, vm.Dynamics.Softness, 6);
         Assert.NotEmpty(submitted);   // it reached the document that is submitted to the daemon
         Assert.Equal(0, Saved(submitted).Curve.Softness, 6);
         Assert.Equal(0.3, Saved(submitted).PressureSmoothing, 6);   // and nothing else was touched
@@ -178,7 +178,7 @@ public class SliderResetTests
         submitted.Clear();
         PenButtonCardTests.Click(window, Reset(Named(view, "Pressure smoothing")));
         await vm.FlushPendingEditsAsync();
-        Assert.Equal(0, vm.PressureSmoothing, 6);
+        Assert.Equal(0, vm.Dynamics.PressureSmoothing, 6);
         Assert.NotEmpty(submitted);
         Assert.Equal(0, Saved(submitted).PressureSmoothing, 6);
         Assert.False(Reset(Named(view, "Softness")).IsEnabled);
@@ -196,15 +196,17 @@ public class SliderResetTests
         vm.RequestTab(TabletDetailTab.PenSmoothing);
         Dispatcher.UIThread.RunJobs();
 
-        var slider = Named(view, "Smoothing");
+        var slider = Named(view, "Amount");
         Assert.True(Reset(slider).IsEnabled);
+        slider.BringIntoView();
+        Dispatcher.UIThread.RunJobs();
 
         submitted.Clear();
 
         PenButtonCardTests.Click(window, Reset(slider));
         await vm.FlushPendingEditsAsync();
 
-        Assert.Equal(0, vm.PositionSmoothing, 6);
+        Assert.Equal(0, vm.Dynamics.PositionSmoothing, 6);
         Assert.NotEmpty(submitted);
         Assert.Equal(0, Saved(submitted).PositionSmoothing, 6);
         window.Close();
@@ -233,7 +235,7 @@ public class SliderResetTests
 
     private static Button Link(TestView view) =>
         view.GetVisualDescendants().OfType<Button>()
-            .Single(b => AutomationProperties.GetName(b) == "Adjust pressure curve and smoothing");
+            .Single(b => AutomationProperties.GetName(b) == "Adjust pressure");
 
     /// <summary>It is there with a plain curve and no smoothing, when no chip is drawn: that is when you want to open
     /// the pressure tab and shape one. And it opens the tablet's pressure tab.</summary>
@@ -245,7 +247,7 @@ public class SliderResetTests
         Assert.True(Link(view).IsEffectivelyVisible);
         PenButtonCardTests.Click(window, Link(view));
 
-        Assert.Equal([("Wacom PTK-670", TabletDetailTab.PenDynamics)], opened);
+        Assert.Equal([("Wacom PTK-670", TabletDetailTab.PenPressure)], opened);
         window.Close();
     }
 

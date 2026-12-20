@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using OpenTabletArtist.Domain;
 using OpenTabletArtist.Services;
 
 namespace OpenTabletArtist.ViewModels;

@@ -70,6 +70,18 @@ public static class Dialogs
         (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow
         ?? _mainWindowFallback?.Invoke();
 
+    /// <summary>Show a dialog over its owner, bringing the owner up first if it is hidden. The tray can ask a
+    /// question while the app is in the tray, and Avalonia throws for an owner that isn't visible.</summary>
+    private static Task ShowOverAsync(Window dialog, Window owner)
+    {
+        if (!owner.IsVisible)
+        {
+            if (owner is MainWindow main) main.BringToFront();
+            else owner.Show();
+        }
+        return dialog.ShowDialog(owner);
+    }
+
     public static async Task ShowMessageAsync(string title, string message, Window? parent = null)
     {
         parent ??= GetMainWindow();
@@ -142,7 +154,7 @@ public static class Dialogs
         };
 
         if (parent != null)
-            await dialog.ShowDialog(parent);
+            await ShowOverAsync(dialog, parent);
     }
 
     public static async Task<bool> ShowConfirmAsync(string title, string message, Window? parent = null)
@@ -195,7 +207,7 @@ public static class Dialogs
         yesBtn.Click += (_, _) => { result = true; dialog.Close(); };
 
         if (parent != null)
-            await dialog.ShowDialog(parent);
+            await ShowOverAsync(dialog, parent);
 
         return result;
     }
@@ -263,7 +275,7 @@ public static class Dialogs
         };
 
         if (parent != null)
-            await dialog.ShowDialog(parent);
+            await ShowOverAsync(dialog, parent);
 
         return result;
     }

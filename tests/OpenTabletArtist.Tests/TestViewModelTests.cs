@@ -214,7 +214,7 @@ public class TestViewModelTests
     // --- Readout refresh + out-of-range ---
 
     private static PenSample Sample(long timestamp, int? hover = 12) =>
-        new(0.5, 0.5, 4200, 3100, 0.5, 20, -10, 0, IsDown: true, HoverDistance: hover, Timestamp: timestamp);
+        new(0.5, 0.5, 4200, 3100, 0.5, 20, -10, 0, IsDown: true, HoverDistance: hover, Timestamp: timestamp, RawPressure: 4096);
 
     [Fact]
     public void Readouts_OnlyChangeWhenPublished()
@@ -225,13 +225,14 @@ public class TestViewModelTests
 
         vm.PublishReadouts();
         Assert.Equal("0.500", vm.PressureText);
+        Assert.Equal("4096", vm.RawPressureText); // the tablet's own count, as a whole number
         Assert.Equal("4200, 3100", vm.RawText);
         Assert.Equal("12", vm.HoverText);
         Assert.Equal("334.2°, 68.0°", vm.AzAltText); // tilt (20, -10): azimuth, altitude in one cell
     }
 
     [Fact]
-    public void TheTestPagesTilt_ReadsTheSameAsThePenPagesTiltTab()
+    public void TheTestPagesTilt_ReadsTheSameAsThePenPagesOrientationTab()
     {
         using var vm = NewVm(new FakeDeviceData());
         var sample = Sample(1000);
@@ -265,6 +266,7 @@ public class TestViewModelTests
         Assert.Equal("—", vm.RawText);
         Assert.Equal("—", vm.TiltText);
         Assert.Equal("—", vm.PressureText);
+        Assert.Equal("—", vm.RawPressureText);
         Assert.Equal("—", vm.AzimuthText);
         Assert.Equal("—", vm.AltitudeText);
         Assert.Equal("—", vm.TwistText);
@@ -477,5 +479,21 @@ public class TestViewModelTests
             vm.OnDriverSample(Pen(0));
             Assert.Equal(0.0, Assert.Single(got).Draw);
         }
+    }
+
+    /// <summary>Twist reads in degrees for a pen that reports barrel rotation, and as a dash for one that doesn't,
+    /// rather than a twist of 0 it never measured.</summary>
+    [Fact]
+    public void TheTwistReadout_IsADash_ForAPenWithoutBarrelRotation()
+    {
+        using var vm = NewVm(new FakeDeviceData());
+
+        vm.UpdateReadout(Sample(1000) with { Twist = 0, HasTwist = false });
+        vm.PublishReadouts();
+        Assert.Equal("—", vm.TwistText);
+
+        vm.UpdateReadout(Sample(1000) with { Twist = 92.4, HasTwist = true });
+        vm.PublishReadouts();
+        Assert.Equal("92.4°", vm.TwistText);
     }
 }

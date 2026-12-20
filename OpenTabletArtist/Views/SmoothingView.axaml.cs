@@ -1,3 +1,4 @@
+using System;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -7,7 +8,7 @@ using OpenTabletArtist.ViewModels;
 
 namespace OpenTabletArtist.Views;
 
-/// <summary>The pen page's "Smoothing" tab (#1127). Feeds the preview from the daemon's pen stream, as the pressure
+/// <summary>The pen page's "smoothing" tab (#1127). Feeds the preview from the daemon's pen stream, as the pressure
 /// tab's canvases are fed: that is the pen before the driver's filters, so the line isn't smoothed already.</summary>
 public partial class SmoothingView : UserControl
 {
@@ -44,7 +45,7 @@ public partial class SmoothingView : UserControl
 
     private void OnClear(object? sender, RoutedEventArgs e) => Preview.Clear();
 
-    protected override void OnUnloaded(Avalonia.Interactivity.RoutedEventArgs e)
+    protected override void OnUnloaded(RoutedEventArgs e)
     {
         base.OnUnloaded(e);
         Watch(null);

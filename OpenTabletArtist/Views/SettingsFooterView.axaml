@@ -1,22 +1,75 @@
 <UserControl x:Class="OpenTabletArtist.Views.SettingsFooterView"
              xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:c="using:OpenTabletArtist.Controls">
+             xmlns:c="using:OpenTabletArtist.Controls"
+             xmlns:conv="using:OpenTabletArtist.Converters">
 
     <UserControl.Styles>
-        <!-- Save says so when there is something to save: an alert icon after the text, and the tooltip and
-             accessible name say it in words, so the signal is not only a picture. The class is toggled from
-             HasUnsavedChanges on the button below. The tooltip lives here, not on the button, because a
-             value set directly on the button would beat these style setters. -->
-        <Style Selector="Button.save">
-            <Setter Property="ToolTip.Tip"
-                    Value="Save settings so they survive an OTD daemon restart (Ctrl+S)." />
+        <!-- The three buttons on the right (Save, Revert, OTD) share one soft look: a light accent tint behind an
+             accent icon or word, filling solid only under the pointer. They used to be three looks, Save filling
+             solid when there was something to save, Revert a bare icon and OTD always solid fuchsia, and the two
+             solid ones pulled the eye to the corner of every page. OTD is still told apart by its words and its
+             open-in-new-window icon.
+
+             Save says so when there is something to save with an accent outline, and the tooltip and accessible
+             name say it in words, so the signal is not only a picture. The outline can't be mistaken for hover,
+             which fills. The class is toggled from HasUnsavedChanges on the button below. The tooltip and name
+             live here, not on the button, because a value set directly on the button would beat these style
+             setters. -->
+        <Style Selector="c|IconButton.foot, Button.otd">
+            <Setter Property="Background" Value="{DynamicResource AccentMutedBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
         </Style>
-        <Style Selector="Button.save.unsaved">
-            <Setter Property="c:ButtonIcon.Data" Value="{StaticResource IconAlertCircle}" />
+        <Style Selector="c|IconButton.foot:pointerover, Button.otd:pointerover">
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextInverseBrush}" />
+        </Style>
+        <Style Selector="c|IconButton.save">
             <Setter Property="ToolTip.Tip"
-                    Value="You have unsaved changes. Save settings so they survive an OTD daemon restart (Ctrl+S)." />
+                    Value="Save: write the settings you are using now to the OTD daemon’s settings file, so they last after it restarts (Ctrl+S). It saves all your tablets." />
+            <Setter Property="AutomationProperties.Name" Value="Save" />
+        </Style>
+        <Style Selector="c|IconButton.save.unsaved">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="ToolTip.Tip"
+                    Value="You have unsaved changes. They are working now, but will be lost when the OTD daemon restarts. Save writes them to its settings file (Ctrl+S). It saves all your tablets." />
             <Setter Property="AutomationProperties.Name" Value="Save, unsaved changes" />
+        </Style>
+
+        <!-- The daemon's state: a box around the dot and the word, so the two read as one status and the dot doesn't
+             look like a mark between two words. The state's color in the edge and a pale tint. -->
+        <Style Selector="TextBlock.caps">
+            <Setter Property="FontFamily" Value="{DynamicResource DisplayFontFamily}" />
+            <Setter Property="FontSize" Value="{DynamicResource TypeCornerSize}" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="LetterSpacing" Value="0.4" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.state">
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{DynamicResource NeutralBrush}" />
+            <Setter Property="Background" Value="{DynamicResource GlassBgBrush}" />
+        </Style>
+        <Style Selector="Border.state.ok">
+            <Setter Property="BorderBrush" Value="{DynamicResource SuccessBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SuccessMutedBrush}" />
+        </Style>
+        <Style Selector="Border.state.bad">
+            <Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" />
+            <Setter Property="Background" Value="{DynamicResource ErrorMutedBrush}" />
+        </Style>
+
+        <Style Selector="Button.otd">
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Height" Value="26" />
+        </Style>
+        <!-- As tall as OTD, with an icon the size of its icon: three tinted boxes side by side have to match. -->
+        <Style Selector="c|IconButton">
+            <Setter Property="Height" Value="26" />
+            <Setter Property="IconSize" Value="15" />
         </Style>
     </UserControl.Styles>
 
@@ -29,11 +82,47 @@
          across the bottom of every page, so its height comes off the page above it on every screen, and
          it holds one line of text next to two buttons. The buttons keep their generous *horizontal*
          padding — it is the vertical that was buying nothing. -->
-    <Border Padding="24,6" Background="{DynamicResource GlassBgBrush}"
+    <!-- The same height on every page: one with nothing to save has no tall buttons to set it. -->
+    <Border MinHeight="43" Padding="24,6" Background="{DynamicResource GlassBgBrush}"
             BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="0,1,0,0">
-        <Grid ColumnDefinitions="*,Auto">
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto">
             <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                <TextBlock Text="{Binding SettingsSession.SaveStatusText}" TextWrapping="Wrap" />
+                <!-- First the daemon, always: a dot and the state in a word, the same as Home's daemon card
+                     used to show. The card is gone, so this is where the connection is seen from any page,
+                     and it leads to the Daemon page as the card's Details link did. Then the settings state
+                     (Applying, Unsaved changes, Save failed...), which is often empty. -->
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <Button x:Name="DaemonStatus" Theme="{StaticResource LinkButton}" VerticalAlignment="Center"
+                            Command="{Binding DaemonStatus.OpenDaemonPageCommand}"
+                            AutomationProperties.Name="{Binding DaemonStatus.SummaryHeadline, StringFormat='OTD daemon: {0}'}">
+                        <ToolTip.Tip>
+                            <StackPanel MaxWidth="360" Spacing="2">
+                                <TextBlock Text="{Binding DaemonStatus.SummaryHeadline, StringFormat='OTD daemon: {0}'}"
+                                           FontWeight="SemiBold" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding DaemonStatus.SummaryDetail}" TextWrapping="Wrap"
+                                           IsVisible="{Binding DaemonStatus.HasSummaryDetail}" />
+                                <TextBlock Text="Click to open the Daemon page." TextWrapping="Wrap" />
+                            </StackPanel>
+                        </ToolTip.Tip>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Classes="caps" Text="DAEMON" Foreground="{DynamicResource TextMutedBrush}" />
+                            <Border x:Name="DaemonPill" Classes="state" Classes.ok="{Binding DaemonStatus.SummaryIsOk}"
+                                    Classes.bad="{Binding DaemonStatus.SummaryIsBad}">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Panel Width="8" Height="8" VerticalAlignment="Center">
+                                        <Ellipse Fill="{DynamicResource SuccessBrush}" IsVisible="{Binding DaemonStatus.SummaryIsOk}" />
+                                        <Ellipse Fill="{DynamicResource ErrorBrush}" IsVisible="{Binding DaemonStatus.SummaryIsBad}" />
+                                        <Ellipse Fill="{DynamicResource NeutralBrush}" IsVisible="{Binding DaemonStatus.SummaryIsBusy}" />
+                                    </Panel>
+                                    <TextBlock x:Name="DaemonState" Classes="caps"
+                                               Text="{Binding DaemonStatus.SummaryHeadline, Converter={x:Static conv:UpperCaseConverter.Instance}}" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Button>
+                    <TextBlock x:Name="SaveStatus" Text="{Binding SettingsSession.SaveStatusText}" TextWrapping="Wrap"
+                               VerticalAlignment="Center" IsVisible="{Binding Footer.ShowSaveStatus}" />
+                </StackPanel>
                 <!-- The two notices describe something that already happened and ask for nothing, which
                      is the opposite of what text beside Save usually means. They leave when the artist
                      says so, or when they become history (an edit, a save, a reload, a reconnect). -->
@@ -55,33 +144,59 @@
                 </Grid>
             </StackPanel>
 
-            <!-- Two buttons, ranked rather than equal. Save is wanted almost every time and reads
-                 first (affirmative first/left, #502); Revert is occasional and recedes.
+            <!-- That this page has nothing to save, or that another page left something unsaved (#1127). Empty where
+                 Save belongs to the page: it said "all tablets" there, which read as a stray label. That Save
+                 writes every tablet's settings is in its tooltip. -->
+            <TextBlock Grid.Column="1" x:Name="SaveScope" Text="{Binding Footer.Note}" VerticalAlignment="Center"
+                       Margin="0,0,8,0" Foreground="{DynamicResource TextSecondaryBrush}" />
 
-                 Reload is not here. It is the way out of a pause and nothing else, so it belongs with
-                 the explanation of the pause, in SettingsPausedView, where there is room to say what
-                 reloading costs. A footer with one unexplained button is the state this replaces.
+            <!-- Two icon buttons, so they sit quietly at the edge of every page rather than as words
+                 competing for attention; each says what it does in its tooltip and accessible name. Save
+                 reads first (affirmative first/left, #502) and is the only one that ever asks to be
+                 noticed, when there is something to save. Revert is occasional.
 
-                 And these two go away entirely while paused: neither can run then — Save is refused
-                 by the coordinator, Revert needs an editable session — so leaving them greyed would
-                 be two dead controls competing with the one live one above.
+                 Every edit reaches the OTD daemon as it is made, so the two move settings in opposite
+                 directions between its live settings and its saved file: Save writes live to the file,
+                 Revert writes the file back to live. The tooltips say it that way.
+
+                 Reload is not here. It reads the daemon's live settings into the app and changes nothing
+                 in the daemon, which matters only when something else changed them, and then the app
+                 follows on its own or pauses. So it lives with the explanation of the pause, in
+                 SettingsPausedView, where there is room to say what reloading costs. It was briefly here
+                 as a third icon, and read as a second Revert.
+
+                 Both go away entirely while paused: Save is refused by the coordinator and Revert needs an
+                 editable session, so leaving them greyed would be dead controls competing with the one
+                 live one above. They also go on a page with nothing to save, unless there are unsaved changes
+                 from another page (FooterActions).
 
                  A SplitButton was tried and withdrawn. Binding a SplitButton's IsEnabled takes the
                  chevron with it, and so does letting its command report it cannot execute; disabling
                  only the primary template part leaves the keyboard and automation paths still firing
                  Save, which Codex reproduced and I confirmed. Independent buttons have none of that. -->
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
-                        IsVisible="{Binding !SettingsSession.SettingsPaused}"
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
+                        IsVisible="{Binding Footer.ShowSaveAndRevert}"
                         IsEnabled="{Binding !SettingsSession.SettingsBusy}">
-                <Button Content="Save" Command="{Binding SaveSettingsCommand}"
-                        Classes="save" Classes.unsaved="{Binding SettingsSession.HasUnsavedChanges}"
-                        Theme="{StaticResource AccentButton}" Padding="22,5"
-                        IsEnabled="{Binding SettingsSession.CanEditSettings}" />
-                <Button Content="Revert to saved" Command="{Binding RevertSettingsCommand}"
-                        Theme="{StaticResource GhostButton}" Padding="16,5"
-                        IsEnabled="{Binding SettingsSession.CanEditSettings}"
-                        ToolTip.Tip="Replace live settings with the OTD daemon’s saved file, discarding unsaved changes." />
+                <c:IconButton x:Name="SaveButton" Icon="{StaticResource IconContentSave}"
+                              Command="{Binding SaveSettingsCommand}"
+                              Classes="foot save" Classes.unsaved="{Binding SettingsSession.HasUnsavedChanges}"
+                              IsEnabled="{Binding SettingsSession.CanEditSettings}" />
+                <c:IconButton x:Name="RevertButton" Icon="{StaticResource IconUndo}" Classes="foot"
+                              Command="{Binding RevertSettingsCommand}"
+                              IsEnabled="{Binding SettingsSession.CanEditSettings}"
+                              ToolTip.Tip="Revert to saved: put the OTD daemon back to the settings in its settings file, undoing every change since you last saved."
+                              AutomationProperties.Name="Revert to saved" />
             </StackPanel>
+
+            <!-- OpenTabletDriver's own window, from any page. It was on the Daemon page, but it isn't the daemon,
+                 and it is useful anywhere. Outside the panel above, so it stays while settings are paused or
+                 busy: it doesn't touch them. Set off by the same gap as Save and Revert, so the three read as one row. -->
+            <Button Grid.Column="3" x:Name="OtdButton" Classes="otd" Content="OTD" Margin="4,0,0,0"
+                    c:ButtonIcon.Data="{StaticResource IconOpenInNew}"
+                    Theme="{StaticResource AccentButton}" VerticalAlignment="Center"
+                    Command="{Binding Daemon.OpenOtdUxCommand}"
+                    ToolTip.Tip="Opens OpenTabletDriver's own window. It edits the same driver, so changes made there will pause OpenTabletArtist until you reload."
+                    AutomationProperties.Name="Open OpenTabletDriver" />
         </Grid>
     </Border>
 </UserControl>

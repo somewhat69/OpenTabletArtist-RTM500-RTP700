@@ -13,7 +13,7 @@ namespace OpenTabletArtist.Services;
 /// Checks that a published build can actually find the things it ships with (#741).
 ///
 /// This deliberately goes through the app's own resolution logic — <see cref="DaemonExePaths"/>,
-/// <see cref="WindowsInkBundledInstaller"/>, <see cref="PressurePluginInstaller"/> — rather than
+/// <see cref="BundledPluginInstaller"/>, <see cref="PressurePluginPaths"/> — rather than
 /// re-listing expected paths. A release can contain every file and still be broken if the app looks
 /// somewhere else for them, and a check that re-implements the lookup would agree with itself while the
 /// product failed. The release workflow runs this against the packaged output, under an isolated
@@ -85,12 +85,12 @@ public static class BundleVerification
             // and Windows Pen Pointer (so users can switch to Barrel Rotation / driverless output).
             if (isWindowsArm64)
             {
-                checks.Add(VerifyWindowsPlugin(baseDir, usePenPointer: true));
+                checks.Add(PluginCheck(baseDir, PenOutputBackend.PenPointer));
             }
             else
             {
-                checks.Add(VerifyWindowsPlugin(baseDir, usePenPointer: false));
-                checks.Add(VerifyWindowsPlugin(baseDir, usePenPointer: true));
+                checks.Add(PluginCheck(baseDir, PenOutputBackend.VMultiWindowsInk));
+                checks.Add(PluginCheck(baseDir, PenOutputBackend.PenPointer));
             }
 
             // VMulti is only bundled/used on x64; ARM64 injects natively through Windows Pen Pointer.
@@ -123,28 +123,23 @@ public static class BundleVerification
         return checks;
     }
 
-    private static Check VerifyWindowsPlugin(string baseDir, bool usePenPointer)
+    /// <summary>The check for one bundled pen-output plugin, found where <see cref="BundledPluginInstaller"/>
+    /// looks for it.</summary>
+    private static Check PluginCheck(string baseDir, PenOutputBackend backend)
     {
-        var pluginName = WindowsPenOutput.DefaultPluginName(usePenPointer);
-        var pluginLabel = $"{pluginName} plugin";
-        var pluginDir = Path.Combine(baseDir, "BundledPlugins", WindowsPenOutput.DefaultBundleFolder(usePenPointer));
-        var pluginManifest = Path.Combine(pluginDir, "metadata.json");
-        if (!File.Exists(pluginManifest))
-        {
-            return new Check(pluginLabel, pluginManifest, false,
-                $"offline install of {pluginName} would be unavailable");
-        }
+        var name = $"{PenOutput.PluginName(backend)} plugin";
+        var dir = BundledPluginInstaller.BundlePath(baseDir, backend);
+        var manifest = Path.Combine(dir, "metadata.json");
+        if (!File.Exists(manifest))
+            return new Check(name, manifest, false, $"offline install of {PenOutput.PluginName(backend)} would be unavailable");
 
-        var metadata = WindowsInkBundledInstaller.ReadBundleMetadata(pluginDir);
+        var metadata = BundledPluginInstaller.ReadBundleMetadata(dir);
         if (metadata?.SupportedDriverVersion == null)
-        {
-            return new Check(pluginLabel, pluginManifest, false,
-                "its manifest is unreadable or declares no supported driver version");
-        }
+            return new Check(name, manifest, false, "its manifest is unreadable or declares no supported driver version");
 
-        var otd = WindowsInkPluginService.OtdVersion;
+        var otd = PenOutputPluginService.OtdVersion;
         var ok = metadata.IsSupportedBy(otd);
-        return new Check(pluginLabel, pluginManifest, ok, ok
+        return new Check(name, manifest, ok, ok
             ? null
             : $"v{metadata.PluginVersion} does not support the bundled OpenTabletDriver {otd}");
     }
@@ -163,7 +158,6 @@ public static class BundleVerification
             return (false, "compressed Pen Dynamics bundle archive is unreadable");
         }
     }
-
     /// <summary>Human-readable report. Names every problem, since a bundle is usually wrong in more than
     /// one way and fixing them one release at a time would be absurd.</summary>
     public static string Report(IReadOnlyList<Check> checks)

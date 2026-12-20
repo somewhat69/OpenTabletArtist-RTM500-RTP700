@@ -6,20 +6,25 @@ using System.Threading.Tasks;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using OpenTabletArtist.Domain;
 using OpenTabletArtist.Services;
+using OtdHealth;
 
 namespace OpenTabletArtist.ViewModels;
 
 /// <summary>
-/// The "VMulti Driver" page (Advanced): install / uninstall the VMulti virtual-pen driver and show its
+/// The vmulti tab of the driver page: install / uninstall the VMulti virtual-pen driver and show its
 /// detection status. VMulti is a prerequisite for the Windows Ink output mode — the Windows Ink plugin
 /// injects pen pressure/tilt through VMulti's virtual HID device — so its state feeds the health-check
-/// catalog (#317). Moved off Home so Home just flags a missing driver and directs here.
+/// catalog (#317). It is wanted on every Windows PC, including ones whose tablets use Windows Pen Pointer: it
+/// is the proven fallback (docs/design/per-tablet-pen-output.md, question B).
+/// It was a card among the plugins until it got a tab of its own: it is a Windows driver, not a plugin (#1127).
 /// </summary>
 public partial class VMultiViewModel : ObservableObject, IDisposable
 {
     private readonly IDialogService _dialogs;
     private readonly HealthService _health;
+    private readonly Action? _openPlugins;
     private readonly VMultiInstaller _vmultiInstaller = new();
     private readonly CancellationTokenSource _cts = new();
     private readonly bool _isWindowsArm64;
@@ -27,8 +32,11 @@ public partial class VMultiViewModel : ObservableObject, IDisposable
     /// <summary>The page enumerates nothing itself: it shows what the health collector's VMulti probe saw
     /// (see <see cref="VMultiStatus"/>), so it says what Home says. It starts as "Checking..." and only
     /// moves once a report arrives, so it never claims "Not installed" before anyone has looked.</summary>
-    public VMultiViewModel(IDialogService dialogs, HealthService health, bool? isWindowsArm64 = null)
+    /// <param name="openPlugins">Opens the plugins tab, for the Windows Ink plugin that needs this driver.</param>
+    public VMultiViewModel(IDialogService dialogs, HealthService health, Action? openPlugins = null,
+        bool? isWindowsArm64 = null)
     {
+        _openPlugins = openPlugins;
         _dialogs = dialogs;
         _health = health;
         _isWindowsArm64 = isWindowsArm64 ?? OtdHealth.WindowsPenOutput.IsWindowsArm64;
@@ -42,7 +50,18 @@ public partial class VMultiViewModel : ObservableObject, IDisposable
         }
         _health.PropertyChanged += OnHealthChanged;
         Apply(VMultiStatus.From(_health.Analysis));
+        Tablets = PenOutputStatus.TabletsOnWindowsInk(_health.EffectiveSnapshot);
     }
+
+    /// <summary>The connected tablets that rely on the driver. Empty until the health check has reported.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasTablets))] private string _tablets = "";
+    public bool HasTablets => Tablets.Length > 0;
+
+    /// <summary>Known to be missing or not working.</summary>
+    [ObservableProperty] private bool _vmultiProblem;
+
+    [RelayCommand]
+    private void OpenPlugins() => _openPlugins?.Invoke();
 
     [ObservableProperty] private bool _vmultiInstalled;
     [ObservableProperty] private string _vmultiMessage = "Checking...";
@@ -74,6 +93,8 @@ public partial class VMultiViewModel : ObservableObject, IDisposable
         // rather than flashing "Checking..." for a driver that has not changed.
         if (e.PropertyName == nameof(HealthService.Analysis) && _health.Analysis is { } report)
             Apply(VMultiStatus.From(report));
+        if (e.PropertyName == nameof(HealthService.EffectiveSnapshot) && _health.EffectiveSnapshot is { } snapshot)
+            Tablets = PenOutputStatus.TabletsOnWindowsInk(snapshot);
     }
 
     private void Apply(VMultiStatus status)
@@ -82,6 +103,7 @@ public partial class VMultiViewModel : ObservableObject, IDisposable
         _vmultiKnown = status.Known;
         VmultiInstalled = status.Installed;
         VmultiMessage = status.Summary;
+        VmultiProblem = status.Known && !(status.Installed && status.Enabled && status.Functional);
         VmultiSetupApiStatus = status.SetupApiText;
         VmultiHidStatus = status.HidText;
         // Recompute explicitly: no property hook fires when a value stays the same, and Known can change
@@ -175,6 +197,10 @@ public partial class VMultiViewModel : ObservableObject, IDisposable
         var confirmed = await _dialogs.ShowConfirmAsync(
             "Uninstall VMulti Driver",
             "This will uninstall the VMulti virtual driver.\n\n" +
+            "Tablets on Windows Ink need it. Without it their pressure and tilt stop, and the pen may not move the " +
+            "pointer, until you install it again or pick another pen output under tablet, basics." +
+            (PenOutputStatus.WindowsInkTabletNames(_health.EffectiveSnapshot) is { Length: > 0 } names
+                ? $"\n\nOn Windows Ink now: {names}." : "") + "\n\n" +
             "Your computer may need to restart to complete the removal.\n" +
             "Please save all work in other applications before continuing.\n\n" +
             "Do you want to proceed?");

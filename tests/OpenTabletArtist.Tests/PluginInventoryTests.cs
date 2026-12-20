@@ -16,13 +16,6 @@ public class PluginInventoryTests
     public void PathBelongsToAssembly(string asm, string path, bool expected)
         => Assert.Equal(expected, PluginInventory.PathBelongsToAssembly(asm, path));
 
-    [Fact]
-    public void Status_ReflectsActive()
-    {
-        Assert.Equal("Active", new PluginInfo("X", "1.0", true).Status);
-        Assert.Equal("Installed", new PluginInfo("X", "1.0", false).Status);
-    }
-
     // PluginDll (#plugin-version): the list used to read whichever DLL came first, which reported the
     // Windows Ink plugin as 13.0.0.0 — Newtonsoft.Json's version, since it sorts ahead of WindowsInk.dll.
     //
@@ -46,6 +39,22 @@ public class PluginInventoryTests
         };
 
         Assert.Equal(Path.Combine(Dir, "WindowsInk.dll"), PluginInventory.PluginDll("Windows Ink", dlls));
+    }
+
+    /// <summary>The real Windows Pen Pointer 0.5.6 folder: PenPointer.dll sorts first, but it's the shared
+    /// library, not the plugin.</summary>
+    [Fact]
+    public void PluginDll_PicksWindowsPenPointer_NotItsSharedLibrary()
+    {
+        var dir = Path.Combine("plugins", "Windows Pen Pointer");
+        var dlls = new[]
+        {
+            Path.Combine(dir, "PenPointer.dll"),
+            Path.Combine(dir, "VoiD.dll"),
+            Path.Combine(dir, "WindowsPenPointer.dll"),
+        };
+
+        Assert.Equal(Path.Combine(dir, "WindowsPenPointer.dll"), PluginInventory.PluginDll("Windows Pen Pointer", dlls));
     }
 
     [Theory]

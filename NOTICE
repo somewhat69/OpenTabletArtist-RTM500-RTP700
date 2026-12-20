@@ -21,9 +21,14 @@ OpenTabletDriver (LGPL-3.0)
   submodule). Licensed under the GNU Lesser General Public License v3.0, which
   is compatible with this program's GPL-3.0 license.
 
-VoiDPlugins — "Windows Ink" and "Windows Pen Pointer" output-mode plugins (GPL-3.0-only)
+VoiDPlugins — "Windows Pen Pointer" and "Windows Ink" output-mode plugins (GPL-3.0)
   https://github.com/Kuuuube/VoiDPlugins
-  OpenTabletArtist bundles "Windows Ink" (win-x64) and adapts "Windows Pen Pointer"
-  from VoiDPlugins v0.5.6 (plugins/WindowsPenPointer/, win-arm64, extended with
-  IMouseButtonHandler for cursor-safe hover right-click). VoiDPlugins is licensed
-  under GPL-3.0-only.
+  OpenTabletArtist bundles two output-mode plugins from VoiDPlugins so they can
+  be installed without a download (issues #319 and #364):
+    - Windows Ink 0.5.5 (BundledPlugins/WindowsInk, win-x64) from the pinned
+      OpenTabletDriver Plugin-Repository revision (PLUGIN_REPO_REF), verified
+      against its declared SHA256.
+    - Windows Pen Pointer 0.5.6.1 (BundledPlugins/WindowsPenPointer, win-x64 &
+      win-arm64), built from source in plugins/WindowsPenPointer/ (adapted from
+      VoiDPlugins v0.5.6 with cursor-safe IMouseButtonHandler routing for hover
+      Right-Click). VoiDPlugins is licensed under GPL-3.0.

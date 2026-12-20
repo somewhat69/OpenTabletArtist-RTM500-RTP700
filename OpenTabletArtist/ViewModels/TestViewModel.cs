@@ -86,18 +86,27 @@ public partial class TestViewModel : ObservableObject, IDisposable
         RefreshTabletStatus();
     }
 
-    /// <summary>The way from the canvas to the setting that shapes it (#1044). You scribble, see the pressure
-    /// feels wrong, and the curve and the smoothing are one click away, on the tablet this page is following.
-    /// It does nothing without a tablet, since there is no pen page to open.</summary>
-    [RelayCommand(CanExecute = nameof(CanOpenPressure))]
-    private void OpenPressure()
+    /// <summary>The way from the canvas to the settings that shape it (#1044). You scribble, see the pressure or the
+    /// line feels wrong, and the curve or the smoothing is one click away, on the tablet this page is following.
+    /// They do nothing without a tablet, since there is no pen page to open.</summary>
+    [RelayCommand(CanExecute = nameof(CanOpenPen))]
+    private void OpenPressure() => OpenPen(TabletDetailTab.PenPressure);
+
+    [RelayCommand(CanExecute = nameof(CanOpenPen))]
+    private void OpenSmoothing() => OpenPen(TabletDetailTab.PenSmoothing);
+
+    private void OpenPen(TabletDetailTab tab)
     {
-        if (DetectedProfile()?.Profile.Tablet is { Length: > 0 } tablet) _openPen?.Invoke(tablet, TabletDetailTab.PenDynamics);
+        if (DetectedProfile()?.Profile.Tablet is { Length: > 0 } tablet) _openPen?.Invoke(tablet, tab);
     }
 
-    public bool CanOpenPressure => TabletDetected && _openPen != null;
+    public bool CanOpenPen => TabletDetected && _openPen != null;
 
-    partial void OnTabletDetectedChanged(bool value) => OpenPressureCommand.NotifyCanExecuteChanged();
+    partial void OnTabletDetectedChanged(bool value)
+    {
+        OpenPressureCommand.NotifyCanExecuteChanged();
+        OpenSmoothingCommand.NotifyCanExecuteChanged();
+    }
 
     private void OnDeviceDataPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
@@ -157,10 +166,6 @@ public partial class TestViewModel : ObservableObject, IDisposable
     [ObservableProperty] private PenBrushMode _brushMode = PenBrushMode.PressureToSize;
     public Array BrushModes { get; } = Enum.GetValues(typeof(PenBrushMode));
 
-    /// <summary>Mark every pen report that lands ink with a red dot (for judging strokes at high report rates).
-    /// Off by default.</summary>
-    [ObservableProperty] private bool _showReportDots;
-
     /// <summary>Where the firmware last saved with a recording is kept, one entry per tablet: firmware belongs to a
     /// tablet, and a different tablet must never open with another one's.</summary>
     internal static string FirmwareSettingKey(string tablet) => $"recording.firmware.{tablet}";
@@ -184,6 +189,9 @@ public partial class TestViewModel : ObservableObject, IDisposable
     [ObservableProperty][NotifyPropertyChangedFor(nameof(RawText))] private string _rawXText = "—";
     [ObservableProperty][NotifyPropertyChangedFor(nameof(RawText))] private string _rawYText = "—";
     [ObservableProperty] private string _pressureText = "—";
+    /// <summary>The pressure as the tablet counts it (0 up to its maximum, such as 8191), before it is divided
+    /// into the 0 to 1 that <see cref="PressureText"/> shows.</summary>
+    [ObservableProperty] private string _rawPressureText = "—";
     [ObservableProperty][NotifyPropertyChangedFor(nameof(TiltText))] private string _tiltXText = "—";
     [ObservableProperty][NotifyPropertyChangedFor(nameof(TiltText))] private string _tiltYText = "—";
     [ObservableProperty][NotifyPropertyChangedFor(nameof(AzAltText))] private string _azimuthText = "—";
@@ -274,7 +282,7 @@ public partial class TestViewModel : ObservableObject, IDisposable
         const string none = "—";
         CanvasXText = CanvasYText = RawXText = RawYText = none;
         TiltXText = TiltYText = none;
-        PressureText = AzimuthText = AltitudeText = TwistText = HoverText = RateText = none;
+        PressureText = RawPressureText = AzimuthText = AltitudeText = TwistText = HoverText = RateText = none;
     }
 
     /// <summary>Formats the latest stashed values into the readout text. Runs on the refresh timer; public so
@@ -296,12 +304,14 @@ public partial class TestViewModel : ObservableObject, IDisposable
         RawXText = s.RawX.ToString("0.#");
         RawYText = s.RawY.ToString("0.#");
         PressureText = s.Pressure.ToString("0.000");
+        RawPressureText = s.RawPressure.ToString("0");
         TiltXText = s.TiltX.ToString("0.0") + "°";
         TiltYText = s.TiltY.ToString("0.0") + "°";
-        // The same formula as the pen page's tilt tab, so a pen reads the same on both.
+        // The same formula as the pen page's orientation tab, so a pen reads the same on both.
         AzimuthText = TiltMath.Azimuth((float)s.TiltX, (float)s.TiltY).ToString("0.0") + "°";
         AltitudeText = TiltMath.Altitude((float)s.TiltX, (float)s.TiltY).ToString("0.0") + "°";
-        TwistText = s.Twist.ToString("0.0") + "°";
+        // A pen without barrel rotation shows a dash, not a twist of 0 it never measured.
+        TwistText = s.HasTwist ? s.Twist.ToString("0.0") + "°" : "—";
     }
 
     /// <summary>Publishes the report rate. Held at its last value while the pen is silent.</summary>
@@ -458,10 +468,11 @@ public partial class TestViewModel : ObservableObject, IDisposable
     /// <summary>Connected tablet in Relative (Mouse-like) movement → paint at the OS pointer position using driver dynamics.</summary>
     public bool UsesPointerPosition { get; private set; }
 
-    /// <summary>True when neither mapped Absolute nor connected Relative movement is available → canvas disabled, show the note.</summary>
-    public bool DriverCanvasDisabled => !_mapping.HasValue && !UsesPointerPosition;
-
-    /// <summary>Why the canvas is off, in the words the UI itself uses.</summary>
+    /// <summary>Why the canvas is off, in the words the UI itself uses. Three causes, and the note names the
+    /// one that is true: a tablet that is not connected (nothing to map), a movement choice of Mouse-like
+    /// (tablet › basics), or neither, where the mapping could not be built for some other reason.
+    /// Saying "change the movement" to someone whose tablet is already on Normal would send them to fix a
+    /// setting that is fine.</summary>
     public string DriverDisabledNote
     {
         get
@@ -478,14 +489,14 @@ public partial class TestViewModel : ObservableObject, IDisposable
     public const string NoTabletNote = "Connect your tablet to draw here.";
 
     public const string MouseLikeNote =
-        "You've chosen Mouse-like (Relative) movement. On the Pen page, under Basics, change movement to " +
+        "You've chosen Mouse-like (Relative) movement. Under tablet, basics, change movement to " +
         "Normal (Absolute) to draw here.";
 
     public const string CannotMapNote = "Can't draw here yet. Try unplugging and reconnecting the tablet.";
 
-    /// <summary>True for all absolute output modes including Windows Ink, OTD native Absolute, and LinuxArtistMode.</summary>
+    /// <summary>Whether the output mode maps an absolute position (Windows Ink, Windows Pen Pointer, native Absolute, LinuxArtistMode).</summary>
     private static bool IsAbsoluteOutputPath(Profile? profile) =>
-        OutputModePaths.IsAbsolute(profile?.OutputMode?.Path);
+        OutputModePaths.IsAbsolute(profile?.OutputMode?.Path) || OtdHealth.PenOutput.IsAbsoluteMode(profile?.OutputMode?.Path);
 
     // Where OTD's 0-based virtual-desktop space starts on screen — non-zero when a monitor sits left of /
     // above the primary. Without it a mapped point lands that far off the canvas and nothing draws.

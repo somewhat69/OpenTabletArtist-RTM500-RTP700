@@ -19,17 +19,23 @@ public partial class PenButtonRowViewModel : ObservableObject
 {
     private readonly int _index;
     private readonly int _buttonCount;
-    private readonly bool _outputIsWindowsInk;
+    /// <summary>The pen-output method, for the wording of the hazard; null for a mouse-like mode.</summary>
+    private readonly OtdHealth.PenOutputBackend? _output;
+    /// <summary>The tablet is on a pen mode (Windows Ink or Windows Pen Pointer): the Default action is the
+    /// Barrel Switch, and a mouse click or scroll is a hazard rather than a choice. Both pen methods behave
+    /// alike here; only the hazard's wording, from <see cref="_output"/>, names the method.</summary>
+    private bool OnPenOutput => _output != null;
     private readonly Func<int, PluginSettingStore?, Task> _applyAsync;
     private readonly Func<AuxBinding, string, BindingEditorOptions, Task<AuxBinding?>>? _editShortcut;
     private PluginSettingStore? _store;
 
+    /// <param name="output">The tablet's pen-output method, or null for a mouse-like mode.</param>
     /// <param name="buttonCount">How many barrel buttons the pen has, so a card can say where its button is
     /// (closest to the tip, middle, farthest). Defaults to three, the most any pen has.</param>
     public PenButtonRowViewModel(
         int index,
         PluginSettingStore? store,
-        bool outputIsWindowsInk,
+        OtdHealth.PenOutputBackend? output,
         bool canEdit,
         Func<int, PluginSettingStore?, Task> applyAsync,
         Func<AuxBinding, string, BindingEditorOptions, Task<AuxBinding?>>? editShortcut,
@@ -37,25 +43,39 @@ public partial class PenButtonRowViewModel : ObservableObject
     {
         _index = index;
         _buttonCount = Math.Max(buttonCount, index);
-        _outputIsWindowsInk = outputIsWindowsInk;
+        _output = output;
         _applyAsync = applyAsync;
         _editShortcut = editShortcut;
         _canEdit = canEdit;
-        SectionLabel = $"BUTTON {index}";
         Load(store);
     }
 
-    public string SectionLabel { get; }
-
-    /// <summary>The button's number, as drawn on the pen diagram and on its card.</summary>
+    /// <summary>The button's number, as drawn on the pen picture.</summary>
     public int Number => _index;
+
+    public string Heading => $"button {_index}";
 
     /// <summary>Where the button sits on the pen, in words: buttons are numbered from the tip. Null for a pen
     /// with a single button, where there is nothing to tell apart.</summary>
     public string? PositionHint => _buttonCount <= 1 ? null
-        : _index == 1 ? "closest to the tip"
-        : _index == _buttonCount ? "farthest from the tip"
-        : "middle";
+        : _index == 1 ? "Closest to the tip."
+        : _index == _buttonCount ? "Farthest from the tip."
+        : "In the middle.";
+
+    /// <summary>The line under the choices: which button this is, then what the saved choice means.</summary>
+    public string Detail => string.Join(" ", new[]
+    {
+        PositionHint,
+        Action switch
+        {
+            // Who decides what it does, under a pen mode: drawing software reads the Barrel Switch through its own
+            // stylus settings. Under mouse output the title above already names the click.
+            PenButtonAction.Default when OnPenOutput => DefaultActionHelp,
+            PenButtonAction.Shortcut => "Held while you hold the button.",
+            PenButtonAction.Disabled => "The button is ignored.",
+            _ => null,
+        },
+    }.Where(s => s != null));
 
     /// <summary>First row in a card list — kept so the pen tab can hide a leading divider, as the other rows do.</summary>
     public bool IsFirst { get; set; }
@@ -64,14 +84,6 @@ public partial class PenButtonRowViewModel : ObservableObject
     [ObservableProperty] private PenButtonAction _action;
     [ObservableProperty] private string _summary = "";
     [ObservableProperty] private string? _warning;
-    [ObservableProperty] private string? _sharedBarrelHint;
-
-    /// <summary>Which other buttons do the same thing, in two or three words: "same as 2", "same as 1 and 3".
-    /// Null when this button shares its action with none (#1045). The card shows it as a tag, and the number on
-    /// the card and on the pen takes one colour for every button in the group.</summary>
-    [ObservableProperty] private string? _sameAsLabel;
-
-    public bool IsSharedBarrel => SameAsLabel != null;
 
     // Whether the one-click fix applies to what is saved; CanSwitchToBarrel adds whether the host can write.
     private bool _switchPossible;
@@ -89,10 +101,9 @@ public partial class PenButtonRowViewModel : ObservableObject
     /// Barrel Switch, so a title there only repeats it. It stays where it says something the segments do not:
     /// a binding set elsewhere ("Currently: ..."), and the Default action outside Windows Ink, where it is a
     /// particular mouse click.</summary>
-    public bool ShowTitle => Action == PenButtonAction.Other || (Action == PenButtonAction.Default && !_outputIsWindowsInk);
+    public bool ShowTitle => Action == PenButtonAction.Other || (Action == PenButtonAction.Default && !OnPenOutput);
 
     public bool HasWarning => Warning != null;
-    public bool HasSharedBarrelHint => SharedBarrelHint != null;
 
     /// <summary>Adaptive Binding knows Buttons 1 to 3 only, so a fourth button has no Default action.</summary>
     public bool CanUseDefaultAction => PenButtonBinding.CanUseDefaultAction(_index);
@@ -103,11 +114,6 @@ public partial class PenButtonRowViewModel : ObservableObject
     /// <summary>What the button does now: "Barrel Switch", "Ctrl + Z", "Disabled", or, for a binding set
     /// elsewhere, "Currently: …" (none of the segments is lit for it).</summary>
     [ObservableProperty] private string _stateText = "";
-
-    /// <summary>Who decides what the Default action does, under Windows Ink: your drawing software reads the
-    /// Barrel Switch through its own stylus settings. Shown on the card under the Default action; null where
-    /// there is nothing to add (mouse output, where the action is simply a mouse click).</summary>
-    [ObservableProperty] private string? _defaultDetail;
 
     /// <summary>The saved shortcut as separate pieces, each drawn as a keycap: <c>Ctrl</c>, <c>Z</c>.</summary>
     [ObservableProperty] private IReadOnlyList<string> _shortcutParts = [];
@@ -125,7 +131,7 @@ public partial class PenButtonRowViewModel : ObservableObject
     public string ShortcutNote => "Held while you hold the button.";
 
     private const string DefaultActionHelp =
-        "Windows Ink Barrel Switch (hold + tap pen tip to right-click). For hover right-click, choose Shortcut or mouse click → Mouse → Right.";
+        "Your drawing software decides what to do (Windows Ink Barrel Switch: hold + tap tip to right-click). For hover right-click, choose Shortcut or mouse click → Mouse → Right.";
 
     partial void OnActionChanged(PenButtonAction value)
     {
@@ -134,11 +140,10 @@ public partial class PenButtonRowViewModel : ObservableObject
         OnPropertyChanged(nameof(IsDisabled));
         OnPropertyChanged(nameof(IsOther));
         OnPropertyChanged(nameof(ShowTitle));
+        OnPropertyChanged(nameof(Detail));
     }
 
     partial void OnWarningChanged(string? value) => OnPropertyChanged(nameof(HasWarning));
-    partial void OnSharedBarrelHintChanged(string? value) => OnPropertyChanged(nameof(HasSharedBarrelHint));
-    partial void OnSameAsLabelChanged(string? value) => OnPropertyChanged(nameof(IsSharedBarrel));
 
     partial void OnCanEditChanged(bool value)
     {
@@ -157,15 +162,15 @@ public partial class PenButtonRowViewModel : ObservableObject
     private void Load(PluginSettingStore? store)
     {
         _store = store;
-        Action = PenButtonBinding.Classify(store, _index, _outputIsWindowsInk);
-        Summary = PenButtonBinding.Describe(store, _index, _outputIsWindowsInk,
+        Action = PenButtonBinding.Classify(store, _index, OnPenOutput);
+        Summary = PenButtonBinding.Describe(store, _index, OnPenOutput,
             otherLabel: store?.Path is { } p ? FriendlyName(p) : "Disabled");
-        var hazard = BindingSafety.AssessPenButton(store, _outputIsWindowsInk);
+        var hazard = BindingSafety.AssessPenButton(store, _output);
         StateText = Action == PenButtonAction.Other ? $"Currently: {Summary}" : Summary;
-        DefaultDetail = Action == PenButtonAction.Default && _outputIsWindowsInk ? DefaultActionHelp : null;
         ShortcutParts = Action == PenButtonAction.Shortcut ? AuxKeyBinding.DescribeParts(PenButtonBinding.ReadShortcut(store)) : [];
         Warning = BindingSafety.Message(hazard);
-        _switchPossible = false;
+        _switchPossible = BindingSafety.IsMouseClickUnderPenMode(hazard)
+            && BindingSafety.IsRightClick(store) && CanUseDefaultAction;
         NotifySwitchChanged();
     }
 
@@ -186,7 +191,7 @@ public partial class PenButtonRowViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanEdit))]
     private Task Disable() => ApplyAsync(PenButtonBinding.MakeDisabled());
 
-    /// <summary>The one-click fix for a right click under Windows Ink: same intent, the native Barrel Switch.</summary>
+    /// <summary>The one-click fix for a right click under a pen mode: same intent, the native Barrel Switch.</summary>
     [RelayCommand(CanExecute = nameof(CanSwitchToBarrel))]
     private Task SwitchToBarrel() => ApplyAsync(PenButtonBinding.MakeDefault(_index));
 

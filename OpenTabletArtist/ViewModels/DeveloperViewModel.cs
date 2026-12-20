@@ -16,8 +16,8 @@ using OpenTabletDriver.Plugin.Tablet;
 namespace OpenTabletArtist.ViewModels;
 
 /// <summary>
-/// Advanced → Developer: testing aids. Induce health warnings so the "Needs attention" cards can be
-/// reviewed and screenshotted, reveal the normally-hidden Filters/JSON tabs on a tablet's page, and
+/// app › dev: testing aids. Induce health warnings so the "Needs attention" cards can be
+/// reviewed and screenshotted, reveal the normally-hidden filters, diagnostics and JSON tabs on a tablet's page, and
 /// deliberately introduce <em>real</em> misconfigurations for reproducing UX issues. The health/tab
 /// state lives in the shared <see cref="DeveloperSettings"/> singleton (the view binds straight to
 /// <see cref="Settings"/>); the "break config" commands mutate the live tablet settings through the
@@ -37,9 +37,59 @@ public sealed partial class DeveloperViewModel : ObservableObject
         // Restore the picker to whatever was force-added this session (if anything).
         var forced = DeveloperSettings.Instance.ForcedTabletName;
         _selectedForcedTablet = string.IsNullOrEmpty(forced) ? null : forced;
+        Settings.PropertyChanged += (_, e) =>
+        {
+            if (TriggerGroups.Any(g => g.Flags.Contains(e.PropertyName)))
+                OnPropertyChanged(nameof(TriggerTabs));
+        };
+        if (_device != null)
+            _device.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(IDeviceData.ActiveTabletName)) OnPropertyChanged(nameof(ConfigErrorScope));
+            };
     }
 
+    /// <summary>Whose settings the config errors change. The page is otherwise about this app, so it says so.</summary>
+    public string ConfigErrorScope => _device?.ActiveTabletName is { Length: > 0 } name
+        ? $"These change the settings of the active tablet, {name}, not only this app."
+        : "These change the active tablet's settings, not only this app. No tablet is active now.";
+
     public DeveloperSettings Settings => DeveloperSettings.Instance;
+
+    // --- Trigger health warnings, one tab per theme ----------------------------------------------------
+
+    /// <summary>A tab of the WARNINGS subtab: a theme and the developer flags that force its warnings.</summary>
+    public sealed record TriggerGroup(string Name, string[] Flags);
+
+    /// <summary>The tabs, in order. Every trigger flag is in exactly one (a test holds that), so a warning
+    /// added to <see cref="DeveloperSettings"/> can't go missing from the page.</summary>
+    public static readonly TriggerGroup[] TriggerGroups =
+    [
+        new("Windows Ink", [
+            nameof(DeveloperSettings.ForceWinInkNotInstalled), nameof(DeveloperSettings.ForceWinInkVersionMismatch),
+            nameof(DeveloperSettings.ForceVMultiNotInstalled),
+            nameof(DeveloperSettings.ForceTabletNoPenMode)]),
+        new("Pen Pointer", [
+            nameof(DeveloperSettings.ForcePenPointerSupported), nameof(DeveloperSettings.ForcePenPointerUnsupported),
+            nameof(DeveloperSettings.ForcePenPointerNotInstalled), nameof(DeveloperSettings.ForcePenPointerVersionMismatch),
+            nameof(DeveloperSettings.ForcePenPointerFailed), nameof(DeveloperSettings.ForceTabletPenPointerUnavailable)]),
+        new("Tablet Setup", [
+            nameof(DeveloperSettings.ForceTabletMappingOffScreen), nameof(DeveloperSettings.ForceTabletMappingCustom),
+            nameof(DeveloperSettings.ForceTabletConfigOverride), nameof(DeveloperSettings.ForceArtistPenBehavior)]),
+        new("System", [
+            nameof(DeveloperSettings.ForceDriverConflict), nameof(DeveloperSettings.ForceRunningElevated),
+            nameof(DeveloperSettings.ForceForeignDaemon), nameof(DeveloperSettings.ForceTrayHostUnavailable)]),
+    ];
+
+    /// <summary>Each tab's label with the number of its warnings switched on, e.g. "Windows Ink (2)", in
+    /// <see cref="TriggerGroups"/> order.</summary>
+    public string[] TriggerTabs => TriggerTabLabels(flag =>
+        typeof(DeveloperSettings).GetProperty(flag)?.GetValue(Settings) is true);
+
+    /// <summary>The tab labels, given which flags are on. Separate from <see cref="Settings"/> so a test can ask
+    /// without switching on a warning that the app-wide health service would act on.</summary>
+    internal static string[] TriggerTabLabels(Func<string, bool> isOn) =>
+        TriggerGroups.Select(g => $"{g.Name} ({g.Flags.Count(isOn)})").ToArray();
 
     // --- Force a tablet into Home's list (#force-tablet) -----------------------------------------------
 
@@ -266,81 +316,52 @@ public sealed partial class DeveloperViewModel : ObservableObject
         profile.BindingSettings.DisableTilt = true;     // no tilt
 
         await _settings!.ApplySettingsAsync(settings);
-        ConfigErrorStatus = $"Turned off Windows Ink + pen tip + pressure + tilt on {tabletName}. Home should now " +
+        ConfigErrorStatus = $"Turned off pen mode + pen tip + pressure + tilt on {tabletName}. Home should now " +
                             "flag \"pen isn't set up for drawing\" — its Fix restores them all in one click.";
     }
 
-    // Each simulated corner tap is jittered up to this many px off the target, so the solved calibration
-    // is slightly — but visibly — wrong, and the report shows small random deltas.
+    // Each simulated tap of the slightly-wrong calibration lands up to this many px off its target, so the
+    // solved calibration is slightly, but visibly, wrong, and the report shows small random deltas.
     private const float MaxCalibrationJitterPx = 12f;
 
-    /// <summary>Fabricate a slightly-wrong 4-point calibration on the active tablet's mapped display: a
-    /// <em>real</em>, persisted homography calibration whose simulated corner "taps" each land a few px off
-    /// target. Lets the calibration report + fit-quality UI and a genuinely-imperfect pointer be reproduced
-    /// without a pen. Undo it with <b>Clear calibration</b> on the tablet's Calibration tab.</summary>
+    /// <summary>The point counts the calibration tab offers, for the two simulated calibrations.</summary>
+    public IReadOnlyList<int> CalibrationPointChoices { get; } = [4, 9, 25];
+
+    /// <summary>How many points the slightly-wrong calibration is made from.</summary>
+    [ObservableProperty] private int _badCalibrationPoints = 4;
+
+    /// <summary>How many points the perfect calibration is made from.</summary>
+    [ObservableProperty] private int _perfectCalibrationPoints = 4;
+
+    /// <summary>Fabricate a slightly-wrong calibration on the active tablet's mapped display: a <em>real</em>,
+    /// persisted calibration whose simulated taps each land a few px off target. Lets the calibration report,
+    /// fit-quality UI and a genuinely imperfect pointer be reproduced without a pen. Undo it with <b>Clear
+    /// calibration</b> on the tablet's Calibration tab.</summary>
     [RelayCommand]
-    private async Task CreateBadCalibration()
+    private Task CreateBadCalibration() =>
+        CreateSimulatedCalibration(BadCalibrationPoints, MaxCalibrationJitterPx, "slightly-off");
+
+    /// <summary>Fabricate a perfect calibration: every simulated tap lands exactly on its target, so the
+    /// correction changes nothing. Shows what the Calibration tab looks like for a tablet that was calibrated
+    /// and did not need it.</summary>
+    [RelayCommand]
+    private Task CreatePerfectCalibration() =>
+        CreateSimulatedCalibration(PerfectCalibrationPoints, 0f, "perfect");
+
+    private async Task CreateSimulatedCalibration(int points, float jitterPx, string kind)
     {
         if (!TryResolveActiveCalibrationContext(out var ctx, out var error))
         { ConfigErrorStatus = error; return; }
         var (tabletName, digi, input, output, display) = ctx;
         var settings = _settings!.CurrentSettings!;
 
-        // Simulate a 4-corner capture (TL, TR, BR, BL, inset 10%) where each tap lands a few px off target,
-        // so the fitted affine is slightly wrong. Same corner insets the real overlay uses.
-        var corners = new (double X, double Y)[] { (0.1, 0.1), (0.9, 0.1), (0.9, 0.9), (0.1, 0.9) };
-        var rng = new Random();
-        float Jitter() => (float)((rng.NextDouble() * 2 - 1) * MaxCalibrationJitterPx);
-
-        var targetsDesktop = new List<Vector2>(4);
-        var measuredRaw = new List<Vector2>(4);
-        foreach (var (cx, cy) in corners)
-        {
-            var target = new Vector2((float)(display.X + cx * display.Width), (float)(display.Y + cy * display.Height));
-            var jittered = new Vector2(target.X + Jitter(), target.Y + Jitter());
-            if (AbsolutePositionMapper.MapFromDesktop(jittered, digi, input, output) is not { } raw)
-            { ConfigErrorStatus = "Couldn't map the simulated taps back to tablet units."; return; }
-            targetsDesktop.Add(target);
-            measuredRaw.Add(raw);
-        }
-
-        // Least-squares affine — the same model the real 4-point overlay writes (#483).
-        if (CalibrationSolver.Solve(targetsDesktop, measuredRaw, digi, input, output) is not { } m)
-        { ConfigErrorStatus = "Couldn't solve a calibration from the simulated taps — try again."; return; }
-
-        var fingerprint = CalibrationProfile.Fingerprint(input, output, display.Number);
-        var report = BuildSimulatedReport(display, targetsDesktop, measuredRaw, digi, input, output, rng);
-        var data = new CalibrationProfile.CalibrationData(m, Enabled: true, Fingerprint: fingerprint) with { Report = report };
+        if (SimulatedCalibration.Build(display, digi, input, output, points, jitterPx, new Random(), out error) is not { } data)
+        { ConfigErrorStatus = error; return; }
 
         CalibrationProfile.Write(settings, tabletName, data);
         await _settings!.ApplySettingsAsync(settings);
-        ConfigErrorStatus = $"Created a slightly-off 4-point calibration on {tabletName}'s mapped display " +
+        ConfigErrorStatus = $"Created a {kind} {points}-point calibration on {tabletName}'s mapped display " +
                             $"(Display {display.Number}). Open its Calibration tab to see the report, or Clear calibration to undo.";
-    }
-
-    // The recorded-points report for the simulated calibration — mirrors CalibrationViewModel.BuildReport
-    // (display-relative target + pixel-equivalent, raw units, a plausible sample count per tap).
-    private static CalibrationReport BuildSimulatedReport(
-        DisplayInfo display, List<Vector2> targetsDesktop, List<Vector2> measuredRaw,
-        TabletDigitizerSpec digi, MappingArea input, MappingArea output, Random rng)
-    {
-        float ox = (float)display.X, oy = (float)display.Y;
-        var points = new List<CalibrationReportPoint>(measuredRaw.Count);
-        for (int i = 0; i < measuredRaw.Count; i++)
-        {
-            var measuredPx = AbsolutePositionMapper.MapToDesktop(measuredRaw[i], digi, input, output, false, false);
-            float mx = float.NaN, my = float.NaN;
-            if (measuredPx is { } m) { mx = m.X - ox; my = m.Y - oy; }
-            // A plausible natural hold (~65° altitude, leaning down-right) with a little jitter, so the
-            // tilt readout has data to show (#481).
-            float tiltX = 18f + (float)(rng.NextDouble() * 2 - 1) * 4f;
-            float tiltY = -12f + (float)(rng.NextDouble() * 2 - 1) * 4f;
-            points.Add(new CalibrationReportPoint(
-                targetsDesktop[i].X - ox, targetsDesktop[i].Y - oy,
-                measuredRaw[i].X, measuredRaw[i].Y, mx, my, rng.Next(300, 620), tiltX, tiltY));
-        }
-        var name = $"{display.DisplayTitle} ({display.Width}×{display.Height})";
-        return new CalibrationReport(name, DateTime.Now.ToString("yyyy-MM-dd HH:mm"), points);
     }
 
     // The active tablet's calibration mapping context (tablet name + digitizer + input/output areas +

@@ -41,7 +41,7 @@
 
     <!-- Test-only: validates what StrokeTakeWriter produces against the StrokeCorpus JSON Schema (a copy lives
          in Fixtures/), so this writer cannot drift from the format the corpus accepts. -->
-    <PackageReference Include="JsonSchema.Net" Version="9.6.0" />
+    <PackageReference Include="JsonSchema.Net" Version="9.7.1" />
   </ItemGroup>
 
   <ItemGroup>
@@ -57,6 +57,9 @@
          and #30 (device.pen) are all additive and optional, so what Record mode writes was valid before and
          after. The next version of the schema that matters is the next commit that touches schema/. -->
     <None Include="Fixtures\take.schema.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Two real 9-point calibrations on a Wacom MovInk 13, the same afternoon (2026-12-12), exported from the
+         calibration tab: real offsets and real tilt, for tests that should see what a real pen display does. -->
+    <None Include="Fixtures\calibration-movink13-9point-real-*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

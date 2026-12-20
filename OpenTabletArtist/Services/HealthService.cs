@@ -55,6 +55,7 @@ public sealed partial class HealthService : ObservableObject, IDisposable
     private CancellationTokenSource? _collectionCancellation;
     private bool _disposed;
     private bool _dataLoaded;
+    private PluginVersions _pluginVersions = PluginVersions.Unknown;
 
     /// <summary>How long the daemon has to keep reporting no tablet before the health page says so. A daemon
     /// this app has just started reports none until it finishes detecting, a second or two on, so without the
@@ -69,6 +70,15 @@ public sealed partial class HealthService : ObservableObject, IDisposable
     internal Task CurrentCollection { get; private set; } = Task.CompletedTask;
     /// <summary>The last real collection report, before developer overrides or presentation.</summary>
     public HealthAnalysisReport? Analysis { get; private set; }
+
+    /// <summary>The collected snapshot with what is observed live merged in: today, a Windows Pen Pointer
+    /// failure the daemon logged after the collection ran. Null until the first report. The Health findings
+    /// and the Plugins page's readiness both read this, so neither can call something ready that the other
+    /// calls broken (#1095); <see cref="Analysis"/> keeps the collection's own evidence unchanged. Raises a
+    /// change whenever either source changes.</summary>
+    public OtdHealth.HealthSnapshot? EffectiveSnapshot => Analysis?.Snapshot is { } collected
+        ? collected with { PenPointerFailed = collected.PenPointerFailed || _penPointerFailures?.HasFailed == true }
+        : null;
     private readonly DriverConflictMonitor _conflicts;
 
     /// <summary>Active issues, worst severity first (see <see cref="HealthEvaluator"/>).</summary>
@@ -81,13 +91,15 @@ public sealed partial class HealthService : ObservableObject, IDisposable
     /// said "checking" for good (#1060).</summary>
     [ObservableProperty] private bool _collectionFailed;
 
-    public HealthService(IConnectionState connection, IDeviceData device, DriverConflictMonitor conflicts)
-        : this(connection, device, conflicts, null) { }
+    public HealthService(IConnectionState connection, IDeviceData device, DriverConflictMonitor conflicts,
+        PenPointerFailureMonitor? penPointerFailures = null)
+        : this(connection, device, conflicts, null, penPointerFailures: penPointerFailures) { }
 
     internal HealthService(IConnectionState connection, IDeviceData device, DriverConflictMonitor conflicts,
         Func<CancellationToken, Task<HealthAnalysisReport>>? collectForTest,
-        TimeSpan? noTabletSettle = null)
+        TimeSpan? noTabletSettle = null, PenPointerFailureMonitor? penPointerFailures = null)
     {
+        _penPointerFailures = penPointerFailures;
         _noTabletSettle = noTabletSettle ?? NoTabletSettleDefault;
         _collectForTest = collectForTest;
         _connection = connection;
@@ -99,6 +111,16 @@ public sealed partial class HealthService : ObservableObject, IDisposable
         _conflicts.PropertyChanged += OnConflictsChanged;
         _conflicts.Drivers.CollectionChanged += OnConflictDriversChanged;
         DeveloperSettings.Instance.PropertyChanged += OnDeveloperSettingsChanged;
+        if (_penPointerFailures != null) _penPointerFailures.PropertyChanged += OnPenPointerFailuresChanged;
+        Reevaluate();
+    }
+
+    private readonly PenPointerFailureMonitor? _penPointerFailures;
+
+    private void OnPenPointerFailuresChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(PenPointerFailureMonitor.HasFailed)) return;
+        OnPropertyChanged(nameof(EffectiveSnapshot));
         Reevaluate();
     }
 
@@ -121,7 +143,9 @@ public sealed partial class HealthService : ObservableObject, IDisposable
             // Which of two sentences the driver card prints (#882), and it is not implied by ownership:
             // an External -> External change moves this and not that, so without it the card would keep
             // the previous wording until some later refresh happened to correct it.
-            or nameof(IConnectionState.DaemonIsManagedButNotSelected))
+            or nameof(IConnectionState.DaemonIsManagedButNotSelected)
+            // The connect step has put the plugins in place, so what Health reads about them is now the answer.
+            or nameof(IConnectionState.BundledPluginsChecked))
             Reevaluate();
     }
 
@@ -175,7 +199,7 @@ public sealed partial class HealthService : ObservableObject, IDisposable
     private void Reevaluate()
     {
         if (_disposed) return;
-        if (!_connection.IsConnected) { _dataLoaded = false; Analysis = null; }
+        if (!_connection.IsConnected) { _dataLoaded = false; Analysis = null; OnPropertyChanged(nameof(EffectiveSnapshot)); }
         TrackNoTablet();
         // Ownership and app notices react immediately. Capture detaches profiles and reads display
         // bounds on the UI thread; the collector then runs its probe delegates on worker threads.
@@ -233,7 +257,6 @@ public sealed partial class HealthService : ObservableObject, IDisposable
     private async Task CollectAsync(CancellationTokenSource cancellation)
     {
         using (cancellation)
-        using (var diagnostics = new DiagnosticsConnection())
         {
             try
             {
@@ -241,12 +264,16 @@ public sealed partial class HealthService : ObservableObject, IDisposable
                 if (_collectForTest != null) report = await _collectForTest(cancellation.Token);
                 else
                 {
-                    var (sources, policy) = HealthCollectionAdapter.Capture(_connection, _device, _dataLoaded, diagnostics);
+                    var (sources, policy) = HealthCollectionAdapter.Capture(_connection, _device, _dataLoaded, _conflicts);
+                    var pluginDir = _device.PluginDirectory;
                     report = await HealthCollector.CollectAsync(sources, policy, cancellationToken: cancellation.Token);
+                    var versions = await Task.Run(() => PluginVersions.Read(AppContext.BaseDirectory, pluginDir), cancellation.Token);
+                    if (!_disposed && !cancellation.IsCancellationRequested) _pluginVersions = versions;
                 }
                 if (_disposed || cancellation.IsCancellationRequested) return;
                 Analysis = report;
                 OnPropertyChanged(nameof(Analysis));
+                OnPropertyChanged(nameof(EffectiveSnapshot));
                 PublishIssues();
             }
             catch (Exception ex)
@@ -294,7 +321,7 @@ public sealed partial class HealthService : ObservableObject, IDisposable
     // synthetic); true layers the Developer-tab induce/force overrides on top.
     private HealthInputs GatherInputs(bool applyDeveloper)
     {
-        var collected = HealthCollectionAdapter.ToInputs(Analysis?.Snapshot ?? new OtdHealth.HealthSnapshot
+        var collected = HealthCollectionAdapter.ToInputs(EffectiveSnapshot ?? new OtdHealth.HealthSnapshot
         {
             Platform = HostProbes.Platform,
         });
@@ -317,7 +344,26 @@ public sealed partial class HealthService : ObservableObject, IDisposable
             TrayHostUnavailable = DesktopTrayEnvironment.TrayHostUnavailable,
             SettingsLoad = AppSettings.LoadOutcome.Status,
             SettingsBackupName = AppSettings.LoadOutcome.BackupName,
+            // Already merged into EffectiveSnapshot; said again for the moment before the first report.
+            PenPointerFailed = collected.PenPointerFailed || _penPointerFailures?.HasFailed == true,
+            WinInkBundledVersion = _pluginVersions.WinInkBundled,
+            WinInkUntestedVersion = _pluginVersions.WinInkUntested,
+            PenPointerBundledVersion = _pluginVersions.PenPointerBundled,
+            PenPointerUntestedVersion = _pluginVersions.PenPointerUntested,
         };
+        // Until the connect step has run on OTA's own daemon, say nothing about the plugins: it is about to install
+        // or replace them, and a "not installed" card shown now would flash on every start
+        // (docs/design/bundled-plugins.md).
+        if (_connection.IsAppOwnedDaemon && !_connection.BundledPluginsChecked)
+            inputs = inputs with
+            {
+                WinInkInstalled = null,
+                WinInkVersionMismatch = false,
+                WinInkUntestedVersion = "",
+                PenPointerInstalled = null,
+                PenPointerVersionMismatch = false,
+                PenPointerUntestedVersion = "",
+            };
         if (!applyDeveloper) return inputs;
 
         var dev = DeveloperSettings.Instance;
@@ -328,8 +374,13 @@ public sealed partial class HealthService : ObservableObject, IDisposable
 
         // Force actual per-tablet warnings by adding a synthetic detected tablet so the real issues emit
         // with their true copy (their Fix deep-links to "Sample Tablet", a harmless no-op when absent).
-        if (dev.ForceTabletNotWinInk)
+        if (dev.ForceTabletNoPenMode)
             tablets.Add(new TabletHealthInput("Sample Tablet", Detected: true, OutputModeIsWinInk: false));
+        // Both need a tablet on Windows Pen Pointer: the failure matters only to one, and the unavailable
+        // finding is about one.
+        if (dev.ForceTabletPenPointerUnavailable || dev.ForcePenPointerFailed)
+            tablets.Add(new TabletHealthInput("Sample Tablet", Detected: true, OutputModeIsWinInk: false,
+                OutputModeIsPenPointer: true));
         if (dev.ForceTabletMappingOffScreen)
             tablets.Add(new TabletHealthInput("Sample Tablet", Detected: true, OutputModeIsWinInk: true,
                 DisplayMappingValidity.OffScreen));
@@ -352,6 +403,14 @@ public sealed partial class HealthService : ObservableObject, IDisposable
             WinInkInstalled = dev.ForceWinInkNotInstalled ? false : inputs.WinInkInstalled,
             WinInkVersionMismatch = inputs.WinInkVersionMismatch || dev.ForceWinInkVersionMismatch,
             VMultiInstalled = dev.ForceVMultiNotInstalled ? false : inputs.VMultiInstalled,
+            // Display-only: these change what the checks expect, never what a Fix does.
+            PenPointerSupported = dev.ForcePenPointerSupported ? true
+                : dev.ForcePenPointerUnsupported || dev.ForceTabletPenPointerUnavailable ? false
+                : inputs.PenPointerSupported,
+            PenPointerInstalled = dev.ForcePenPointerNotInstalled ? false
+                : (dev.ForcePenPointerSupported && inputs.PenPointerInstalled == null) ? true : inputs.PenPointerInstalled,
+            PenPointerVersionMismatch = inputs.PenPointerVersionMismatch || dev.ForcePenPointerVersionMismatch,
+            PenPointerFailed = inputs.PenPointerFailed || dev.ForcePenPointerFailed,
             HasDriverConflict = inputs.HasDriverConflict || dev.ForceDriverConflict,
             RunningElevated = inputs.RunningElevated || dev.ForceRunningElevated,
             TrayHostUnavailable = inputs.TrayHostUnavailable || dev.ForceTrayHostUnavailable,
@@ -370,5 +429,6 @@ public sealed partial class HealthService : ObservableObject, IDisposable
         _conflicts.PropertyChanged -= OnConflictsChanged;
         _conflicts.Drivers.CollectionChanged -= OnConflictDriversChanged;
         DeveloperSettings.Instance.PropertyChanged -= OnDeveloperSettingsChanged;
+        if (_penPointerFailures != null) _penPointerFailures.PropertyChanged -= OnPenPointerFailuresChanged;
     }
 }

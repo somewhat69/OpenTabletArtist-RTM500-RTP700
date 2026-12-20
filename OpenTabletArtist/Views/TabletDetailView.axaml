@@ -4,7 +4,8 @@
              xmlns:ctrl="using:OpenTabletArtist.Controls"
              xmlns:conv="using:Avalonia.Data.Converters"
              xmlns:otac="using:OpenTabletArtist.Converters"
-             xmlns:views="using:OpenTabletArtist.Views">
+             xmlns:views="using:OpenTabletArtist.Views"
+             xmlns:vm="using:OpenTabletArtist.ViewModels">
 
     <UserControl.Styles>
         <!-- Express-key row lights up while its physical button is held. Only colors change — no size, no
@@ -131,6 +132,18 @@
                 </ctrl:IconButton>
             </Grid>
         </DataTemplate>
+        <!-- One calibration figure: label, then value, the labels sharing one width. -->
+        <DataTemplate x:Key="CalibrationFigureRow" x:DataType="vm:CalibrationFigure">
+            <Grid Margin="0,2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="FigureLabel" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Text="{Binding Label}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Grid.Column="2" Text="{Binding Value}" FontWeight="SemiBold" TextWrapping="Wrap" />
+            </Grid>
+        </DataTemplate>
     </UserControl.Resources>
 
     <!-- A single tablet's settings: the tabbed editor. Hosted as the in-app Tablets page, and by the
@@ -203,192 +216,48 @@
              code-behind reads the x:Names for live-input, deep-links and the screenshot sweep. Shown
              only when this view is embedded in the TABLET page (!ShowHeader) — the tray dialog uses the
              ComplexHeader above instead. -->
-        <Border Grid.Row="1" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1"
-                Margin="0,0,0,14" Padding="0,0,0,7">
-            <!-- Pivots only. The tablet switcher moved to the shell's top bar (#switcher-in-shell):
-                 it selects the app-wide active tablet, so it is chrome rather than page content, and
-                 taking it off this row gives the pivots the full width and the page back a band of
-                 vertical space. -->
+        <Border Grid.Row="1" Classes="tabRow">
+            <!-- Tabs only. The tablet switcher is in the shell's page menu (#switcher-in-shell): it selects the
+                 app-wide active tablet, so it is chrome rather than page content, and the tabs get the full
+                 width. -->
             <WrapPanel Orientation="Horizontal" x:Name="TabRail" VerticalAlignment="Center">
-                <RadioButton Content="About" IsChecked="True" x:Name="AboutTab"
-                             Theme="{StaticResource PivotTab}" Margin="0,1,26,1" />
-                <RadioButton Content="Mapping" x:Name="MappingTab"
-                             Theme="{StaticResource PivotTab}" Margin="0,1,26,1"
+                <!-- How the pen moves and presses, how that reaches Windows, and what the tablet is (#1127). -->
+                <RadioButton Content="basics" IsChecked="True" x:Name="BasicsTab"
+                             Theme="{StaticResource PivotTab}" />
+                <RadioButton Content="mapping" x:Name="MappingTab"
+                             Theme="{StaticResource PivotTab}"
                              IsVisible="{Binding HasAreaMapping}" />
-                <!-- Calibration was merged into MAPPING (#252) but has since grown its own status card,
-                     three density cards and backup/restore — enough to own a pivot. Gated the same as
-                     MAPPING so it stays reachable in exactly the cases it used to be. -->
-                <RadioButton Content="Calibration" x:Name="CalibrationTab"
-                             Theme="{StaticResource PivotTab}" Margin="0,1,26,1"
+                <!-- Which stops the display toggle (the hotkey) steps through for this tablet. -->
+                <RadioButton Content="display toggle" x:Name="DisplayToggleTab"
+                             Theme="{StaticResource PivotTab}"
                              IsVisible="{Binding HasAreaMapping}" />
-                <RadioButton Content="Buttons" x:Name="ButtonsTab"
-                             Theme="{StaticResource PivotTab}" Margin="0,1,26,1" />
+                <RadioButton Content="calibration" x:Name="CalibrationTab"
+                             Theme="{StaticResource PivotTab}"
+                             IsVisible="{Binding HasAreaMapping}" />
+                <RadioButton Content="buttons" x:Name="ButtonsTab"
+                             Theme="{StaticResource PivotTab}" />
                 <RadioButton Content="{Binding WheelTabTitle}" x:Name="WheelsTab"
-                             Theme="{StaticResource PivotTab}" Margin="0,1,26,1"
-                             IsVisible="{Binding HasWheels}" />
-                <!-- #318: Hover-limit feature hidden temporarily while its behavior is validated. The
-                     pivot (and its still-present content below) is unreachable while IsVisible=False, and
-                     the HoverFilter plugin is neutered so it has no effect. Set IsVisible back to True
-                     (and flip HoverFilter.LimiterEnabled) to restore. -->
-                <RadioButton Content="Hover" x:Name="HoverTab" IsVisible="False"
-                             Theme="{StaticResource PivotTab}" Margin="0,1,26,1" />
-                <!-- JSON is a developer-only view, hidden unless enabled on Settings → Developer. (Filters moved to
-                     the Advanced page, #1049.) -->
-                <RadioButton Content="JSON" x:Name="JsonTab"
-                             Theme="{StaticResource PivotTab}" Margin="0,1,26,1"
+                             Theme="{StaticResource PivotTab}"
+                             IsVisible="{Binding WheelBindings.HasWheels}" />
+                <RadioButton Content="hover" x:Name="HoverTab" IsVisible="False"
+                             Theme="{StaticResource PivotTab}" />
+                <!-- Developer views of this tablet, hidden unless turned on under app, dev. -->
+                <RadioButton Content="filters" x:Name="FiltersTab"
+                             Theme="{StaticResource PivotTab}"
+                             IsVisible="{Binding ShowFiltersTab}" />
+                <RadioButton Content="diagnostics" x:Name="DiagnosticsTab"
+                             Theme="{StaticResource PivotTab}"
+                             IsVisible="{Binding ShowDiagnosticsTab}" />
+                <RadioButton Content="json" x:Name="JsonTab"
+                             Theme="{StaticResource PivotTab}"
                              IsVisible="{Binding ShowJsonTab}" />
             </WrapPanel>
         </Border>
 
-        <!-- About tab content: a clean read-out of the tablet's specs, plus a Resources area that will
-             hold documentation / compatible-pen links over time. First tab, shown by default. -->
+        <!-- Basics tab content: the tablet's setup and what it is. First tab, shown by default. -->
         <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto"
-                      IsVisible="{Binding #AboutTab.IsChecked}">
-            <StackPanel>
-                <!-- Two columns (#about-2col): specs (+ the config-override warning) left, resources right. -->
-                <Grid ColumnDefinitions="*,32,*">
-                <!-- LEFT — specifications. -->
-                <StackPanel Grid.Column="0">
-                <ctrl:Section>
-                    <StackPanel>
-                        <TextBlock Text="Model" Classes="Display section" Margin="0,0,0,0" />
-                        <!-- Spec rows; each is included by the VM only when the value is known. -->
-                        <ItemsControl ItemsSource="{Binding TabletFacts}" Margin="0,6,0,0"
-                                      IsVisible="{Binding HasTabletFacts}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Grid ColumnDefinitions="150,*" Margin="0,0,0,9">
-                                        <TextBlock Grid.Column="0" Text="{Binding Label}"
-                                                   Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" />
-                                        <TextBlock Grid.Column="1" Text="{Binding Value}" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <!-- Specs only exist while the tablet is detected. -->
-                        <TextBlock Text="Connect this tablet to see its specifications."
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   Margin="0,10,0,0" TextWrapping="Wrap"
-                                   IsVisible="{Binding !HasTabletFacts}" />
-
-                    </StackPanel>
-                </ctrl:Section>
-
-                <!-- ACTIVE AREA — the measurements and the drawing of the same thing, together. Hidden with
-                     the tablet undetected: there is nothing to measure, and "model" above already carries the
-                     "connect this tablet" line. -->
-                <ctrl:Section Margin="0,20,0,0" IsVisible="{Binding HasActiveAreaFacts}">
-                    <StackPanel>
-                        <TextBlock Text="Active Area" Classes="Display section" Margin="0,0,0,0" />
-                        <ItemsControl ItemsSource="{Binding ActiveAreaFacts}" Margin="0,6,0,0">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Grid ColumnDefinitions="150,*" Margin="0,0,0,9">
-                                        <TextBlock Grid.Column="0" Text="{Binding Label}"
-                                                   Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" />
-                                        <TextBlock Grid.Column="1" Text="{Binding Value}" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-
-                        <!-- To scale. The numbers are in the rows above; what this adds is the SHAPE — how
-                             wide or how square a tablet is reads instantly from a rectangle and not at all
-                             from "224 × 148 mm". Scaled on its longer edge by the VM, so tablets of
-                             different proportions are drawn at comparable weight. Width sits under the
-                             rectangle, height beside it, and the diagonal is labelled on the line it
-                             measures. -->
-                        <Grid ColumnDefinitions="Auto,10,Auto" RowDefinitions="Auto,6,Auto"
-                              HorizontalAlignment="Left" Margin="0,8,0,2"
-                              IsVisible="{Binding HasAboutDiagram}">
-                            <Panel Grid.Row="0" Grid.Column="0"
-                                   Width="{Binding AboutDiagramWidth}" Height="{Binding AboutDiagramHeight}">
-                                <Border Background="{DynamicResource AccentMutedBrush}"
-                                        BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1.5" />
-                                <!-- Dashed so it reads as a measurement over the area rather than an edge of it. -->
-                                <Path Data="{Binding AboutDiagramDiagonal}"
-                                      Stroke="{DynamicResource AccentBrush}" StrokeThickness="1"
-                                      StrokeDashArray="3,3" />
-                                <TextBlock Text="{Binding AboutDiagramDiagonalLabel}" Classes="Detail"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center"
-                                           Padding="4,1" Background="{DynamicResource GlassBgBrush}" />
-                            </Panel>
-                            <TextBlock Grid.Row="0" Grid.Column="2" Classes="Detail"
-                                       Text="{Binding AboutDiagramHeightLabel}" VerticalAlignment="Center" />
-                            <TextBlock Grid.Row="2" Grid.Column="0" Classes="Detail"
-                                       Text="{Binding AboutDiagramWidthLabel}" HorizontalAlignment="Center" />
-                        </Grid>
-                    </StackPanel>
-                </ctrl:Section>
-
-                <!-- #467: mirror the Home "using a custom config" card here, so the use of a config that
-                     overrides OTD's vetted built-in is obvious right where the tablet is inspected. -->
-                <ctrl:Alert Background="{DynamicResource GlassBgBrush}" BorderBrush="{DynamicResource WarningBrush}" BorderThickness="1.5" Margin="0,12,0,0" IsVisible="{Binding IsConfigOverride}">
-                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
-                        <Border Grid.Column="0" Classes="severityBar neutral" />
-                        <StackPanel Grid.Column="1" MinWidth="0" VerticalAlignment="Center">
-                            <TextBlock Text="Using a custom tablet config" Classes="CardTitle" TextWrapping="Wrap" />
-                            <TextBlock Margin="0,4,0,0" TextWrapping="Wrap"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                       Text="This tablet is driven by a custom configuration file that replaces OpenTabletDriver's built-in, vetted config of the same name. That's fine if you did it on purpose, but if the pen behaves oddly, removing the override to restore the built-in is worth trying." />
-                        </StackPanel>
-                        <Button Grid.Column="2" Content="Review"
-                                Command="{Binding ReviewConfigCommand}"
-                                Theme="{StaticResource AccentButton}" Padding="12,6"
-                                VerticalAlignment="Center" />
-                    </Grid>
-                </ctrl:Alert>
-
-                </StackPanel>
-
-                <!-- RIGHT — features (capabilities beyond the core dimensions; the split of the old spec
-                     list at the active-area aspect ratio). Hidden until the tablet is detected. -->
-                <StackPanel Grid.Column="2" VerticalAlignment="Top">
-                <ctrl:Section IsVisible="{Binding HasTabletFeatures}">
-                    <StackPanel>
-                        <TextBlock Text="Features" Classes="Display section" Margin="0,0,0,0" />
-                        <ItemsControl ItemsSource="{Binding TabletFeatures}" Margin="0,6,0,0">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Grid ColumnDefinitions="150,*" Margin="0,0,0,9">
-                                        <TextBlock Grid.Column="0" Text="{Binding Label}"
-                                                   Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" />
-                                        <TextBlock Grid.Column="1" Text="{Binding Value}" FontWeight="SemiBold"
-                                                   Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </ctrl:Section>
-                <ctrl:Section Margin="0,20,0,0" IsVisible="{Binding CanChoosePenOutput}">
-                    <StackPanel>
-                        <TextBlock Text="Pen output" Classes="Display section" Margin="0,0,0,0" />
-                        <ComboBox Margin="0,10,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                                  ItemsSource="{Binding PenOutputOptions}"
-                                  SelectedItem="{Binding SelectedPenOutput, Mode=TwoWay}">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate>
-                                    <StackPanel Spacing="2" MaxWidth="420" Margin="0,3" HorizontalAlignment="Left">
-                                        <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
-                                        <TextBlock Text="{Binding Description}" TextWrapping="Wrap"
-                                                   Foreground="{DynamicResource TextMutedBrush}" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                            <ComboBox.SelectionBoxItemTemplate>
-                                <DataTemplate>
-                                    <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
-                                </DataTemplate>
-                            </ComboBox.SelectionBoxItemTemplate>
-                        </ComboBox>
-                    </StackPanel>
-                </ctrl:Section>
-                </StackPanel>
-                </Grid>
-            </StackPanel>
+                      IsVisible="{Binding #BasicsTab.IsChecked}">
+            <views:TabletBasicsView />
         </ScrollViewer>
 
         <!-- Display Mapping tab content: pick a display + see the tablet's active area and the live
@@ -405,11 +274,10 @@
                     <!-- RIGHT: active area. -->
                     <StackPanel Grid.Column="2">
                         <!-- Diagram + stats when we have digitizer specs. -->
-                        <StackPanel IsVisible="{Binding TabletArea, Converter={x:Static conv:ObjectConverters.IsNotNull}}">
+                        <StackPanel IsVisible="{Binding Mapping.TabletArea, Converter={x:Static conv:ObjectConverters.IsNotNull}}">
                             <ctrl:ActiveAreaDiagram x:Name="ActiveAreaDiagramControl"
-                                                    Area="{Binding TabletArea}"
+                                                    Area="{Binding Mapping.TabletArea}"
                                                     AccentBrush="{DynamicResource AccentBrush}"
-                                                    InkBrush="{DynamicResource TextPrimaryBrush}"
                                                     Editable="True" />
 
                             <!-- Size and rotation on one row, under the diagram they both act on (#199).
@@ -430,16 +298,16 @@
                                 <TextBlock Grid.Column="0" Text="Size" VerticalAlignment="Center"
                                            Foreground="{DynamicResource TextMutedBrush}" />
                                 <Slider Grid.Column="1" Minimum="10" Maximum="100" MinWidth="120"
-                                        Value="{Binding ActiveAreaSizePercent}" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="2" Text="{Binding ActiveAreaSizePercent, StringFormat={}{0:0.0}%}"
+                                        Value="{Binding Mapping.ActiveAreaSizePercent}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Text="{Binding Mapping.ActiveAreaSizePercent, StringFormat={}{0:0.0}%}"
                                            MinWidth="38" VerticalAlignment="Center"
                                            Foreground="{DynamicResource TextSecondaryBrush}" />
                                 <TextBlock Grid.Column="3" Text="Rotation" VerticalAlignment="Center"
                                            Foreground="{DynamicResource TextMutedBrush}" />
                                 <ComboBox Grid.Column="4" MinWidth="104" VerticalAlignment="Center"
-                                          ItemsSource="{Binding RotationOptions}"
-                                          SelectedItem="{Binding SelectedRotation, Mode=TwoWay}"
-                                          IsEnabled="{Binding !RotationApplyRunning}"
+                                          ItemsSource="{Binding Mapping.RotationOptions}"
+                                          SelectedItem="{Binding Mapping.SelectedRotation, Mode=TwoWay}"
+                                          IsEnabled="{Binding !Mapping.RotationApplyRunning}"
                                           ToolTip.Tip="Rotate the active area to match how you physically turn the tablet — 180° puts the express keys on the opposite side; 90°/270° is portrait (the area shrinks to fit, keeping the display filled and undistorted). Re-run calibration after rotating.">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate>
@@ -472,7 +340,7 @@
                             </StackPanel>
                             <!-- Full-tablet vs. active-area comparison table (#area-table): a row per metric,
                                  a TABLET column (the whole digitizer) and an ACTIVE AREA column (the effective
-                                 mapped region). Every measurement carries both units, as the About tab's do
+                                 mapped region). Every measurement carries both units, as the basics tab's do
                                  (#mapping-units) — there was a metric/imperial toggle to the right of this
                                  table, and it made the artist set a switch in order to read a number. -->
                             <Grid ColumnDefinitions="Auto,*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto"
@@ -484,7 +352,7 @@
                                            Foreground="{DynamicResource TextMutedBrush}" />
                                 <TextBlock Grid.Row="1" Grid.Column="1" Text="100%" FontWeight="SemiBold"
                                            Foreground="{DynamicResource TextPrimaryBrush}" />
-                                <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding ActiveAreaUsagePercentText}"
+                                <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding Mapping.ActiveAreaUsagePercentText}"
                                            FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
 
                                 <TextBlock Grid.Row="2" Grid.Column="0" Text="Dimensions"
@@ -496,27 +364,27 @@
                                      practice the space before the bracket is the one that gets used, so a
                                      wrapped cell reads as millimetres over inches. The diagonals are
                                      shorter and still fit on one line at 800. -->
-                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ActiveAreaFullText}"
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Mapping.ActiveAreaFullText}"
                                            FontWeight="SemiBold" TextWrapping="Wrap"
                                            Foreground="{DynamicResource TextPrimaryBrush}" />
-                                <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding ActiveAreaUsedText}"
+                                <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding Mapping.ActiveAreaUsedText}"
                                            FontWeight="SemiBold" TextWrapping="Wrap"
                                            Foreground="{DynamicResource TextPrimaryBrush}" />
 
                                 <TextBlock Grid.Row="3" Grid.Column="0" Text="Diagonal"
                                            Foreground="{DynamicResource TextMutedBrush}" />
-                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding FullDiagonalText}"
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Mapping.FullDiagonalText}"
                                            FontWeight="SemiBold" TextWrapping="Wrap"
                                            Foreground="{DynamicResource TextPrimaryBrush}" />
-                                <TextBlock Grid.Row="3" Grid.Column="2" Text="{Binding UsedDiagonalText}"
+                                <TextBlock Grid.Row="3" Grid.Column="2" Text="{Binding Mapping.UsedDiagonalText}"
                                            FontWeight="SemiBold" TextWrapping="Wrap"
                                            Foreground="{DynamicResource TextPrimaryBrush}" />
 
                                 <TextBlock Grid.Row="4" Grid.Column="0" Text="Aspect ratio"
                                            Foreground="{DynamicResource TextMutedBrush}" />
-                                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding FullAspectText}"
+                                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Mapping.FullAspectText}"
                                            FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                <TextBlock Grid.Row="4" Grid.Column="2" Text="{Binding UsedAspectText}"
+                                <TextBlock Grid.Row="4" Grid.Column="2" Text="{Binding Mapping.UsedAspectText}"
                                            FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
                             </Grid>
                         </StackPanel>
@@ -525,7 +393,7 @@
                         <TextBlock Text="Active-area details aren't available for this tablet."
                                    Margin="0,4,0,0" TextWrapping="Wrap"
                                    Foreground="{DynamicResource TextMutedBrush}"
-                                   IsVisible="{Binding TabletArea, Converter={x:Static conv:ObjectConverters.IsNull}}" />
+                                   IsVisible="{Binding Mapping.TabletArea, Converter={x:Static conv:ObjectConverters.IsNull}}" />
                     </StackPanel>
 
                     <!-- LEFT: the display it maps onto. -->
@@ -533,26 +401,26 @@
                         <!-- Flags a mapping that isn't a clean single-monitor one (#displaymap): an off-screen
                              area is a warning (the pen hits dead zones); a custom/multi-display area is an
                              informational note. Apply mapping below is the one-click fix for both. -->
-                        <Border IsVisible="{Binding ShowMappingOffScreen}" CornerRadius="0" Padding="12,10"
+                        <Border IsVisible="{Binding Mapping.ShowMappingOffScreen}" CornerRadius="0" Padding="12,10"
                                 Margin="0,0,0,12" Background="Transparent"
                                 BorderThickness="1.5" BorderBrush="{DynamicResource WarningBrush}">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <PathIcon Data="{StaticResource IconAlert}" Width="15" Height="15"
                                           VerticalAlignment="Top" Margin="0,1,0,0"
                                           Foreground="{DynamicResource WarningBrush}" />
-                                <TextBlock Text="{Binding MappingValidityText}" FontWeight="SemiBold"
+                                <TextBlock Text="{Binding Mapping.MappingValidityText}" FontWeight="SemiBold"
                                            TextWrapping="Wrap" MaxWidth="360"
                                            Foreground="{DynamicResource TextPrimaryBrush}" />
                             </StackPanel>
                         </Border>
-                        <Border IsVisible="{Binding ShowMappingCustom}" CornerRadius="0" Padding="12,10"
+                        <Border IsVisible="{Binding Mapping.ShowMappingCustom}" CornerRadius="0" Padding="12,10"
                                 Margin="0,0,0,12" Background="Transparent"
                                 BorderThickness="1" BorderBrush="{DynamicResource DividerBrush}">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <PathIcon Data="{StaticResource IconInformationOutline}" Width="15" Height="15"
                                           VerticalAlignment="Top" Margin="0,1,0,0"
                                           Foreground="{DynamicResource TextMutedBrush}" />
-                                <TextBlock Text="{Binding MappingValidityText}"
+                                <TextBlock Text="{Binding Mapping.MappingValidityText}"
                                            TextWrapping="Wrap" MaxWidth="360"
                                            Foreground="{DynamicResource TextMutedBrush}" />
                             </StackPanel>
@@ -562,23 +430,23 @@
                              (below the diagram). (The manual "Refresh Display Settings" button is also gone —
                              OnScreensChanged fires RefreshDisplaysCommand on any display change, so the list
                              self-refreshes.) -->
-                        <ctrl:ScreenMappingDiagram Displays="{Binding Displays}"
-                                                   SelectedNumber="{Binding SelectedDisplayNumber, Mode=TwoWay}"
-                                                   Area="{Binding TabletArea}"
-                                                   MappedOutput="{Binding MappedOutput}"
-                                                   MappingValidity="{Binding MappingValidity}"
+                        <ctrl:ScreenMappingDiagram Displays="{Binding Mapping.Displays}"
+                                                   SelectedNumber="{Binding Mapping.SelectedDisplayNumber, Mode=TwoWay}"
+                                                   Area="{Binding Mapping.TabletArea}"
+                                                   MappedOutput="{Binding Mapping.MappedOutput}"
+                                                   MappingValidity="{Binding Mapping.MappingValidity}"
                                                    AccentBrush="{DynamicResource AccentBrush}"
                                                    WarningBrush="{DynamicResource WarningBrush}"
                                                    InkBrush="{DynamicResource TextPrimaryBrush}"
                                                    Height="320" />
                         <Button Content="Display Settings" Margin="0,10,0,0"
-                                Command="{Binding OpenDisplaySettingsCommand}"
+                                Command="{Binding Mapping.OpenDisplaySettingsCommand}"
                                 ToolTip.Tip="Open Windows Display Settings"
                                 Theme="{StaticResource GhostButton}" Padding="10,5" HorizontalAlignment="Left" />
 
                         <!-- Per-display hardware: which connector/port and GPU drives each monitor. -->
                         <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="0,14,0,12" />
-                        <ItemsControl ItemsSource="{Binding Displays}">
+                        <ItemsControl ItemsSource="{Binding Mapping.Displays}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" Margin="0,0,0,8">
@@ -603,203 +471,366 @@
             </ctrl:Section>
         </ScrollViewer>
 
-        <!-- Calibration tab content: split out of MAPPING (#252 merged it in; it has outgrown that).
-
-             STATE FIRST, then one named action (#cal-state-first). This tab used to open with a choice:
-             three equal cards for 4 / 9 / 25 points, each with its own accent START, under a "calibration
-             options" heading — with the current state relegated to a column beside a backup card. That
-             asked a question a first-time user has no way to answer (the difference between densities only
-             means something once you have tried one), while the captions underneath already said which to
-             start with. The layout and the copy disagreed.
-
-             Now: whether this tablet is calibrated is the first line; the primary button says exactly what
-             it will run; and the three diagrams live in a picker you open when you actually want to choose.
-             What the calibration corrected is drawn per point rather than averaged into a figure. -->
+        <!-- Display toggle tab: the cycle the hotkey steps through, arranged directly (#1084). The filmstrip is
+             the cycle; the tray under it holds a card for each display that isn't in it. Drag a card up into the
+             strip, along it to reorder, or a frame back down to take it out; pressing a card adds it. Saved immediately (an OTA preference, not OTD settings), so Save/Revert are not
+             involved. With one display there is nothing to arrange: both are greyed out, not hidden, so the
+             page does not jump when a second display is plugged in. -->
         <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto"
-                      IsVisible="{Binding #CalibrationTab.IsChecked}">
-            <WrapPanel ItemSpacing="32" LineSpacing="28">
-            <StackPanel Width="600" IsVisible="{Binding CanCalibrate}">
+                      IsVisible="{Binding #DisplayToggleTab.IsChecked}">
+            <!-- The words keep the 600 px reading column; the strip and tray take the tab's whole width, so
+                 the frames are as large as the window allows. -->
+            <StackPanel Spacing="12" x:Name="DisplayTogglePanel">
+                <TextBlock Width="600" HorizontalAlignment="Left" TextWrapping="Wrap"
+                           IsVisible="{Binding !DisplayToggle.HasStops}" Text="{Binding DisplayToggle.CycleText}" />
 
-                <!-- ── The state line. Plain ink at heading size: a fact, not a verdict. "Not calibrated"
-                     is the normal condition for most tablets and is styled exactly like being calibrated —
-                     no warning colour, no alert box. Turn off sits here rather than in a menu because
-                     comparing the correction on against off is something you do repeatedly. ── -->
-                <!-- Section heading in the same voice as the ABOUT tab's "model" / "active area" —
-                     Display.section, lower-case. The state below it is the answer this tab exists to give,
-                     so it takes the prominent content treatment (CardTitle) rather than a second heading:
-                     two lines at TypeSectionSize stacked would read as two headings and neither as content. -->
-                <TextBlock Classes="Display section" Text="This Tablet" Margin="0,0,0,6" />
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14" Margin="0,0,0,14">
-                    <StackPanel Grid.Column="0" MinWidth="0" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding CalibrationStateHeadline}" Classes="CardTitle"
-                                   Margin="0,0,0,2" TextWrapping="Wrap" />
-                        <TextBlock Classes="Detail" Text="{Binding CalibrationDisplayText}" TextWrapping="Wrap" />
-                        <!-- Said out loud, because an empty state that looks like a problem reads as one. -->
-                        <TextBlock Classes="Detail" TextWrapping="Wrap" Margin="0,4,0,0"
-                                   IsVisible="{Binding !HasCalibration}"
-                                   Text="Nothing is wrong — most tablets never need this. Calibrate if the pointer sits away from the pen nib." />
-                    </StackPanel>
-                    <Button Grid.Column="1" Content="{Binding CalibrationToggleText}"
-                            Command="{Binding ToggleCalibrationEnabledCommand}"
-                            IsVisible="{Binding HasCalibration}"
-                            Theme="{StaticResource GhostButton}" Padding="12,6" VerticalAlignment="Center"
-                            ToolTip.Tip="Turn the correction on or off without clearing it — draw with each to compare." />
-                </Grid>
-
-                <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="0,0,0,16" />
-
-                <TextBlock Text="This tablet's calibration was made for a different display mapping — repeat it to keep it accurate."
-                           Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" Margin="0,0,0,12"
-                           IsVisible="{Binding CalibrationStale}" />
-
-                <!-- ── The action, naming its density. "Repeat 9-point calibration" leaves nothing to
-                     guess; a bare "Recalibrate" never said which of the three it would run. ── -->
-                <!-- ONE calibrate button, split. Pressing it does the obvious thing — repeat the density
-                     you already have, or 4 points for a first run — and the chevron opens the others. Two
-                     separate buttons made "start calibrating" look like two decisions when it is one.
-
-                     Composed from the app's own AccentButton rather than a themed SplitButton: nothing
-                     else here uses SplitButton, so it would arrive with Fluent's chrome and need a theme
-                     of its own to look like the buttons beside it. Spacing 0 and matching padding join
-                     the two halves into one control. -->
-                <StackPanel Orientation="Horizontal" Spacing="10">
-                    <StackPanel Orientation="Horizontal" Spacing="0">
-                        <Button Content="{Binding CalibrationPrimaryText}"
-                                Command="{Binding StartCalibrationCommand}"
-                                CommandParameter="{Binding CalibrationPrimaryChoice}"
-                                IsEnabled="{Binding CanRunCalibration}"
-                                Theme="{StaticResource AccentButton}" Padding="14,8"
-                                ToolTip.Tip="Run this calibration now" />
-                        <Button x:Name="CalibrateChevron" IsEnabled="{Binding CanRunCalibration}"
-                                Theme="{StaticResource AccentButton}" Padding="9,8"
-                                BorderThickness="0,1,1,1"
-                                ToolTip.Tip="Calibrate with a different number of points"
-                                AutomationProperties.Name="Calibrate with a different number of points">
-                            <PathIcon Data="{StaticResource IconChevronDown}" Width="12" Height="12"
-                                      VerticalAlignment="Center" />
-                            <Button.Flyout>
-                                <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="calPicker">
-                                    <!-- The full-size diagrams, in the flyout rather than on the tab: here
-                                         they are what you came to look at, so they get more room than the
-                                         three cards on the old tab gave them, not less. -->
-                                    <StackPanel Width="620" Margin="4">
-                                        <TextBlock Text="Calibrate with" Classes="CardTitle" Margin="0,0,0,10" />
-                                        <ItemsControl ItemsSource="{Binding CalibrationModeChoices}">
-                                            <ItemsControl.ItemsPanel>
-                                                <ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate>
-                                            </ItemsControl.ItemsPanel>
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <StackPanel Margin="0,0,10,0" Spacing="8">
-                                                        <Grid ColumnDefinitions="*,Auto">
-                                                            <TextBlock Grid.Column="0" Text="{Binding Label}" Classes="CardTitle" />
-                                                            <TextBlock Grid.Column="1" Classes="Detail" Text="{Binding Duration}"
-                                                                       VerticalAlignment="Center" />
-                                                        </Grid>
-                                                        <ctrl:CalibrationDots Points="{Binding Points}" Height="86"
-                                                                              DotBrush="{DynamicResource AccentBrush}" />
-                                                        <!-- Click handler, not a Command: a flyout's contents sit in a
-                                                             popup outside this row's visual tree, so
-                                                             $parent[ItemsControl] cannot resolve from in here. -->
-                                                        <Button Content="Start" Click="OnStartCalibrationChoice"
-                                                                Theme="{StaticResource GhostButton}" Padding="12,6"
-                                                                HorizontalAlignment="Stretch" />
-                                                    </StackPanel>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </StackPanel>
-                                </Flyout>
-                            </Button.Flyout>
-                        </Button>
-                    </StackPanel>
-                    <ctrl:IconButton Icon="{StaticResource IconDotsHorizontal}" VerticalAlignment="Center"
-                                  ToolTip.Tip="More calibration actions"
-                                  AutomationProperties.Name="More calibration actions">
-                        <ctrl:IconButton.Flyout>
-                            <MenuFlyout>
-                                <MenuItem Header="View report…" Click="OnViewCalibrationReport"
-                                          IsEnabled="{Binding HasCalibrationReport}" />
-                                <MenuItem Header="Export calibration…" Click="OnExportCalibration"
-                                          IsEnabled="{Binding CanExportCalibration}" />
-                                <MenuItem Header="Import calibration…" Click="OnImportCalibration" />
-                                <Separator />
-                                <MenuItem Header="Clear calibration" Command="{Binding ClearCalibrationCommand}"
-                                          Foreground="{DynamicResource ErrorBrush}" />
-                            </MenuFlyout>
-                        </ctrl:IconButton.Flyout>
-                    </ctrl:IconButton>
-                </StackPanel>
-                <TextBlock Classes="Detail" Margin="0,6,0,0" TextWrapping="Wrap"
-                           IsVisible="{Binding HasCalibration}"
-                           Text="Your current calibration stays in place until a new one finishes." />
-
-                <!-- ── What it corrected, per point. The error is a field, not a figure: drift usually
-                     grows toward one corner, and an average hides where it is worst. The numbers stay,
-                     in the plural, as a caption. ── -->
-                <StackPanel Margin="0,22,0,0" IsVisible="{Binding HasCalibrationErrorMap}">
-                    <TextBlock Classes="SectionLabel" Text="WHAT IT CORRECTED, PER POINT" Margin="0,0,0,8" />
-                    <Grid ColumnDefinitions="330,20,*">
-                        <ctrl:CalibrationErrorMap Grid.Column="0" Height="196"
-                                                  Points="{Binding CalibrationErrorPoints}"
-                                                  DotBrush="{DynamicResource AccentBrush}"
-                                                  TargetBrush="{DynamicResource TextMutedBrush}" />
-                        <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="10">
-                            <TextBlock TextWrapping="Wrap"
-                                       Text="Rings are where you aimed; dots are where the uncorrected pen landed." />
-                            <!-- The exaggeration has to be stated. Unlabelled, a magnified offset reads as
-                                 a far worse tablet than you actually have. -->
-                            <TextBlock Classes="Detail" TextWrapping="Wrap"
-                                       Text="Offsets drawn at 8× so they are visible." />
-                            <TextBlock Text="{Binding CalibrationErrorSummary}" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
-                            <TextBlock Classes="Detail" TextWrapping="Wrap"
-                                       IsVisible="{Binding HasCalibrationFitWarning}"
-                                       Text="{Binding CalibrationFitWarning}" />
-                            <TextBlock Classes="Detail" TextWrapping="Wrap"
-                                       IsVisible="{Binding HasCalibrationTilt}"
-                                       Text="{Binding CalibrationTiltText}" />
+                <!-- The cycle drawn, not written: one miniature desktop per stop, in order. -->
+                <StackPanel Spacing="6">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <WrapPanel Grid.Column="0" ItemSpacing="10" LineSpacing="2" VerticalAlignment="Center"
+                                   Margin="0,0,16,0"
+                                   IsVisible="{Binding DisplayToggle.Hotkeys, Converter={x:Static conv:ObjectConverters.IsNotNull}}">
+                            <PathIcon Data="{StaticResource IconKeyboard}" Width="15" Height="15"
+                                      VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock x:Name="DisplayToggleShortcut" VerticalAlignment="Center" TextWrapping="Wrap"
+                                       DataContext="{Binding DisplayToggle.Hotkeys}" Text="{Binding MonitorHotkeySentence}" />
+                            <Button x:Name="DisplayToggleHotkeysLink" Theme="{StaticResource LinkButton}"
+                                    VerticalAlignment="Center" Command="{Binding OpenHotkeysCommand}">
+                                <TextBlock Text="Change it in hotkeys" TextDecorations="Underline"
+                                           Foreground="{DynamicResource AccentBrush}" />
+                            </Button>
+                        </WrapPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                                    IsVisible="{Binding DisplayToggle.HasStops}">
+                            <Button x:Name="DisplayToggleClear" Content="Clear" Command="{Binding DisplayToggle.ClearCommand}"
+                                    Theme="{StaticResource GhostButton}" Padding="12,5"
+                                    ToolTip.Tip="Take every stop out, to build the cycle from nothing" />
+                            <Button x:Name="DisplayToggleReset" Content="Reset" Command="{Binding DisplayToggle.ResetCommand}"
+                                    Theme="{StaticResource GhostButton}" Padding="12,5"
+                                    ToolTip.Tip="Back to each display on its own, following displays as they are connected" />
                         </StackPanel>
                     </Grid>
+                    <ctrl:DisplayToggleFilmstrip x:Name="DisplayToggleCycle"
+                                                 IsEnabled="{Binding DisplayToggle.HasStops}"
+                                                 Displays="{Binding Mapping.Displays}"
+                                                 StopNumbers="{Binding DisplayToggle.StopNumbers}"
+                                                 CurrentStop="{Binding DisplayToggle.CurrentStop}"
+                                                 PlaceCommand="{Binding DisplayToggle.PlaceStopCommand}"
+                                                 RemoveCommand="{Binding DisplayToggle.RemoveStopCommand}"
+                                                 Tray="{Binding #DisplayToggleTray}"
+                                                 AutomationProperties.Name="{Binding DisplayToggle.CycleText}"
+                                                 AutomationProperties.HelpText="Left and Right pick a stop. Control with Left or Right moves it. Delete takes it out."
+                                                 AccentBrush="{DynamicResource AccentBrush}"
+                                                 InkBrush="{DynamicResource TextPrimaryBrush}"
+                                                 FrameBrush="{DynamicResource BgSurfaceBrush}" />
+                </StackPanel>
+
+                <!-- Empty or one stop: there is nothing to toggle between. One short line says what to do
+                     rather than explaining what the shortcut would do with what is there. -->
+                <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding DisplayToggle.NeedsMoreStops}">
+                    <PathIcon Data="{StaticResource IconAlert}" Width="14" Height="14" VerticalAlignment="Top"
+                              Margin="0,2,0,0" Foreground="{DynamicResource WarningBrush}" />
+                    <TextBlock x:Name="DisplayToggleNeedsMore" TextWrapping="Wrap" MaxWidth="600"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               Text="Add at least two to the cycle to use the toggle." />
+                </StackPanel>
+
+                <StackPanel Spacing="6" IsVisible="{Binding DisplayToggle.HasStops}">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <TextBlock Classes="SectionLabel" Text="DISPLAYS" VerticalAlignment="Center" />
+                        <TextBlock Classes="Detail" VerticalAlignment="Center"
+                                   Text="Drag one up into the cycle, or press it to add it. Drag it back down to take it out." />
+                    </StackPanel>
+                    <!-- ShowUsed="True" keeps a dimmed card here for each display in the cycle. The line above
+                         then has to say so, and that pressing one takes it out. -->
+                    <ctrl:DisplayToggleTray x:Name="DisplayToggleTray"
+                                            Displays="{Binding Mapping.Displays}"
+                                            StopNumbers="{Binding DisplayToggle.StopNumbers}"
+                                            ToggleCommand="{Binding DisplayToggle.ToggleStopCommand}"
+                                            PlaceCommand="{Binding DisplayToggle.PlaceStopCommand}"
+                                            Strip="{Binding #DisplayToggleCycle}"
+                                            AutomationProperties.Name="Displays you can add to the cycle"
+                                            AutomationProperties.HelpText="Left and Right pick a display. Enter adds it to the end of the cycle."
+                                            AccentBrush="{DynamicResource AccentBrush}"
+                                            InkBrush="{DynamicResource TextPrimaryBrush}"
+                                            FrameBrush="{DynamicResource BgSurfaceBrush}" />
                 </StackPanel>
             </StackPanel>
-
-            <!-- What calibration is, for anyone who opened this tab unsure whether they need it. -->
-            <StackPanel Width="300" VerticalAlignment="Top" IsVisible="{Binding CanCalibrate}">
-                <TextBlock Classes="Display section" Text="About Calibration" Margin="0,0,0,8" />
-                <StackPanel Spacing="10">
-                    <TextBlock TextWrapping="Wrap"
-                               Text="On some pen displays the pointer lands slightly away from the nib. Calibration measures that offset by asking you to hold the pen on a few targets, then corrects for it." />
-                    <TextBlock TextWrapping="Wrap"
-                               Text="It belongs to the display this tablet is mapped to. Change the mapping and it needs doing again — the line above says so when that happens." />
-                    <TextBlock TextWrapping="Wrap"
-                               Text="More points sample more of the surface. Four suits almost every tablet; reach for nine or twenty-five only if four leaves the pointer off in places." />
-                </StackPanel>
-            </StackPanel>
-
-            <StackPanel Width="600" IsVisible="{Binding !CanCalibrate}">
-                <TextBlock Text="Calibration is available in Absolute mode." Foreground="{DynamicResource TextMutedBrush}"
-                           TextWrapping="Wrap" />
-            </StackPanel>
-            <StackPanel Width="600" IsVisible="{Binding ShowConnectToCalibrateHint}">
-                <TextBlock Text="Connect this tablet to calibrate." Foreground="{DynamicResource TextMutedBrush}"
-                           TextWrapping="Wrap" />
-            </StackPanel>
-            </WrapPanel>
         </ScrollViewer>
+
+        <!-- Calibration tab content: split out of MAPPING (#252 merged it in; it has outgrown that).
+
+             STATE FIRST, then one named action (#cal-state-first): whether this tablet is calibrated is the
+             first thing said, the primary button says exactly what it will run, and the three diagrams live in
+             a picker you open when you want to choose.
+
+             THE DRAWING IS THE PAGE (#cal-ribbon). The state and every action sit in one ribbon across the
+             top; below it, what the calibration corrected is drawn as large as the window allows, and the
+             figures, the two checkboxes and the key sit beside it on the right rather than under it, so the
+             drawing gets the height. Where there is nothing to draw, its place keeps a rectangle in the
+             tablet's own shape with the missing thing said inside it — the page keeps its shape whatever the
+             state, and nothing jumps when a calibration arrives. -->
+        <Grid Grid.Row="2" RowDefinitions="Auto,Auto,*" IsVisible="{Binding #CalibrationTab.IsChecked}"
+              x:Name="CalibrationPage">
+
+            <!-- ── The ribbon. Left: the state, a fact in plain ink — "Not calibrated" is the normal
+                 condition for most tablets and is styled exactly like being calibrated. Then Turn off, kept
+                 beside the state because comparing the correction on against off is something you do
+                 repeatedly. Right: the one calibrate button, split, and the "…" of other actions. ── -->
+            <Border Grid.Row="0" x:Name="CalibrationRibbon"
+                    Background="{DynamicResource GlassBgBrush}" BorderBrush="{DynamicResource GlassBorderBrush}"
+                    BorderThickness="1" CornerRadius="{DynamicResource CardCornerRadius}" Padding="16,10">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="18">
+                    <StackPanel Grid.Column="0" MinWidth="0" VerticalAlignment="Center" Spacing="1">
+                        <TextBlock Classes="SectionLabel" Text="THIS TABLET" />
+                        <TextBlock Text="{Binding CalibrationStateHeadline}" Classes="CardTitle"
+                                   FontSize="{DynamicResource TypeTitleSize}" TextWrapping="Wrap"
+                                   x:Name="CalibrationStateHeadline" />
+                        <TextBlock Classes="Detail" Text="{Binding CalibrationDisplayText}" TextWrapping="Wrap"
+                                   IsVisible="{Binding ShowCalibrationDisplayText}" />
+                        <!-- Stale: said in the ribbon, under the display it was not made for, because the remedy
+                             (repeat it) is the button at the other end of the same ribbon. -->
+                        <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,0,0"
+                                    IsVisible="{Binding CalibrationStale}" x:Name="CalibrationStaleNotice">
+                            <PathIcon Data="{StaticResource IconInformationOutline}" Width="13" Height="13" VerticalAlignment="Center"
+                                      Foreground="{DynamicResource TextMutedBrush}" />
+                            <TextBlock Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"
+                                       Text="This tablet's calibration was made for a different display mapping — repeat it to keep it accurate." />
+                        </StackPanel>
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="{Binding CalibrationToggleText}" x:Name="CalibrationToggle"
+                            IsVisible="{Binding CanToggleCalibration}"
+                            Command="{Binding ToggleCalibrationEnabledCommand}"
+                            Theme="{StaticResource GhostButton}" Padding="12,6" VerticalAlignment="Center"
+                            ToolTip.Tip="Turn the correction on or off without clearing it — draw with each to compare." />
+                    <Border Grid.Column="2" Width="1" Background="{DynamicResource DividerBrush}" Margin="0,2" />
+                    <StackPanel Grid.Column="3" VerticalAlignment="Center" Spacing="5">
+                        <!-- ONE calibrate button, split. Pressing it does the obvious thing — repeat the density
+                             you already have, or 4 points for a first run — and the chevron opens the others.
+                             Composed from the app's own AccentButton rather than a themed SplitButton, so it
+                             looks like the buttons beside it; spacing 0 and matching padding join the halves. -->
+                        <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+                            <StackPanel Orientation="Horizontal" Spacing="0">
+                                <Button Content="{Binding CalibrationPrimaryText}"
+                                        Command="{Binding StartCalibrationCommand}"
+                                        CommandParameter="{Binding CalibrationPrimaryChoice}"
+                                        IsEnabled="{Binding CanRunCalibration}"
+                                        Theme="{StaticResource AccentButton}" Padding="14,8"
+                                        x:Name="CalibratePrimary"
+                                        ToolTip.Tip="Run this calibration now" />
+                                <Button x:Name="CalibrateChevron" IsEnabled="{Binding CanRunCalibration}"
+                                        Theme="{StaticResource AccentButton}" Padding="9,8"
+                                        BorderThickness="0,1,1,1"
+                                        ToolTip.Tip="Calibrate with a different number of points"
+                                        AutomationProperties.Name="Calibrate with a different number of points">
+                                    <PathIcon Data="{StaticResource IconChevronDown}" Width="12" Height="12"
+                                              VerticalAlignment="Center" />
+                                    <Button.Flyout>
+                                        <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="calPicker">
+                                            <!-- The full-size diagrams, in the flyout rather than on the tab:
+                                                 here they are what you came to look at. -->
+                                            <StackPanel Width="620" Margin="4">
+                                                <TextBlock Text="Calibrate with" Classes="CardTitle" Margin="0,0,0,10" />
+                                                <ItemsControl ItemsSource="{Binding CalibrationModeChoices}">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <StackPanel Margin="0,0,10,0" Spacing="8">
+                                                                <Grid ColumnDefinitions="*,Auto">
+                                                                    <TextBlock Grid.Column="0" Text="{Binding Label}" Classes="CardTitle" />
+                                                                    <TextBlock Grid.Column="1" Classes="Detail" Text="{Binding Duration}"
+                                                                               VerticalAlignment="Center" />
+                                                                </Grid>
+                                                                <ctrl:CalibrationDots Points="{Binding Points}" Height="86"
+                                                                                      DotBrush="{DynamicResource AccentBrush}" />
+                                                                <!-- Click handler, not a Command: a flyout's contents sit in a
+                                                                     popup outside this row's visual tree, so
+                                                                     $parent[ItemsControl] cannot resolve from in here. -->
+                                                                <Button Content="Start" Click="OnStartCalibrationChoice"
+                                                                        Theme="{StaticResource GhostButton}" Padding="12,6"
+                                                                        HorizontalAlignment="Stretch" />
+                                                            </StackPanel>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </Flyout>
+                                    </Button.Flyout>
+                                </Button>
+                            </StackPanel>
+                            <ctrl:IconButton Icon="{StaticResource IconDotsHorizontal}" VerticalAlignment="Center"
+                                          ToolTip.Tip="More calibration actions"
+                                          AutomationProperties.Name="More calibration actions">
+                                <ctrl:IconButton.Flyout>
+                                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                        <MenuItem Header="View report…" Click="OnViewCalibrationReport"
+                                                  IsEnabled="{Binding CalibrationResults.HasCalibrationReport}" />
+                                        <MenuItem Header="Export calibration…" Click="OnExportCalibration"
+                                                  IsEnabled="{Binding CanExportCalibration}" />
+                                        <MenuItem Header="Import calibration…" Click="OnImportCalibration" />
+                                        <Separator />
+                                        <MenuItem Header="Clear calibration" Command="{Binding ClearCalibrationCommand}"
+                                                  Foreground="{DynamicResource ErrorBrush}" />
+                                    </MenuFlyout>
+                                </ctrl:IconButton.Flyout>
+                            </ctrl:IconButton>
+                        </StackPanel>
+                        <TextBlock Classes="Detail" HorizontalAlignment="Right" TextWrapping="Wrap"
+                                   IsVisible="{Binding CanToggleCalibration}"
+                                   Text="Your current calibration stays in place until a new one finishes." />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- ── The notice row: only for a calibration whose drawing stays but which can't be repeated
+                 now. Mapped elsewhere is often deliberate (a pen display used as a pen tablet, or where the
+                 display toggle left it), so it is said plainly, not as a warning. ── -->
+            <StackPanel Grid.Row="1" Margin="0,10,0,0" Spacing="6">
+                <StackPanel.IsVisible>
+                    <MultiBinding Converter="{x:Static conv:BoolConverters.Or}">
+                        <Binding Path="ShowCalibrationMappingNotice" />
+                        <Binding Path="ShowCalibrationConnectNotice" />
+                    </MultiBinding>
+                </StackPanel.IsVisible>
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" x:Name="MapToCalibrateHint"
+                      IsVisible="{Binding ShowCalibrationMappingNotice}">
+                    <PathIcon Grid.Column="0" Data="{StaticResource IconInformationOutline}" Width="16" Height="16"
+                              Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" TextWrapping="Wrap" VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               Text="{x:Static vm:TabletDetailViewModel.MapToCalibrateText}" />
+                    <Button Grid.Column="2" Content="Open mapping" Command="{Binding OpenMappingTabCommand}"
+                            Theme="{StaticResource GhostButton}" Padding="12,4" VerticalAlignment="Center" />
+                </Grid>
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" IsVisible="{Binding ShowCalibrationConnectNotice}">
+                    <PathIcon Grid.Column="0" Data="{StaticResource IconInformationOutline}" Width="16" Height="16"
+                              Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="Connect this tablet to calibrate." VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" />
+                </Grid>
+            </StackPanel>
+
+            <!-- ── The body: the drawing, as large as fits, and the results beside it. ── -->
+            <Grid Grid.Row="2" ColumnDefinitions="*,36,340" Margin="0,14,0,0">
+
+                <!-- What it corrected, per point. The error is a field, not a figure: drift usually grows
+                     toward one corner, and an average hides where it is worst. In the calibrated screen's own
+                     shape: as wide as the space, as tall as that makes it, up to the height there is.
+                     A long tilt arrow at an edge target reaches out of the drawing: it may run into the gap
+                     and the space above, but is cut off before the results column, so it never crosses a figure. -->
+                <Panel Grid.Column="0" Grid.ColumnSpan="2" Margin="0,-14,0,0" ClipToBounds="True"
+                       IsVisible="{Binding ShowCalibrationDrawing}">
+                <ctrl:CalibrationErrorMap VerticalAlignment="Top" Margin="0,14,36,0"
+                                          Points="{Binding CalibrationResults.CalibrationErrorPoints}"
+                                          ScreenSize="{Binding CalibrationResults.CalibrationScreenSize}"
+                                          Exaggeration="{Binding CalibrationResults.CalibrationOffsetScale}"
+                                          ShowTilt="{Binding CalibrationResults.ShowCalibrationTilt}"
+                                          DotBrush="{DynamicResource AccentBrush}"
+                                          TiltBrush="{DynamicResource InfoBrush}"
+                                          TargetBrush="{DynamicResource TextMutedBrush}" />
+                </Panel>
+
+                <!-- Nothing to draw: the same rectangle, empty, in the tablet's own shape (there may be no one
+                     display to take a shape from), with what is missing said inside it. -->
+                <Panel Grid.Column="0" VerticalAlignment="Top" IsVisible="{Binding ShowCalibrationEmpty}"
+                       x:Name="CalibrationEmpty">
+                    <ctrl:CalibrationErrorMap ScreenSize="{Binding CalibrationTabletShape}" />
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="440"
+                                Margin="32" Spacing="10">
+                        <TextBlock Classes="Display section" Text="{Binding CalibrationEmptyTitle}"
+                                   HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0" />
+                        <TextBlock Text="{Binding CalibrationEmptyText}" TextAlignment="Center" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <Button Content="Open mapping" Command="{Binding OpenMappingTabCommand}"
+                                IsVisible="{Binding ShowCalibrationEmptyOpenMapping}"
+                                Theme="{StaticResource GhostButton}" Padding="12,6" HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Panel>
+
+                <!-- The right column: the figures first, then what changes the drawing, then the key. It
+                     scrolls on its own in a short window, so the drawing never has to. -->
+                <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="14" x:Name="CalibrationResultsColumn">
+                        <TextBlock Classes="SectionLabel" Text="CALIBRATION RESULTS" />
+                        <!-- The figures, all in one form: label and value, each label saying exactly what it
+                             measures. Dashes in their place while there is nothing to measure. -->
+                        <Grid Grid.IsSharedSizeScope="True">
+                            <ItemsControl ItemsSource="{Binding CalibrationResults.CalibrationFigures}" x:Name="CalibrationFigures"
+                                          IsVisible="{Binding ShowCalibrationDrawing}"
+                                          ItemTemplate="{StaticResource CalibrationFigureRow}" />
+                            <ItemsControl ItemsSource="{Binding CalibrationResults.CalibrationFigurePlaceholders}"
+                                          IsVisible="{Binding ShowCalibrationEmpty}"
+                                          ItemTemplate="{StaticResource CalibrationFigureRow}"
+                                          Foreground="{DynamicResource TextMutedBrush}" />
+                        </Grid>
+                        <!-- Under the figures it qualifies: one tap far off the others. -->
+                        <TextBlock Classes="Detail" TextWrapping="Wrap"
+                                   IsVisible="{Binding CalibrationResults.HasCalibrationFitWarning}"
+                                   Text="{Binding CalibrationResults.CalibrationFitWarning}" />
+                        <Border Height="1" Background="{DynamicResource DividerBrush}" />
+                        <!-- The magnification is on by default, and its factor is always shown beside the checkbox:
+                             unsaid, a magnified offset reads as a far worse tablet than you actually have. -->
+                        <StackPanel Spacing="6" IsEnabled="{Binding ShowCalibrationDrawing}">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <CheckBox x:Name="CalibrationMagnify" Content="Magnify position offsets" VerticalAlignment="Center"
+                                          IsChecked="{Binding CalibrationResults.MagnifyCalibrationOffsets}"
+                                          ToolTip.Tip="Untick to draw the offsets at their real size, to see how small they really are" />
+                                <ComboBox x:Name="CalibrationMagnification" VerticalAlignment="Center" MinWidth="72"
+                                          ItemsSource="{x:Static vm:CalibrationResults.CalibrationMagnificationChoices}"
+                                          SelectedItem="{Binding CalibrationResults.CalibrationMagnification}"
+                                          IsEnabled="{Binding CalibrationResults.MagnifyCalibrationOffsets}"
+                                          AutomationProperties.Name="Magnification"
+                                          ToolTip.Tip="How much to magnify the offsets">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding StringFormat={}{0}×}" />
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </StackPanel>
+                            <!-- Only for a capture that recorded tilt: on a tablet without it there is nothing to
+                                 draw. Shown, disabled, while there are no results at all. -->
+                            <CheckBox x:Name="CalibrationShowTilt" Content="Show pen tilt"
+                                      IsChecked="{Binding CalibrationResults.ShowCalibrationTilt}" IsVisible="{Binding ShowCalibrationTiltOption}"
+                                      ToolTip.Tip="Draw which way the pen leaned at each point, longer the further it leaned" />
+                        </StackPanel>
+                        <!-- The key: each line led by the mark it explains. -->
+                        <StackPanel Spacing="6" x:Name="CalibrationKey">
+                            <Grid ColumnDefinitions="18,*" ColumnSpacing="10">
+                                <Ellipse Width="12" Height="12" Stroke="{DynamicResource TextMutedBrush}" StrokeThickness="1.4"
+                                         VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" TextWrapping="Wrap" Text="Rings are where you aimed." />
+                            </Grid>
+                            <Grid ColumnDefinitions="18,*" ColumnSpacing="10">
+                                <Ellipse Width="7" Height="7" Fill="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" TextWrapping="Wrap" Text="Dots are where your pen landed." />
+                            </Grid>
+                            <Grid ColumnDefinitions="18,*" ColumnSpacing="10" IsVisible="{Binding CalibrationResults.ShowCalibrationTilt}">
+                                <Path Data="M 2,14 L 15,4 M 10,4.2 L 15,4 L 13.6,8.6" Stroke="{DynamicResource InfoBrush}"
+                                      StrokeThickness="1.6" StrokeLineCap="Round" VerticalAlignment="Top" Margin="0,1,0,0" />
+                                <TextBlock Grid.Column="1" TextWrapping="Wrap" Foreground="{DynamicResource InfoBrush}"
+                                           Text="Blue arrows point the way the pen leaned, longer the further it leaned." />
+                            </Grid>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Grid>
 
         <!-- Buttons tab: the tablet's auxiliary (express-key) buttons. -->
         <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto"
                       IsVisible="{Binding #ButtonsTab.IsChecked}">
-            <!-- Definite-width blocks in a WrapPanel, the layout the rest of the app uses: the list
+            <!-- A definite-width block in a WrapPanel, the layout the rest of the app uses: the list
                  stops stretching the full window (which put a row's "…" most of a screen from the label
-                 it acts on) and the about column gets to sit beside it, dropping underneath when the
-                 window is too narrow for both. -->
+                 it acts on). The "about buttons" column that sat beside it is gone, as on Calibration,
+                 Wheels and Hotkeys. -->
             <WrapPanel ItemSpacing="32" LineSpacing="28">
             <StackPanel Width="600">
                 <!-- Just the master enable toggle. There is no heading: the tab is already called
                      "buttons" in 40 px an inch above, and "TABLET BUTTONS" only said it again in small
-                     caps — the about tab's headings name SECTIONS within a tab, which this single list
+                     caps — the basics tab's headings name SECTIONS within a tab, which this single list
                      does not have.
 
                      "Clear all" used to sit here too. It wiped every express-key mapping on one click
@@ -886,22 +917,6 @@
                                Foreground="{DynamicResource TextMutedBrush}" />
                 </ctrl:Section>
             </StackPanel>
-
-            <!-- What express keys are, for anyone who opened this tab unsure. Hidden when the tablet has
-                 none: explaining keys you do not have is noise. -->
-            <StackPanel Width="300" VerticalAlignment="Top" IsVisible="{Binding !NoAuxButtons}">
-                <TextBlock Classes="Display section" Text="About Buttons" Margin="0,0,0,8" />
-                <StackPanel Spacing="10">
-                    <TextBlock TextWrapping="Wrap"
-                               Text="The keys on the tablet itself, not on the pen. Each one can hold a keyboard shortcut, a mouse button or a scroll, and they belong to this tablet's profile." />
-                    <!-- The live highlight is the answer to "which key is Button 3?", and nothing on the
-                         tab said it was there. Saying so is the cheapest version of that fix. -->
-                    <TextBlock TextWrapping="Wrap"
-                               Text="Not sure which key is which? Press one on the tablet — its row lights up here while you hold it." />
-                    <TextBlock TextWrapping="Wrap"
-                               Text="Enable buttons switches every key off without deleting anything, for when one sits where your hand rests. Turn it back on and your mappings return." />
-                </StackPanel>
-            </StackPanel>
             </WrapPanel>
         </ScrollViewer>
 
@@ -930,14 +945,15 @@
             <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Margin="0,0,22,0">
                 <Panel>
                     <!-- 1. BINDINGS (Master toggle + Slide down / Slide up + wheel buttons + short overview) -->
-                    <StackPanel IsVisible="{Binding #WheelBindingsSubtab.IsChecked}" Spacing="14">
+                    <StackPanel x:Name="WheelsPanel" DataContext="{Binding WheelBindings}"
+                                IsVisible="{Binding #WheelBindingsSubtab.IsChecked}" Spacing="14">
                         <StackPanel Orientation="Horizontal" Spacing="6"
                                     HorizontalAlignment="Left" IsVisible="{Binding ShowWheelControls}">
-                            <TextBlock Text="Enable Touch Strip" VerticalAlignment="Center"
+                            <TextBlock Text="Enable" VerticalAlignment="Center"
                                        Foreground="{DynamicResource TextSecondaryBrush}" />
-                            <ToggleSwitch IsChecked="{Binding WheelEnabled}" OnContent="" OffContent=""
+                            <ToggleSwitch x:Name="WheelEnabledSwitch" IsChecked="{Binding WheelEnabled}" OnContent="" OffContent=""
                                           MinWidth="0" VerticalAlignment="Center"
-                                          ToolTip.Tip="Turn all touch strip bindings on or off. Your mappings are kept and restored when you turn them back on." />
+                                          ToolTip.Tip="Turn all wheel / touch strip bindings on or off. Your mappings are kept and restored when you turn them back on." />
                         </StackPanel>
 
                         <ItemsControl ItemsSource="{Binding Wheels}">
@@ -969,7 +985,8 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
-                        <StackPanel Spacing="6" Margin="2,4,0,0">
+                        <StackPanel Spacing="6" Margin="2,4,0,0"
+                                    DataContext="{Binding $parent[UserControl].DataContext}">
                             <TextBlock Classes="Display section" Text="{Binding WheelAboutHeading}" Margin="0,0,0,2" />
                             <TextBlock Classes="Detail" TextWrapping="Wrap"
                                        Text="Slide along the strip on your tablet to test live movement on the visualizer. Use Swap next to the slider to flip Slide Up and Slide Down." />
@@ -1276,29 +1293,29 @@
         <!-- Hover tab content (#188) -->
         <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto"
                       IsVisible="{Binding #HoverTab.IsChecked}">
-            <StackPanel IsEnabled="{Binding CanEditHover}">
+            <StackPanel x:Name="HoverPanel" DataContext="{Binding HoverLimit}" IsEnabled="{Binding CanEditHover}">
                 <!-- Master On/Off header row. -->
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="2,2,2,10">
                     <TextBlock Grid.Column="0" Text="HOVER LIMIT" Classes="SectionLabel" VerticalAlignment="Center" />
-                    <ToggleSwitch Grid.Column="1" VerticalAlignment="Center"
+                    <ToggleSwitch x:Name="HoverLimitSwitch" Grid.Column="1" VerticalAlignment="Center"
                                   OnContent="On" OffContent="Off"
                                   IsChecked="{Binding HoverLimitEnabled}" />
                 </Grid>
 
-                <ctrl:Section Margin="0,0,0,10"
+                <ctrl:Section x:Name="HoverControls" Margin="0,0,0,10"
                         IsEnabled="{Binding HoverLimitEnabled}" Opacity="{Binding HoverControlsOpacity}">
                     <StackPanel>
                         <TextBlock Text="Stops the cursor tracking once the pen lifts past this distance — useful to keep a raised pen from dragging the cursor. Drawing is unaffected."
                                    TextWrapping="Wrap"
                                    Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,10" />
-                        <ctrl:LabeledSlider Label="Max hover" LabelWidth="80"
+                        <ctrl:LabeledSlider x:Name="MaxHoverSlider" Label="Max hover" LabelWidth="80"
                                             Minimum="1" Maximum="{Binding HoverDistanceMax}"
                                             Value="{Binding MaxHoverDistance}"
                                             DefaultValue="{Binding MaxHoverDistanceDefault}"
                                             ValueTextOverride="{Binding MaxHoverDistanceText}"
                                             Monospace="True" ValueWidth="40"
                                             ToolTip.Tip="Lower = the cursor stops sooner as you lift the pen. Higher = allow more hover (255 = no limit)." />
-                        <TextBlock Text="Hover distance is 0–255. Not all tablets report it — check the Diagnostics page for your tablet's live hover values to pick a limit."
+                        <TextBlock Text="Hover distance is 0–255. Not all tablets report it — check the diagnostics tab for your tablet's live hover values to pick a limit."
                                    TextWrapping="Wrap"
                                    Foreground="{DynamicResource TextMutedBrush}" Margin="0,10,0,0" />
 
@@ -1312,13 +1329,32 @@
                                            TextWrapping="Wrap"
                                            Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,0" />
                             </StackPanel>
-                            <ToggleSwitch Grid.Column="1" VerticalAlignment="Center" MinWidth="0"
+                            <ToggleSwitch x:Name="NearProximitySwitch" Grid.Column="1" VerticalAlignment="Center" MinWidth="0"
                                           OnContent="" OffContent=""
                                           IsChecked="{Binding NearProximityOnly}" />
                         </Grid>
                     </StackPanel>
                 </ctrl:Section>
             </StackPanel>
+        </ScrollViewer>
+
+        <!-- Filters tab content -->
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto"
+                      IsVisible="{Binding #FiltersTab.IsChecked}">
+            <views:FiltersView />
+        </ScrollViewer>
+
+        <!-- Diagnostics tab content. The stream follows the active tablet, which is always a connected one, so a
+             tablet that isn't connected gets a line instead of another tablet's reports. -->
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto"
+                      IsVisible="{Binding #DiagnosticsTab.IsChecked}">
+            <Panel>
+                <Panel IsVisible="{Binding IsTabletDetected}">
+                    <views:DiagnosticsView DataContext="{Binding Diagnostics}" />
+                </Panel>
+                <TextBlock Text="Connect this tablet to see its reports." Foreground="{DynamicResource TextMutedBrush}"
+                           IsVisible="{Binding !IsTabletDetected}" />
+            </Panel>
         </ScrollViewer>
 
         <!-- JSON tab content -->

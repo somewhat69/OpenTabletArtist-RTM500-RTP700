@@ -127,8 +127,6 @@ public partial class App : Application
         // The optional HUD draws through the same toast window, in its pill form.
         ActionHud.Presenter = ProfileToast.ShowPill;
 
-        // A load the artist asked for gets the card. One made because a window came to the front gets
-        // the pill: it happens every time they change application, and must not shout about it.
         void OnSwitched(string? snapshot)
         {
             bool automatic = switchSub.LastSwitchWasAutomatic; // read now; the post runs later
@@ -138,6 +136,7 @@ public partial class App : Application
                 else ProfileToast.Show(snapshot == null ? "Restored saved settings" : $"Switched to “{snapshot}”");
             });
         }
+        void OnDefaultsLoaded() => Dispatcher.UIThread.Post(() => ProfileToast.Show("Switched to the default settings"));
         void OnAutoSwitchSkipped(string snapshot) => Dispatcher.UIThread.Post(() =>
             ProfileToast.ShowPill($"Kept your unsaved changes; “{snapshot}” not loaded", "IconApplication"));
         void OnStripCycled(string message) => Dispatcher.UIThread.Post(() => ProfileToast.Show(message, "IconButtonPointer"));
@@ -152,6 +151,7 @@ public partial class App : Application
         void OnMonitorCycled(string message) => Dispatcher.UIThread.Post(() => ProfileToast.Show(message));
 
         switchSub.Switched += OnSwitched;
+        switchSub.SwitchedToDefaults += OnDefaultsLoaded;
         switchSub.SwitchFailed += OnSwitchFailed;
         switchSub.RestoreFailed += OnRestoreFailed;
         switchSub.AutoSwitchSkipped += OnAutoSwitchSkipped;
@@ -161,6 +161,7 @@ public partial class App : Application
         return () =>
         {
             switchSub.Switched -= OnSwitched;
+            switchSub.SwitchedToDefaults -= OnDefaultsLoaded;
             switchSub.SwitchFailed -= OnSwitchFailed;
             switchSub.RestoreFailed -= OnRestoreFailed;
             switchSub.AutoSwitchSkipped -= OnAutoSwitchSkipped;
@@ -170,13 +171,6 @@ public partial class App : Application
         };
     }
 
-    /// <summary>
-    /// Attaches <paramref name="window"/> to the desktop lifetime (#381). On normal launches, assigns
-    /// <c>MainWindow</c> and shows it immediately; for <c>--background</c>, defers assigning
-    /// <c>MainWindow</c> until the dispatcher loop is active because Avalonia's
-    /// <c>ClassicDesktopStyleApplicationLifetime.StartCore</c> unconditionally calls
-    /// <c>MainWindow?.Show()</c> right after <see cref="OnFrameworkInitializationCompleted"/> returns.
-    /// </summary>
     internal static void AttachMainWindow(
         Window window,
         Action<Window> assignMainWindow,

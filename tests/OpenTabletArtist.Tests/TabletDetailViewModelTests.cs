@@ -31,6 +31,23 @@ public class TabletDetailViewModelTests
         return settings;
     }
 
+    // Two side-by-side displays, the second a pen display, standing in for whatever this machine has connected.
+    private static readonly DisplayInfo[] TwoDisplays =
+    [
+        new(1, "Desk", 3840, 2160, 0, 0, IsPrimary: true),
+        new(3, "Wacom DTH135", 1920, 1080, 3840, 0, IsPrimary: false),
+    ];
+
+    // Maps the profile to the whole of one of those displays, as picking it on the mapping tab does, and gives
+    // the view model those displays.
+    private static void MapToWholeDisplay(TabletDetailViewModel vm, Profile profile, DisplayInfo display)
+    {
+        var (cx, cy) = DisplayMappingApplier.MappedCenter(display, TwoDisplays);
+        profile.AbsoluteModeSettings ??= new AbsoluteModeSettings { Display = new AreaSettings(), Tablet = new AreaSettings() };
+        profile.AbsoluteModeSettings.Display = new AreaSettings { Width = display.Width, Height = display.Height, X = cx, Y = cy };
+        vm.Mapping.Displays = TwoDisplays;
+    }
+
     // Settings for tablet "T" carrying an absolute mapping of the given width, so two loads can be made
     // to differ (a stand-in for an external editor changing the mapping).
     private static Settings MappedSettings(string tablet, float width)
@@ -61,7 +78,7 @@ public class TabletDetailViewModelTests
             refreshAction: () => Task.FromResult<(Settings?, Profile?)>((reloaded, reloaded.Profiles.First())));
 
         await vm.RefreshCommand.ExecuteAsync(null);
-        await vm.FixOutputModeCommand.ExecuteAsync(null); // any persist path goes through _settings
+        vm.SelectMovementCommand.Execute("relative"); // any persist path goes through _settings
 
         Assert.Same(reloaded, pushed);
         Assert.Null(vm.RefreshWarning);
@@ -85,7 +102,7 @@ public class TabletDetailViewModelTests
         await vm.RefreshCommand.ExecuteAsync(null);
         Assert.False(string.IsNullOrEmpty(vm.RefreshWarning));
 
-        await vm.FixOutputModeCommand.ExecuteAsync(null);
+        vm.SelectMovementCommand.Execute("relative");
         Assert.Same(original, pushed);
     }
 
@@ -107,10 +124,10 @@ public class TabletDetailViewModelTests
             applyAction: s => { pushed = s; return Task.FromResult(SettingsApplyOutcome.Live); });
 
         // A known monitor to pick (7 avoids any real display number the ctor may have pre-selected).
-        vm.Displays = new List<DisplayInfo> { new(7, "Main", 1920, 1080, 0, 0, true) };
+        vm.Mapping.Displays = new List<DisplayInfo> { new(7, "Main", 1920, 1080, 0, 0, true) };
         Assert.Null(pushed); // opening the page / setting displays didn't apply anything
 
-        vm.SelectedDisplayNumber = 7; // picking a display that isn't the current mapping
+        vm.Mapping.SelectedDisplayNumber = 7; // picking a display that isn't the current mapping
         Assert.Same(settings, pushed); // applied immediately, no separate Apply step
     }
 
@@ -120,7 +137,7 @@ public class TabletDetailViewModelTests
         var settings = SettingsWith("T");
         var vm = new TabletDetailViewModel(settings.Profiles.First(), settings); // read-only (no apply)
 
-        vm.SelectedDisplayNumber = 999; // nothing to apply through — must be a no-op, not a crash
+        vm.Mapping.SelectedDisplayNumber = 999; // nothing to apply through — must be a no-op, not a crash
     }
 
     // #607: display-pick applies are serialized + coalesced (latest wins). If picks race while one apply is
@@ -153,11 +170,11 @@ public class TabletDetailViewModelTests
             if (Interlocked.Increment(ref calls) == 1) await hold.Task; // keep the first apply in flight
             return SettingsApplyOutcome.Live;
         });
-        vm.Displays = displays;
+        vm.Mapping.Displays = displays;
 
-        vm.SelectedDisplayNumber = 5; // in flight — blocks on `hold`
-        vm.SelectedDisplayNumber = 6; // queued behind the gate
-        vm.SelectedDisplayNumber = 7; // queued — supersedes 6
+        vm.Mapping.SelectedDisplayNumber = 5; // in flight — blocks on `hold`
+        vm.Mapping.SelectedDisplayNumber = 6; // queued behind the gate
+        vm.Mapping.SelectedDisplayNumber = 7; // queued — supersedes 6
 
         hold.SetResult(); // release the in-flight apply; the gate drains
         for (int i = 0; i < 200 && Volatile.Read(ref calls) < 2; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
@@ -195,6 +212,7 @@ public class TabletDetailViewModelTests
             applyAction: _ => Task.FromResult(SettingsApplyOutcome.Live),
             isDetected: () => detected,
             onCalibrate: _ => Task.CompletedTask); // a host that can run calibration
+        MapToWholeDisplay(vm, settings.Profiles.First(), TwoDisplays[1]);
 
         Assert.False(vm.IsTabletDetected);
         Assert.False(vm.CanRunCalibration);
@@ -233,19 +251,46 @@ public class TabletDetailViewModelTests
         var vm = new TabletDetailViewModel(
             prof, settings, tabletDigitizer: null, deviceData: device, isDetected: () => true);
 
-        Assert.Null(vm.TabletArea); // nothing captured at construction and none available yet
+        Assert.Null(vm.Mapping.TabletArea); // nothing captured at construction and none available yet
 
         device.Digitizers["T"] = (100f, 60f); // specs arrive as the tablet finishes connecting
         device.RaiseDataLoaded();
 
-        Assert.NotNull(vm.TabletArea);
+        Assert.NotNull(vm.Mapping.TabletArea);
+    }
+
+    // The same late arrival, for a display pick: it maps the whole tablet. It used only the size known when the
+    // page was opened, so a page first opened with the tablet unplugged fitted the pick inside the current active
+    // area, and a tablet at half size stayed at half size.
+    [Fact]
+    public void PickingADisplay_FitsTheWholeTablet_WhenItsSizeArrivedAfterThePageOpened()
+    {
+        var settings = AbsoluteSettingsWith("T");
+        var prof = settings.Profiles.First();
+        prof.AbsoluteModeSettings = new AbsoluteModeSettings
+        {
+            Display = new AreaSettings(),
+            Tablet = new AreaSettings { Width = 80, Height = 45, X = 50, Y = 30 }, // half of what fits
+        };
+        var device = new FakeDeviceData();
+        var vm = new TabletDetailViewModel(prof, settings,
+            applyAction: _ => Task.FromResult(SettingsApplyOutcome.Live),
+            tabletDigitizer: null, deviceData: device, isDetected: () => true, displays: () => TwoDisplays);
+
+        device.Digitizers["T"] = (160f, 100f);
+        device.RaiseDataLoaded();
+        vm.Mapping.SelectedDisplayNumber = 3;
+
+        var area = prof.AbsoluteModeSettings.Tablet;
+        Assert.Equal((160f, 90f, 80f, 50f), (area.Width, area.Height, area.X, area.Y)); // 16:9, centred
+        Assert.Equal(100, vm.Mapping.ActiveAreaSizePercent);
     }
 
     // External-change reconciliation: when the daemon's settings change outside OTA and the user has no
     // unsaved edit here, the reload is adopted silently — no banner, and later persists push the new
     // settings object (so we don't clobber the external change with the stale one).
     [Fact]
-    public async Task ReconcileExternalChange_NoUnsavedEdit_AdoptsSilently()
+    public void ReconcileExternalChange_NoUnsavedEdit_AdoptsSilently()
     {
         var original = MappedSettings("T", 50);
         var reloaded = MappedSettings("T", 80); // an external editor widened the mapping
@@ -257,7 +302,7 @@ public class TabletDetailViewModelTests
 
         vm.ReconcileExternalChange(reloaded, reloaded.Profiles.First());
 
-        await vm.FixOutputModeCommand.ExecuteAsync(null);      // any persist path goes through _settings
+        vm.SelectMovementCommand.Execute("relative");      // any persist path goes through _settings
         Assert.Same(reloaded, pushed);                         // now persisting through the adopted settings
     }
 
@@ -278,6 +323,89 @@ public class TabletDetailViewModelTests
 
         vm.ReconcileExternalChange(sameValues, sameValues.Profiles.First());
 
+    }
+
+    // Calibration runs on the display the tablet is mapped to, whole, and the tab names it before you start.
+    [Fact]
+    public void MappedToOneDisplay_CalibratesOnIt_AndSaysWhich()
+    {
+        var settings = AbsoluteSettingsWith("T");
+        var profile = settings.Profiles.First();
+        var vm = new TabletDetailViewModel(profile, settings,
+            applyAction: _ => Task.FromResult(SettingsApplyOutcome.Live),
+            isDetected: () => true, onCalibrate: _ => Task.CompletedTask);
+
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        MapToWholeDisplay(vm, profile, TwoDisplays[1]);
+
+        Assert.Same(TwoDisplays[1], vm.CalibrationDisplay);
+        Assert.True(vm.CanRunCalibration);
+        Assert.False(vm.ShowMapToCalibrateHint);
+        Assert.Equal("Calibrates on Display 3 (Wacom DTH135), the display this tablet is mapped to.", vm.CalibrationDisplayText);
+        Assert.Contains(nameof(vm.CanRunCalibration), changed);
+        Assert.Contains(nameof(vm.ShowMapToCalibrateHint), changed);
+    }
+
+    // Mapped to part of a display, or across several (a pen display used as a pen tablet, or wherever the display
+    // toggle left it): nothing is wrong, but there is no one display to calibrate on. No Calibrate; a pointer to
+    // the mapping tab instead, and no vague "your tablet's mapped display".
+    [Fact]
+    public void NotMappedToOneDisplay_OffersTheMappingTab_NotCalibrate()
+    {
+        var settings = AbsoluteSettingsWith("T");
+        var profile = settings.Profiles.First();
+        var vm = new TabletDetailViewModel(profile, settings,
+            applyAction: _ => Task.FromResult(SettingsApplyOutcome.Live),
+            isDetected: () => true, onCalibrate: _ => Task.CompletedTask);
+        MapToWholeDisplay(vm, profile, TwoDisplays[0]);
+        profile.AbsoluteModeSettings!.Display.Y += 4;   // a few pixels off the whole display, as the MovInk was
+        vm.Mapping.Displays = [.. TwoDisplays];                 // the displays re-read
+
+        Assert.Null(vm.CalibrationDisplay);
+        Assert.False(vm.CanRunCalibration);
+        Assert.True(vm.ShowMapToCalibrateHint);
+        Assert.Equal("", vm.CalibrationDisplayText);
+
+        TabletDetailTab? opened = null;
+        vm.TabRequested += t => opened = t;
+        vm.OpenMappingTabCommand.Execute(null);
+        Assert.Equal(TabletDetailTab.DisplayMapping, opened);
+    }
+
+    // The empty rectangle in the drawing's place says the FIRST thing missing (#cal-ribbon): Absolute mode, then a
+    // connected tablet, then one whole display, then a calibration. Each step here fixes the one named and the next
+    // is said; the rectangle offers the mapping tab only when the mapping is what's missing.
+    [Fact]
+    public void TheEmptyRectangle_SaysTheFirstThingMissing()
+    {
+        var settings = AbsoluteSettingsWith("T");
+        var profile = settings.Profiles.First();
+        bool detected = false;
+        var vm = new TabletDetailViewModel(profile, settings,
+            applyAction: _ => Task.FromResult(SettingsApplyOutcome.Live),
+            isDetected: () => detected, onCalibrate: _ => Task.CompletedTask);
+
+        vm.IsAbsoluteOutputMode = false;
+        Assert.Equal("Not in Absolute mode", vm.CalibrationEmptyTitle);
+        Assert.False(vm.CanToggleCalibration);
+
+        vm.IsAbsoluteOutputMode = true;
+        Assert.Equal("Tablet not connected", vm.CalibrationEmptyTitle);
+
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        vm.IsTabletDetected = true;
+        Assert.Equal("No display to calibrate on", vm.CalibrationEmptyTitle);
+        Assert.True(vm.ShowCalibrationEmptyOpenMapping);
+        Assert.Contains(nameof(vm.CalibrationEmptyTitle), changed);
+
+        MapToWholeDisplay(vm, profile, TwoDisplays[1]);
+        Assert.Equal("Not calibrated", vm.CalibrationEmptyTitle);
+        Assert.False(vm.ShowCalibrationEmptyOpenMapping);
+        Assert.True(vm.ShowCalibrationEmpty);
+        Assert.False(vm.ShowCalibrationMappingNotice);
+        Assert.False(vm.ShowCalibrationConnectNotice);
     }
 
     // #177: detection alone isn't enough — a connected tablet in a non-Absolute mode still can't be
@@ -345,10 +473,9 @@ public class TabletDetailViewModelTests
         Assert.Equal(1, applies);                          // still just the one
     }
 
-    // The Movement dropdown reads the profile's mode and forwards only a real pick to the command, so the
-    // ComboBox echoing its own selection back (as it does on every reload) cannot re-apply.
+    // The basics tab's movement cards show the profile's mode; picking the one already lit changes nothing.
     [Fact]
-    public void SelectedMovement_ReflectsMode_AndOnlyAppliesOnARealPick()
+    public void TheMovementCards_ReflectTheMode_AndOnlyApplyOnARealPick()
     {
         var settings = AbsoluteSettingsWith("T");
         int applies = 0;
@@ -356,14 +483,17 @@ public class TabletDetailViewModelTests
             settings.Profiles.First(), settings,
             applyAction: _ => { applies++; return Task.FromResult(SettingsApplyOutcome.Live); });
 
-        Assert.Equal("absolute", vm.SelectedMovement.Key);
+        void Pick(ChoiceCardViewModel card) => card.Command.Execute(card.Key);
+        Assert.True(vm.NormalMovementCard.IsSelected);
+        Assert.False(vm.MouseLikeMovementCard.IsSelected);
 
-        vm.SelectedMovement = vm.MovementOptions[0];       // echo of the current value — no-op
+        Pick(vm.NormalMovementCard);                       // the lit one — no-op
         Assert.Equal(0, applies);
 
-        vm.SelectedMovement = vm.MovementOptions[1];       // a real pick: Relative
+        Pick(vm.MouseLikeMovementCard);                    // a real pick: Relative
         Assert.Equal(1, applies);
-        Assert.Equal("relative", vm.SelectedMovement.Key);
+        Assert.False(vm.NormalMovementCard.IsSelected);
+        Assert.True(vm.MouseLikeMovementCard.IsSelected);
     }
 
     // ── #140 output-mode generalisation — Windows regression gate (the #510 review's 0.3 acceptance) ──
@@ -391,6 +521,19 @@ public class TabletDetailViewModelTests
 
         Assert.True(vm.IsAbsoluteMode);   // Absolute Movement card is checked
         Assert.True(vm.CanCalibrate);     // calibration is available on an absolute mode
+    }
+
+    [Fact]
+    public void WindowsPenPointerMode_IsDetectedAsAbsolute_AndAPenMode()
+    {
+        // Its type name has no "Absolute" and no "WinInk", but it is an absolute pen-output mode.
+        var settings = SettingsWithMode("T", OtdHealth.PenOutput.PenPointerModePath);
+        var vm = new TabletDetailViewModel(settings.Profiles.First(), settings,
+            applyAction: _ => Task.FromResult(SettingsApplyOutcome.Live));
+
+        Assert.True(vm.IsAbsoluteMode);
+        Assert.True(vm.CanCalibrate);
+        Assert.False(vm.PressesLikeMouse);   // pressure and tilt reach apps
     }
 
     [Fact]
@@ -430,27 +573,23 @@ public class TabletDetailViewModelTests
         Assert.Equal(NativeAbsolute, settings.Profiles.First().OutputMode!.Path); // still native
     }
 
-    // "Fix output mode" is the explicit Windows-Ink remediation and must still force WinInk Absolute,
-    // even when the tablet is on a native absolute mode.
+    // Normal (Like a pen) pressing turns pen output back on. A tablet on no pen mode has no method of its own, so it gets the
+    // default, Windows Ink, whatever this PC supports (docs/design/per-tablet-pen-output.md).
     [Fact]
-    public async Task FixOutputMode_ForcesWinInkAbsolute_EvenFromNativeAbsolute()
+    public void PickingPressesNormally_OnANativeAbsoluteTablet_TurnsOnWindowsInk()
     {
-        // "Fix to Windows Ink" is a Windows-only remediation (CanFixOutputMode is IsWindows()-gated), so
-        // this scenario only applies on Windows — matching the SingleInstanceTests convention.
-        if (!OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsWindows()) return;   // the choice is Windows-only
 
         var settings = SettingsWithMode("T", NativeAbsolute);
         var vm = new TabletDetailViewModel(
             settings.Profiles.First(), settings,
             applyAction: _ => Task.FromResult(SettingsApplyOutcome.Live));
+        Assert.True(vm.PressLikeMouseCard.IsSelected);
 
-        Assert.True(vm.CanFixOutputMode);   // native (non-WinInk) on Windows → fixable
+        vm.SelectPressModeCommand.Execute("pen");
 
-        await vm.FixOutputModeCommand.ExecuteAsync(null);
-
-        Assert.Equal(
-            OtdHealth.WindowsPenOutput.DefaultAbsoluteModePath(OtdHealth.WindowsPenOutput.IsWindowsArm64),
-            settings.Profiles.First().OutputMode!.Path);
+        Assert.True(vm.PressNormallyCard.IsSelected);
+        Assert.Equal(OtdHealth.PenOutput.WinInkAbsoluteModePath, settings.Profiles.First().OutputMode!.Path);
     }
 
     [Fact]
@@ -947,5 +1086,50 @@ public class TabletDetailViewModelTests
         Assert.False(vm1.CanSwapPenButtons2And3);
         await vm1.SwapPenButtons1And2Command.ExecuteAsync(null);
         Assert.True(vm1.PenButtonRows[0].IsDefaultAction);
+    }
+
+    // Tablet › basics: each tablet picks its own method, and the pick keeps the movement direction.
+    [Fact]
+    public async Task PickingPenPointer_MovesAnAbsoluteWindowsInkTablet()
+    {
+        if (!OperatingSystem.IsWindows() || OpenTabletArtist.Services.PenOutputMethod.PenPointerSupported == false) return;
+
+        var settings = SettingsWithMode("T", OtdHealth.PenOutput.WinInkAbsoluteModePath);
+        var vm = new TabletDetailViewModel(settings.Profiles.First(), settings,
+            applyAction: _ => Task.FromResult(SettingsApplyOutcome.Live));
+        Assert.Equal(OtdHealth.PenOutputBackend.VMultiWindowsInk, vm.PenMethod);
+
+        await vm.SelectPenMethodCommand.ExecuteAsync("penpointer");
+
+        Assert.Equal(OtdHealth.PenOutput.PenPointerModePath, settings.Profiles.First().OutputMode!.Path);
+    }
+
+    [Fact]
+    public async Task PickingWindowsInk_TurnsPenModeOn_AndKeepsRelative()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        var settings = SettingsWithMode("T", "OpenTabletDriver.Desktop.Output.RelativeMode");
+        var vm = new TabletDetailViewModel(settings.Profiles.First(), settings,
+            applyAction: _ => Task.FromResult(SettingsApplyOutcome.Live));
+        Assert.Null(vm.PenMethod);
+
+        await vm.SelectPenMethodCommand.ExecuteAsync("winink");
+
+        Assert.Equal(OtdHealth.PenOutput.WinInkRelativeModePath, settings.Profiles.First().OutputMode!.Path);
+    }
+
+    [Fact]
+    public async Task PickingPenPointer_OnARelativeTablet_ChangesNothing()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        var settings = SettingsWithMode("T", OtdHealth.PenOutput.WinInkRelativeModePath);
+        var vm = new TabletDetailViewModel(settings.Profiles.First(), settings,
+            applyAction: _ => Task.FromResult(SettingsApplyOutcome.Live));
+
+        await vm.SelectPenMethodCommand.ExecuteAsync("penpointer");
+
+        Assert.Equal(OtdHealth.PenOutput.WinInkRelativeModePath, settings.Profiles.First().OutputMode!.Path);
     }
 }

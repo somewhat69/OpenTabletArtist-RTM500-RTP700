@@ -295,6 +295,41 @@ public class VMultiStatusTests
         Assert.False(page.ShowNotInstalledNote);
     }
 
+    /// <summary>Uninstalling takes pressure and tilt away from tablets on Windows Ink, so the question says so.</summary>
+    [Fact]
+    public async Task Page_Uninstall_WarnsWhatTabletsLose_AndDoesNothingOnNo()
+    {
+        var c = new Collections();
+        using var service = NewService(c);
+        var dialogs = new FakeDialogService { ConfirmResult = false };
+        using var page = new VMultiViewModel(dialogs, service);
+        c.Started[0].SetResult(Working());
+        await service.CurrentCollection.WaitAsync(Patience);
+
+        await page.UninstallVmultiCommand.ExecuteAsync(null);
+
+        Assert.Contains("pressure and tilt stop", dialogs.LastConfirmMessage);
+        Assert.False(page.VmultiInstalling);
+    }
+
+    [Fact]
+    public async Task Page_MarksAMissingDriver_AsAProblem()
+    {
+        var c = new Collections();
+        using var service = NewService(c);
+        using var page = NewPage(service);
+        Assert.False(page.VmultiProblem);           // not known yet
+
+        c.Started[0].SetResult(Missing());
+        await service.CurrentCollection.WaitAsync(Patience);
+        Assert.True(page.VmultiProblem);
+
+        var refresh = page.RefreshVmultiDetectionCommand.ExecuteAsync(null);
+        c.Started[1].SetResult(Working());
+        await refresh.WaitAsync(Patience);
+        Assert.False(page.VmultiProblem);
+    }
+
     [Fact]
     public async Task Page_UnreadableProbe_OffersNeitherAction()
     {
@@ -396,7 +431,7 @@ public class VMultiStatusTests
         public bool HasBundledDaemon() => false;
         public string? FindExe() => null;
         public bool IsRunning() => false;
-        public string? Launch(string? executablePath = null) => null;
+        public Task<string?> LaunchAsync(string? executablePath = null) => Task.FromResult<string?>(null);
         public bool Stop(int processId) => true;
         public void StopAll() { }
         public string? PathOf(int processId) => null;
@@ -411,7 +446,7 @@ public class VMultiStatusTests
         var c = new Collections();
         using var service = NewService(c);
         using var session = NewSession();
-        using var setup = new WindowsInkAutoSetup(session, service);
+        using var setup = new PenOutputAutoSetup(session, service);
 
         var gate = setup.VMultiIsFunctionalAsync();
         Assert.False(gate.IsCompleted);                          // would be false-and-skipped if it read too early
@@ -428,7 +463,7 @@ public class VMultiStatusTests
         var c = new Collections();
         using var service = NewService(c);
         using var session = NewSession();
-        using var setup = new WindowsInkAutoSetup(session, service);
+        using var setup = new PenOutputAutoSetup(session, service);
 
         c.Started[0].SetResult(notInstalled ? Missing()
             : Report(true, Details("Installed & enabled (1 devices)", Hid(false, false, 0), Node())));

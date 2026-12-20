@@ -17,8 +17,17 @@ public static class AppSettings
     private static readonly string SettingsPath =
         Path.Combine(AppPaths.LocalAppData, "settings.json");
 
-    private static readonly object Gate = new();
     private static JObject? _cache;
+
+    /// <summary>
+    /// Serializes every read and write of the in-memory settings and of the file. The cache is one shared
+    /// <see cref="JObject"/>, which is not safe to change on one thread while another serializes it, and two
+    /// writes at once race each other's swap in <c>AtomicFile</c>. Either way a write could fail and be
+    /// dropped without anyone hearing about it. The Windows test run hit exactly that on 18 Nov 2026, when a
+    /// test's first write left no settings file behind. Internal so a test can hold it across a write and
+    /// the read that checks it.
+    /// </summary>
+    internal static readonly object Gate = new();
 
     /// <summary>How the settings file loaded on startup (#21). <see cref="SettingsLoadStatus.Ok"/> normally;
     /// otherwise the file was unreadable and either preserved to a backup (recoverable) or, worse, couldn't
@@ -90,14 +99,14 @@ public static class AppSettings
     /// </summary>
     public static IReadOnlyList<string> Keys(string prefix)
     {
+        var keys = new List<string>();
         lock (Gate)
         {
-            var keys = new List<string>();
             foreach (var p in Load().Properties())
                 if (p.Name.StartsWith(prefix, StringComparison.Ordinal))
                     keys.Add(p.Name);
-            return keys;
         }
+        return keys;
     }
 
     /// <summary>

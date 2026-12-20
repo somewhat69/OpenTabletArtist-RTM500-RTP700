@@ -35,6 +35,19 @@ public static class AbsolutePositionMapper
         return res;
     }
 
+    /// <summary>The top-left of the output area in OTD's virtual-desktop space: 0-based from the top-left of all
+    /// connected displays, the space <see cref="MapToDesktop"/> answers in. For a whole-display mapping it is
+    /// where that display starts in OTD's space, which is not its screen position whenever a display sits left
+    /// of or above the primary. Every calibration path turns OTD coordinates into display-relative ones with
+    /// this, never with the display's screen position (#140, #1098).</summary>
+    public static System.Numerics.Vector2 OutputOrigin(MappingArea output) =>
+        new(output.CenterX - output.Width / 2, output.CenterY - output.Height / 2);
+
+    /// <summary>How many millimetres of the tablet's surface one output pixel covers, across and down the screen:
+    /// the input area's size over the output's. Lengths only, so a rotated mapping gives the same answer.</summary>
+    public static (float X, float Y) MmPerPixel(MappingArea input, MappingArea output) =>
+        output.Width > 0 && output.Height > 0 ? (input.Width / output.Width, input.Height / output.Height) : (0, 0);
+
     /// <summary>Map a raw tablet point to a virtual-desktop pixel. Returns null when the inputs are
     /// degenerate, or when <paramref name="areaLimiting"/> is on and the point falls outside the
     /// output rect (matching OTD, where limiting drops the report). Clamps to the output rect when

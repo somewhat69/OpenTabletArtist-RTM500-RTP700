@@ -16,7 +16,7 @@ using OpenTabletArtist.Views;
 namespace OpenTabletArtist.UiTests;
 
 /// <summary>
-/// The pen button card (#1015) as it is drawn: a numbered header, the three choices always in view as one
+/// The pen button card (#1015) as it is drawn: its name, the three choices always in view as one
 /// segmented bar with the saved one lit, and a detail area that says what the choice means. A mouse click under
 /// Windows Ink shows a warning with a one-click fix, nothing is rewritten by showing it, and a choice that is
 /// backed out of leaves the bar as it was.
@@ -35,7 +35,7 @@ public class PenButtonCardTests
         PluginSettingStore? store, bool ink = true, int index = 1, bool canEdit = true)
     {
         var spy = new Spy();
-        var row = new PenButtonRowViewModel(index, store, ink, canEdit,
+        var row = new PenButtonRowViewModel(index, store, ink ? OtdHealth.PenOutputBackend.VMultiWindowsInk : null, canEdit,
             applyAsync: (_, s) => { spy.Applied++; spy.Last = s; return Task.CompletedTask; },
             editShortcut: (_, _, _) => { spy.EditorOpened++; return Task.FromResult(spy.EditorResult); });
         var card = new PenButtonCard { DataContext = row, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top };
@@ -82,9 +82,8 @@ public class PenButtonCardTests
     {
         var (window, card, _, _) = Show(null, index: 2);
 
-        Assert.True(Shown(card, "BUTTON 2"));
-        Assert.True(Shown(card, "2"));                          // the number on the pen diagram
-        Assert.True(Shown(card, "middle"));                     // button 2 of a pen's three
+        Assert.True(Shown(card, "button 2"));                   // the number drawn on the pen
+        Assert.True(ShownContaining(card, "In the middle."));   // button 2 of a pen's three
         window.Close();
     }
 
@@ -114,7 +113,7 @@ public class PenButtonCardTests
         var (window, card, _, _) = Show(null);
 
         Assert.False(Shown(card, "Does nothing"), "the lit segment already says Disabled (#1046)");
-        Assert.True(Shown(card, "The button is ignored."));
+        Assert.True(ShownContaining(card, "The button is ignored."));
         Assert.Equal(new[] { "Disabled" }, Lit(card));
         window.Close();
     }
@@ -139,8 +138,8 @@ public class PenButtonCardTests
     {
         var (window, card, _, _) = Show(PenButtonBinding.MakeDefault(1));
 
-        Assert.False(Shown(card, "The button is ignored."));
-        Assert.False(Shown(card, "Held while you hold the button."));
+        Assert.False(ShownContaining(card, "The button is ignored."));
+        Assert.False(ShownContaining(card, "Held while you hold the button."));
         Assert.True(ButtonNamed(card, "Change…") is not { IsEffectivelyVisible: true });
         window.Close();
     }
@@ -227,7 +226,7 @@ public class PenButtonCardTests
         Assert.Equal(1, spy.Applied);
         Assert.Null(spy.Last);
         Assert.False(Shown(card, "Does nothing"), "the lit segment already says Disabled (#1046)");
-        Assert.True(Shown(card, "The button is ignored."));
+        Assert.True(ShownContaining(card, "The button is ignored."));
         Assert.Equal(new[] { "Disabled" }, Lit(card));
         window.Close();
     }
@@ -240,7 +239,7 @@ public class PenButtonCardTests
         Click(window, Segments(card)["Default action"]);
 
         Assert.Equal(1, spy.Applied);
-        Assert.Equal(PenButtonAction.Default, PenButtonBinding.Classify(spy.Last, 1, outputIsWindowsInk: true));
+        Assert.Equal(PenButtonAction.Default, PenButtonBinding.Classify(spy.Last, 1, onPenOutput: true));
         Assert.Equal(new[] { "Default action" }, Lit(card));
         window.Close();
     }
@@ -302,21 +301,6 @@ public class PenButtonCardTests
         window.Close();
     }
 
-    // ── Hint ───────────────────────────────────────────────────────
-
-    [AvaloniaFact]
-    public void TheSharedBarrelHint_ShowsWhenSet()
-    {
-        var (window, card, row, _) = Show(PenButtonBinding.MakeDefault(1));
-        Assert.DoesNotContain(Texts(card), t => t.Text?.Contains("same thing") == true && t.IsEffectivelyVisible);
-
-        row.SharedBarrelHint = "Does the same thing as button 2 in Windows Ink mode.";
-        Dispatcher.UIThread.RunJobs();
-
-        Assert.Contains(Texts(card), t => t.Text?.Contains("same thing") == true && t.IsEffectivelyVisible);
-        window.Close();
-    }
-
     // ── Titles (#1046) ─────────────────────────────────────────────
 
     /// <summary>The title stays where it says something the lit segment does not: a button set somewhere else
@@ -338,29 +322,4 @@ public class PenButtonCardTests
         Assert.True(Shown(card, "Right click"));
         window.Close();
     }
-
-    // ── Buttons that do the same thing (#1045) ─────────────────────
-
-    /// <summary>The number takes the shared colour and a tag says which buttons it matches, so the likeness is
-    /// not something to work out from a sentence. Without it the number is the accent and there is no tag.</summary>
-    [AvaloniaFact]
-    public void AButtonThatSharesItsAction_WearsTheSharedColour_AndSaysWhoItMatches()
-    {
-        var (window, card, row, _) = Show(PenButtonBinding.MakeDefault(1));
-        var shared = Color.Parse("#0F766E");
-
-        Assert.False(Shown(card, "same as 2"));
-        var before = NumberColor(card);
-        Assert.NotEqual(shared, before);
-
-        row.SameAsLabel = "same as 2";
-        Dispatcher.UIThread.RunJobs();
-
-        Assert.True(Shown(card, "same as 2"));
-        Assert.Equal(shared, NumberColor(card));
-        window.Close();
-    }
-
-    private static Color NumberColor(Control card) =>
-        ((ISolidColorBrush)card.GetVisualDescendants().OfType<Ellipse>().Single(e => e.IsEffectivelyVisible).Fill!).Color;
 }

@@ -43,17 +43,19 @@ public class ScribbleLinkAndSliderDefaultsTests
         return (vm, data, opened);
     }
 
-    /// <summary>The link goes to the pressure tab of the tablet the page is following.</summary>
+    /// <summary>Each link goes to its own tab, of the tablet the page is following.</summary>
     [Fact]
-    public void TheLink_OpensThePressureTab_OfTheDetectedTablet()
+    public void TheLinks_OpenThePressureAndSmoothingTabs_OfTheDetectedTablet()
     {
         var (vm, _, opened) = Scribble(true, Item("Wacom PTK-670", true));
         using var _ = vm;
 
         Assert.True(vm.OpenPressureCommand.CanExecute(null));
         vm.OpenPressureCommand.Execute(null);
+        Assert.True(vm.OpenSmoothingCommand.CanExecute(null));
+        vm.OpenSmoothingCommand.Execute(null);
 
-        Assert.Equal([("Wacom PTK-670", TabletDetailTab.PenDynamics)], opened);
+        Assert.Equal([("Wacom PTK-670", TabletDetailTab.PenPressure), ("Wacom PTK-670", TabletDetailTab.PenSmoothing)], opened);
     }
 
     /// <summary>With two tablets plugged in, it is the one this page is on, which follows the active tablet.</summary>
@@ -94,11 +96,13 @@ public class ScribbleLinkAndSliderDefaultsTests
         using var _ = vm;
         var changes = 0;
         vm.OpenPressureCommand.CanExecuteChanged += (_, _) => changes++;
+        var smoothing = 0;
+        vm.OpenSmoothingCommand.CanExecuteChanged += (_, _) => smoothing++;
 
         data.Profiles = [Item("Wacom PTK-670", true)];
         data.RaiseDataLoaded();
 
-        Assert.True(changes > 0, "the command did not say its availability changed");
+        Assert.True(changes > 0 && smoothing > 0, "a command did not say its availability changed");
         Assert.True(vm.OpenPressureCommand.CanExecute(null));
         Assert.Empty(opened);
     }
@@ -122,10 +126,10 @@ public class ScribbleLinkAndSliderDefaultsTests
     {
         var vm = Detail();
 
-        Assert.Equal(0, vm.SoftnessDefault);
-        Assert.Equal(0, vm.DeadzoneDefault);
-        Assert.Equal(0, vm.PressureSmoothingDefault);
-        Assert.Equal(0, vm.PositionSmoothingDefault);
+        Assert.Equal(0, vm.Dynamics.SoftnessDefault);
+        Assert.Equal(0, vm.Dynamics.DeadzoneDefault);
+        Assert.Equal(0, vm.Dynamics.PressureSmoothingDefault);
+        Assert.Equal(0, vm.Dynamics.PositionSmoothingDefault);
         Assert.True(PenDynamicsSettings.Default.IsNoOp);
     }
 
@@ -134,8 +138,8 @@ public class ScribbleLinkAndSliderDefaultsTests
     [Fact]
     public void TheHoverLimit_ResetsToOtasOwnRecommendation()
     {
-        Assert.Equal(TabletDetailViewModel.DefaultMaxHoverDistance, Detail().MaxHoverDistanceDefault);
-        Assert.Equal(127, Detail().MaxHoverDistanceDefault);
+        Assert.Equal(HoverLimitEditor.DefaultMaxHoverDistance, Detail().HoverLimit.MaxHoverDistanceDefault);
+        Assert.Equal(127, Detail().HoverLimit.MaxHoverDistanceDefault);
     }
 
     /// <summary>A default outside its slider would be clamped and written back. Every default sits inside the range
@@ -145,17 +149,18 @@ public class ScribbleLinkAndSliderDefaultsTests
     {
         var vm = Detail();
 
-        Assert.InRange(vm.SoftnessDefault, -PressureCurveSettings.MaxSoftness, PressureCurveSettings.MaxSoftness);
-        Assert.InRange(vm.DeadzoneDefault, 0, 1);
-        Assert.InRange(vm.PressureSmoothingDefault, 0, vm.PressureSmoothingMax);
-        Assert.InRange(vm.PositionSmoothingDefault, 0, vm.PositionSmoothingMax);
-        Assert.InRange(vm.MaxHoverDistanceDefault, 1, vm.HoverDistanceMax);
+        Assert.InRange(vm.Dynamics.SoftnessDefault, -PressureCurveSettings.MaxSoftness, PressureCurveSettings.MaxSoftness);
+        Assert.InRange(vm.Dynamics.DeadzoneDefault, 0, 1);
+        Assert.InRange(vm.Dynamics.PressureSmoothingDefault, 0, vm.Dynamics.PressureSmoothingMax);
+        Assert.InRange(vm.Dynamics.PositionSmoothingDefault, 0, vm.Dynamics.PositionSmoothingMax);
+        Assert.InRange(vm.HoverLimit.MaxHoverDistanceDefault, 1, vm.HoverLimit.HoverDistanceMax);
     }
 
     private static TabletDetailViewModel Detail()
     {
         var profile = new Profile { Tablet = "Test Tablet", OutputMode = TestOtd.Output() };
         var settings = new Settings { Profiles = new ProfileCollection { profile } };
-        return new TabletDetailViewModel(profile, settings, applyAction: _ => Task.FromResult(SettingsApplyOutcome.Live));
+        return new TabletDetailViewModel(profile, settings, applyAction: _ => Task.FromResult(SettingsApplyOutcome.Live),
+            displays: () => []);
     }
 }

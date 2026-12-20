@@ -67,6 +67,33 @@ public static class PenArtwork
     /// <summary>The pen's largest half-thickness as a share of its length, so a caller can leave room for it.</summary>
     public const double MaxHalfWidthPerLength = (2536.306 - CenterX) / DrawingLength;
 
+    /// <summary>One end of the pen lying down: where it starts and ends along the pen, measured from the tip's end,
+    /// and its largest half-thickness, all at the pen's drawn <c>length</c>.</summary>
+    public readonly record struct EndSpan(double From, double To, double HalfWidth)
+    {
+        public double Middle => (From + To) / 2;
+    }
+
+    // The nib: where its seam with the cone is, and its side.
+    private const double NibSeamY = 4521.634, NibSideX = 2356.144;
+    // The eraser: its dome down to its seam, and its widest point, just above the seam.
+    private const double EraserSeamY = 391.864, EraserWidestX = 2428.795;
+
+    /// <summary>The nib alone, the part that touches the tablet, not the cone that holds it. It is small (about 8 by 5
+    /// at the size the app draws the pen), so mark it with a solid colour: a tint that size doesn't show.</summary>
+    public static EndSpan Nib(double length)
+    {
+        double s = length / DrawingLength;
+        return new EndSpan(0, (TipY - NibSeamY) * s, (NibSideX - CenterX) * s);
+    }
+
+    /// <summary>The eraser: from its seam to the end of its dome.</summary>
+    public static EndSpan Eraser(double length)
+    {
+        double s = length / DrawingLength;
+        return new EndSpan((TipY - EraserSeamY) * s, length, (EraserWidestX - CenterX) * s);
+    }
+
     /// <summary>
     /// Draws the closed outline lying down: the tip's end at <paramref name="left"/>, the eraser's end
     /// <paramref name="length"/> further on, the centre line at <paramref name="centerY"/>.

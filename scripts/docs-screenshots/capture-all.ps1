@@ -13,7 +13,7 @@
   Where the PNGs go, one per page, named by slug (home, pen-pressure, settings-presets, ...).
 
 .PARAMETER DocsRepo
-  Optional. Path to the OpenTabletArtistDocs checkout. Each capture is also copied over the asset it
+  Optional. Path to the opentabletartist folder of a DrawingTabletDocs checkout. Each capture is also copied over the asset it
   replaces there, per docs-image-map.json.
 
 .PARAMETER Only
@@ -24,7 +24,7 @@
   otherwise `python`.
 
 .EXAMPLE
-  .\capture-all.ps1 -OutDir $env:TEMP\ota-shots -DocsRepo C:\Users\me\Documents\GitHub\OpenTabletArtistDocs
+  .\capture-all.ps1 -OutDir $env:TEMP\ota-shots -DocsRepo C:\Users\me\Documents\GitHub\DrawingTabletDocs\opentabletartist
 #>
 [CmdletBinding()]
 param(
@@ -85,26 +85,29 @@ function Click-Radio([string]$name) {
 $targets = @(
     @('home',               'home',     $null),
     @('health',             'Health*',  $null),
-    @('tablet-about',       'tablet',   'about'),
-    @('tablet-mapping',     'tablet',   'mapping'),
-    @('tablet-calibration', 'tablet',   'calibration'),
-    @('tablet-buttons',     'tablet',   'buttons'),
-    @('tablet-wheels',      'tablet',   'wheels'),
-    @('pen-basics',         'pen',      'basics'),
-    @('pen-pressure',       'pen',      'pressure'),
-    @('pen-tilt',           'pen',      'tilt'),
-    @('pen-buttons',        'pen',      'buttons'),
-    @('scribble',           'scribble', $null),
-    @('settings-presets',   'settings', 'presets'),
-    @('settings-hotkeys',   'settings', 'hotkeys'),
-    @('settings-theme',     'settings', 'theme'),
-    @('settings-system',    'settings', 'system'),
-    @('settings-drivers',   'settings', 'drivers'),
-    @('advanced-daemon',    'advanced', 'daemon'),
-    @('advanced-console',   'advanced', 'console'),
-    @('advanced-configs',   'advanced', 'configs'),
-    @('advanced-filters',   'advanced', 'filters'),
-    @('advanced-plugins',   'advanced', 'plugins')
+    @('tablet-basics',         'tablet',   'basics'),
+    @('tablet-mapping',        'tablet',   'mapping'),
+    @('tablet-display-toggle', 'tablet',   'display toggle'),
+    @('tablet-calibration',    'tablet',   'calibration'),
+    @('tablet-buttons',        'tablet',   'buttons'),
+    @('tablet-wheels',         'tablet',   'wheels'),
+    @('pen-ends',              'pen',      'tip & eraser'),
+    @('pen-buttons',           'pen',      'buttons'),
+    @('pen-pressure',          'pen',      'pressure'),
+    @('pen-smoothing',         'pen',      'smoothing'),
+    @('pen-orientation',       'pen',      'orientation'),
+    @('scribble',              'scribble', $null),
+    @('presets',               'presets',  $null),
+    @('driver-daemon',         'driver',   'daemon'),
+    @('driver-plugins',        'driver',   'plugins'),
+    @('driver-vmulti',         'driver',   'vmulti'),
+    @('driver-conflicts',      'driver',   'conflicts'),
+    @('driver-configs',        'driver',   'configs'),
+    @('driver-console',        'driver',   'console'),
+    @('app-theme',             'app',      'theme'),
+    @('app-units',             'app',      'units'),
+    @('app-hotkeys',           'app',      'hotkeys'),
+    @('app-startup',           'app',      'startup')
 )
 
 # Lay the window out first: resizing reflows every page.

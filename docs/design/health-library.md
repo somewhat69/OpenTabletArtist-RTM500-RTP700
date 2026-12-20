@@ -15,7 +15,8 @@ session observations and policy. Its `Domain.Health.HealthEvaluator` presents sh
 tray availability, and developer-induced warnings. OTA owns text, card grouping, navigation,
 buttons, event subscriptions, observable collections, and every fix.
 
-The health library owns diagnostic decisions and severity for Windows Ink/VMulti, manufacturer-driver
+The health library owns diagnostic decisions and severity for the Windows pen output methods (Windows Pen
+Pointer, or VMulti + Windows Ink), manufacturer-driver
 conflicts, elevation, daemon provenance/version/permission observations, tablet pen/mapping/dynamics/config
 facts, and Linux prerequisites. Its version comparison is also used by OTA's existing binary-version reader.
 
@@ -45,7 +46,8 @@ Console.WriteLine(JsonSerializer.Serialize(findings, options));
 ```
 
 This yields `vmulti.notInstalled` (Broken) and `tablet.pressureDisabled` (Recommendation, subject
-`Tablet A`). A caller can inspect `Code`, `Severity`, `TabletId`, `TabletName`, and typed `Evidence`
+`Tablet A`). The snapshot names no pen output preference or capability, so it resolves to
+VMulti + Windows Ink, as every snapshot did before Windows Pen Pointer. A caller can inspect `Code`, `Severity`, `TabletId`, `TabletName`, and typed `Evidence`
 without parsing prose. `TabletHealthSnapshot.Id` is an optional consumer-assigned identity; the display
 name is used when it is omitted. Effective identities must be nonblank and ordinally unique, including
 undetected tablets. Evaluation rejects an ambiguous snapshot rather than silently merging subjects.
@@ -70,11 +72,37 @@ opt-out and disabled tip/pressure/tilt into `tablet.penBehavior:<name>`, preserv
 The library's `process.elevated` becomes OTA's existing `app.elevated`; the two distinct HID permission
 codes share OTA's existing `linux.hidAccess` card ID. These presentation IDs are not the library codes.
 
+## Pen output (Windows)
+
+There is no PC-wide method: each tablet's output mode says which it uses
+(design: [per-tablet-pen-output.md](per-tablet-pen-output.md)). Both stacks are checked on every Windows PC,
+more severely when a detected tablet relies on one:
+
+| Code | Severity | When |
+| --- | --- | --- |
+| `winink.notInstalled` | Broken if a detected tablet is on Windows Ink, else Recommendation | `WinInkInstalled` is false |
+| `winink.versionMismatch` | Misconfigured if a tablet is on Windows Ink, else Recommendation | plugin installed, `WinInkVersionMismatch` |
+| `vmulti.notInstalled` | Broken if a tablet is on Windows Ink, else **Misconfigured** | `VMultiInstalled` is false. Never optional: VMulti is the proven fallback. |
+| `windows.penPointerUnsupported` | Information | `PenPointerSupported` is false; evidence carries `WindowsVersion`. The Pen Pointer plugin checks are skipped. |
+| `penpointer.notInstalled` | Broken if a tablet is on Windows Pen Pointer, else Recommendation | `PenPointerInstalled` is false |
+| `penpointer.versionMismatch` | Misconfigured if a tablet is on Pen Pointer, else Recommendation | plugin installed, `PenPointerVersionMismatch` |
+| `penpointer.failed` | Broken | `PenPointerFailed` and a tablet is on Pen Pointer; evidence carries `WindowsVersion` |
+| `tablet.noPenMode` | Misconfigured | a detected tablet on neither method, not opted out |
+| `tablet.penPointerUnavailable` | Broken | a detected tablet on Pen Pointer while `PenPointerSupported` is false |
+| `tablet.winInkOff` | Recommendation | a detected tablet deliberately opted out of pen output |
+
+An unknown `PenPointerSupported` (null) raises nothing about support.
+
+Retired codes: `vmulti.notNeeded`, `tablet.notWinInk`, `tablet.notPenPointer` and `tablet.legacyInk` judged a
+tablet against a PC-wide method. `HealthSnapshot.PenOutputPreference` and `HealthPolicy.PenOutputPreference`
+are gone with it.
+
 ## Evidence and policy limits
 
 - Evaluation analyzes supplied observations. **No findings does not certify that a machine is healthy
-  or that collection completed.** Defaults mean no problem was reported. `WinInkInstalled` and
-  `VMultiInstalled` are nullable so an unknown installation is not reported as absent. Other flags
+  or that collection completed.** Defaults mean no problem was reported. `WinInkInstalled`,
+  `PenPointerInstalled` and `VMultiInstalled` are nullable so an unknown installation is not reported
+  as absent. Other flags
   retain the current catalog's observation semantics; complete probe-status modeling is #966.
 - `Platform` refers to the machine being analyzed, independent of the evaluator's host. Windows stack
   checks require Windows; Linux prerequisite proxies require Linux and no detected tablet. macOS

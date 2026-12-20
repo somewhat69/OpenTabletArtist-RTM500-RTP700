@@ -113,12 +113,23 @@ public partial class PresetsViewModel : ObservableObject, IDisposable
         _profileSwitch = profileSwitch;
         _deviceData.DataLoaded += OnDataLoaded;
         _profileSwitch.Switched += OnSwitched;
+        _profileSwitch.SwitchedToDefaults += OnSwitchedToDefaults;
+    }
+
+    /// <summary>The built-in default settings are what was loaded most recently.</summary>
+    [ObservableProperty] private bool _defaultsLastLoaded;
+
+    private void OnSwitchedToDefaults()
+    {
+        OnSwitched(null);
+        DefaultsLastLoaded = true;
     }
 
     // Raised for a load from this page, the tray or a hotkey alike, so the badge is right whichever was used.
     private void OnSwitched(string? name)
     {
         _lastLoaded = name;
+        DefaultsLastLoaded = false;
         Presets = Arrange(Presets);
     }
 
@@ -130,11 +141,20 @@ public partial class PresetsViewModel : ObservableObject, IDisposable
         {
             IsLastLoaded = string.Equals(p.Name, _lastLoaded, StringComparison.OrdinalIgnoreCase),
             AutoSwitchApps = _autoSwitch is null ? "" : AppAutoSwitchRules.FormatDisplay(_autoSwitch.AppsFor(p.Name)),
+            Hotkey = _hotkeys.GetChord(p.Name)?.Display ?? "",
         });
         return SortByName
             ? marked.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList()
             : marked.OrderByDescending(p => p.LastModified, StringComparer.Ordinal).ToList();
     }
+
+    /// <summary>Opens the hotkeys tab, where a preset's shortcut is set. Wired by the shell.</summary>
+    public Action? OpenHotkeysPage { get; set; }
+
+    [RelayCommand] private void OpenHotkeys() => OpenHotkeysPage?.Invoke();
+
+    /// <summary>Read the presets' shortcuts again: they are set on another page.</summary>
+    public void RefreshHotkeys() => Presets = Arrange(Presets);
 
     private void OnDataLoaded()
     {
@@ -221,6 +241,9 @@ public partial class PresetsViewModel : ObservableObject, IDisposable
 
     [RelayCommand]
     private async Task LoadPreset(string name) => await _profileSwitch.SwitchToAsync(name);
+
+    [RelayCommand]
+    private async Task LoadDefaults() => await _profileSwitch.SwitchToDefaultsAsync();
 
     [RelayCommand]
     private async Task UpdatePreset(string name)
@@ -347,5 +370,6 @@ public partial class PresetsViewModel : ObservableObject, IDisposable
     {
         _deviceData.DataLoaded -= OnDataLoaded;
         _profileSwitch.Switched -= OnSwitched;
+        _profileSwitch.SwitchedToDefaults -= OnSwitchedToDefaults;
     }
 }

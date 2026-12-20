@@ -26,19 +26,14 @@
     <!-- One colour for each of the pen's angles, the same in the 3D picture on Pen › orientation and in the chart
          under it, so an arc can be matched to its number. They are not the accent: in the Custom skin that is the
          user's choice and could land on one of the others. Blue, orange and fuchsia stay apart under red-green colour
-         blindness; under the rare blue-yellow kind, orange and fuchsia are close on a light page. Azimuth and
-         altitude have a shade each for light and dark pages, in those dictionaries; the skins inherit them. -->
+         blindness; under the rare blue-yellow kind, orange and fuchsia are close on a light page. Azimuth and altitude have a shade each for light and dark
+         pages, in those dictionaries; the skins inherit them. -->
     <SolidColorBrush x:Key="PenRotationBrush" Color="#E0218A" />
+
     <!-- Neutral grey for "inactive / not applicable" states (e.g. the tablet page's not-detected status
          chip). Mid-grey so white chip text keeps AA contrast on every theme. -->
     <Color x:Key="Neutral">#6B7280</Color>
     <Color x:Key="TextInverse">#FFFFFF</Color>
-
-    <!-- The colour of buttons that do the same thing (#1045): a number badge on the buttons tab and on the pen
-         picture takes it, in place of the accent, for every button in the group. Deliberately not a status colour,
-         since nothing is wrong. Dark enough that the white number on it clears AA on every theme. -->
-    <Color x:Key="PenShared">#0F766E</Color>
-    <SolidColorBrush x:Key="PenSharedBrush" Color="{StaticResource PenShared}" />
 
     <SolidColorBrush x:Key="SuccessBrush" Color="{StaticResource Success}" />
     <SolidColorBrush x:Key="SuccessMutedBrush" Color="{StaticResource SuccessMuted}" />
@@ -50,6 +45,14 @@
     <SolidColorBrush x:Key="InfoMutedBrush" Color="{StaticResource InfoMuted}" />
     <SolidColorBrush x:Key="NeutralBrush" Color="{StaticResource Neutral}" />
     <SolidColorBrush x:Key="TextInverseBrush" Color="{StaticResource TextInverse}" />
+
+    <!-- The health count beside HEALTH: a solid box with white on it, one color for each tier. Darker than the status
+         colors above, which are too light for white text (amber has 2.1:1). White on each of these is at least 4.5:1,
+         and each stands out from the title bar, the pink one included, by at least 3:1. -->
+    <SolidColorBrush x:Key="BadgeInformationBrush" Color="#646A7A" />
+    <SolidColorBrush x:Key="BadgeRecommendationBrush" Color="#2563EB" />
+    <SolidColorBrush x:Key="BadgeMisconfiguredBrush" Color="#C84C00" />
+    <SolidColorBrush x:Key="BadgeBrokenBrush" Color="#C81E1E" />
 
     <!-- Custom-skin background image, layered over the base color at a user-chosen opacity so a less-opaque
          image lets the base color show through. Transparent by default (a no-op for every theme); the
