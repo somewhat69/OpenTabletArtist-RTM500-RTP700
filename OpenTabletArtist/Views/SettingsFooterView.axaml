@@ -16,22 +16,27 @@
              which fills. The class is toggled from HasUnsavedChanges on the button below. The tooltip and name
              live here, not on the button, because a value set directly on the button would beat these style
              setters. -->
-        <Style Selector="c|IconButton.foot, Button.otd">
+        <Style Selector="Button.foot, Button.otd">
             <Setter Property="Background" Value="{DynamicResource AccentMutedBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Height" Value="26" />
         </Style>
-        <Style Selector="c|IconButton.foot:pointerover, Button.otd:pointerover">
+        <Style Selector="Button.foot:pointerover, Button.otd:pointerover">
             <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource TextInverseBrush}" />
         </Style>
-        <Style Selector="c|IconButton.save">
+        <Style Selector="Button.foot:disabled">
+            <Setter Property="Opacity" Value="0.4" />
+        </Style>
+        <Style Selector="Button.save">
             <Setter Property="ToolTip.Tip"
                     Value="Save: write the settings you are using now to the OTD daemon’s settings file, so they last after it restarts (Ctrl+S). It saves all your tablets." />
             <Setter Property="AutomationProperties.Name" Value="Save" />
         </Style>
-        <Style Selector="c|IconButton.save.unsaved">
+        <Style Selector="Button.save.unsaved">
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
             <Setter Property="ToolTip.Tip"
                     Value="You have unsaved changes. They are working now, but will be lost when the OTD daemon restarts. Save writes them to its settings file (Ctrl+S). It saves all your tablets." />
@@ -62,11 +67,6 @@
             <Setter Property="Background" Value="{DynamicResource ErrorMutedBrush}" />
         </Style>
 
-        <Style Selector="Button.otd">
-            <Setter Property="Padding" Value="12,0" />
-            <Setter Property="Height" Value="26" />
-        </Style>
-        <!-- As tall as OTD, with an icon the size of its icon: three tinted boxes side by side have to match. -->
         <Style Selector="c|IconButton">
             <Setter Property="Height" Value="26" />
             <Setter Property="IconSize" Value="15" />
@@ -177,15 +177,20 @@
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
                         IsVisible="{Binding Footer.ShowSaveAndRevert}"
                         IsEnabled="{Binding !SettingsSession.SettingsBusy}">
-                <c:IconButton x:Name="SaveButton" Icon="{StaticResource IconContentSave}"
-                              Command="{Binding SaveSettingsCommand}"
-                              Classes="foot save" Classes.unsaved="{Binding SettingsSession.HasUnsavedChanges}"
-                              IsEnabled="{Binding SettingsSession.CanEditSettings}" />
-                <c:IconButton x:Name="RevertButton" Icon="{StaticResource IconUndo}" Classes="foot"
-                              Command="{Binding RevertSettingsCommand}"
-                              IsEnabled="{Binding SettingsSession.CanEditSettings}"
-                              ToolTip.Tip="Revert to saved: put the OTD daemon back to the settings in its settings file, undoing every change since you last saved."
-                              AutomationProperties.Name="Revert to saved" />
+                <Button x:Name="SaveButton" Content="Save"
+                        c:ButtonIcon.Data="{StaticResource IconContentSave}"
+                        Theme="{StaticResource AccentButton}" VerticalAlignment="Center"
+                        Command="{Binding SaveSettingsCommand}"
+                        Classes="foot save" Classes.unsaved="{Binding SettingsSession.HasUnsavedChanges}"
+                        IsEnabled="{Binding SettingsSession.CanEditSettings}" />
+                <Button x:Name="RevertButton" Content="Revert"
+                        c:ButtonIcon.Data="{StaticResource IconUndo}"
+                        Theme="{StaticResource AccentButton}" VerticalAlignment="Center"
+                        Command="{Binding RevertSettingsCommand}"
+                        Classes="foot"
+                        IsEnabled="{Binding SettingsSession.CanEditSettings}"
+                        ToolTip.Tip="Revert to saved: put the OTD daemon back to the settings in its settings file, undoing every change since you last saved."
+                        AutomationProperties.Name="Revert to saved" />
             </StackPanel>
 
             <!-- OpenTabletDriver's own window, from any page. It was on the Daemon page, but it isn't the daemon,

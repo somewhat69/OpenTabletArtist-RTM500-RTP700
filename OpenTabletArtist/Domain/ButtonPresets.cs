@@ -368,6 +368,78 @@ public static class ButtonPresets
     public static string DescribePenPreset(PenButtonPreset preset, int buttonCount) =>
         DescribeForButtonCount(preset.Description, preset.Slots.Count, buttonCount);
 
+    /// <summary>Compact shortcut strip shown on Tablet › Buttons preset cards, trimmed to <paramref name="buttonCount"/>.</summary>
+    public static string SummarizeTabletPreset(TabletButtonPreset preset, int buttonCount)
+    {
+        if (preset.Buttons.Count == 0) return string.Empty;
+        int limit = buttonCount > 0 ? Math.Min(buttonCount, preset.Buttons.Count) : preset.Buttons.Count;
+        return string.Join(" · ", preset.Buttons.Take(limit).Select(FormatCompactBinding));
+    }
+
+    /// <summary>Compact shortcut strip shown on Pen › Buttons preset cards, trimmed to <paramref name="buttonCount"/>.</summary>
+    public static string SummarizePenPreset(PenButtonPreset preset, int buttonCount)
+    {
+        if (preset.Slots.Count == 0) return string.Empty;
+        int limit = buttonCount > 0 ? Math.Min(buttonCount, preset.Slots.Count) : preset.Slots.Count;
+        return string.Join(" · ", preset.Slots.Take(limit).Select((slot, idx) =>
+            $"B{idx + 1}: {(slot.UseDefaultAction ? "Default" : FormatCompactBinding(slot.Shortcut!))}"));
+    }
+
+    internal static string FormatCompactBinding(AuxBinding binding) => binding.Kind switch
+    {
+        AuxKind.Mouse => binding.MouseButton switch
+        {
+            "Left" => "Left click",
+            "Right" => "Right click",
+            "Middle" => "Middle click",
+            "Backward" => "Back",
+            "Forward" => "Forward",
+            _ => binding.MouseButton,
+        },
+        AuxKind.Scroll => binding.Scroll switch
+        {
+            "Up" => "Scroll ↑",
+            "Down" => "Scroll ↓",
+            "Left" => "Scroll ←",
+            "Right" => "Scroll →",
+            _ => $"Scroll {binding.Scroll}",
+        },
+        AuxKind.Keyboard => FormatCompactCombo(binding.Combo),
+        _ => "Unbound",
+    };
+
+    private static string FormatCompactCombo(AuxCombo combo)
+    {
+        var parts = new List<string>(4);
+        if (combo.Ctrl) parts.Add("Ctrl");
+        if (combo.Shift) parts.Add("Shift");
+        if (combo.Alt) parts.Add("Alt");
+        if (!string.IsNullOrEmpty(combo.Key) && !string.Equals(combo.Key, AuxKeyBinding.None, StringComparison.Ordinal))
+            parts.Add(FormatCompactKey(combo.Key));
+        return parts.Count > 0 ? string.Join("+", parts) : "Unbound";
+    }
+
+    private static string FormatCompactKey(string key) => key switch
+    {
+        "LeftBracket" => "[",
+        "RightBracket" => "]",
+        "Minus" => "-",
+        "Equal" => "=",
+        "Comma" => ",",
+        "Period" => ".",
+        "Backslash" => "\\",
+        "Escape" => "Esc",
+        "Delete" => "Del",
+        "Insert" => "Ins",
+        "PageUp" => "PgUp",
+        "PageDown" => "PgDn",
+        "Add" => "Num+",
+        "Subtract" => "Num-",
+        _ when key.Length == 2 && key[0] == 'D' && char.IsDigit(key[1]) => key[1].ToString(),
+        _ when key.StartsWith("Keypad", StringComparison.Ordinal) && key.Length == 7 && char.IsDigit(key[6]) => $"Num{key[6]}",
+        _ => key,
+    };
+
     public static bool MatchesTabletPreset(IReadOnlyList<AuxBinding?> current, TabletButtonPreset preset)
     {
         int count = Math.Min(current.Count, preset.Buttons.Count);

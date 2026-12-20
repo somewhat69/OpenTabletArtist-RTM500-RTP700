@@ -63,59 +63,77 @@
                 <views:PenPartsView Shown="Buttons" />
 
                 <!-- Quick presets + button swap, matching Tablet Buttons preset layout. -->
-                <StackPanel Spacing="8" IsVisible="{Binding CanEditPenButtonPresets}">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                        <TextBlock Grid.Column="0" Text="QUICK PRESETS" Classes="SectionLabel" VerticalAlignment="Center" />
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
-                                    IsVisible="{Binding CanSwapPenButtons}">
-                            <Button Content="Swap B1 ↔ B2"
-                                    Command="{Binding SwapPenButtons1And2Command}"
-                                    Theme="{StaticResource GhostButton}" Padding="10,4"
-                                    FontSize="{DynamicResource TypeCaptionSize}"
-                                    ToolTip.Tip="Swap Button 1 and Button 2 bindings." />
-                            <Button Content="Swap B2 ↔ B3"
-                                    Command="{Binding SwapPenButtons2And3Command}"
-                                    IsVisible="{Binding CanSwapPenButtons2And3}"
-                                    Theme="{StaticResource GhostButton}" Padding="10,4"
-                                    FontSize="{DynamicResource TypeCaptionSize}"
-                                    ToolTip.Tip="Swap Button 2 and Button 3 bindings." />
-                        </StackPanel>
-                    </Grid>
-                    <ItemsControl ItemsSource="{Binding PenButtonAppTabs}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate><WrapPanel ItemSpacing="6" LineSpacing="6" /></ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Theme="{StaticResource PresetButton}"
-                                        Classes.selected="{Binding IsSelected}"
-                                        Command="{Binding PickCommand}" CommandParameter="{Binding}"
-                                        ctrl:ButtonIcon.Data="{Binding Key, Converter={x:Static otac:AppIconConverter.Instance}}"
-                                        Content="{Binding Name}"
-                                        FontWeight="SemiBold"
+                <Border Padding="14,12"
+                        Background="{DynamicResource GlassBgBrush}"
+                        BorderBrush="{DynamicResource DividerBrush}"
+                        BorderThickness="1"
+                        IsVisible="{Binding CanEditPenButtonPresets}">
+                    <StackPanel Spacing="10">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                            <TextBlock Grid.Column="0" Text="QUICK PRESETS" Classes="SectionLabel" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
+                                        IsVisible="{Binding CanSwapPenButtons}">
+                                <Button Content="Swap B1 ↔ B2"
+                                        Command="{Binding SwapPenButtons1And2Command}"
+                                        Theme="{StaticResource GhostButton}" Padding="10,4"
                                         FontSize="{DynamicResource TypeCaptionSize}"
-                                        Padding="9,5" />
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <ItemsControl ItemsSource="{Binding PenButtonPresets}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate><WrapPanel ItemSpacing="6" LineSpacing="6" /></ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Theme="{StaticResource PresetButton}"
-                                        Classes.selected="{Binding IsSelected}"
-                                        Command="{Binding PickCommand}" CommandParameter="{Binding}"
-                                        Content="{Binding Title}"
-                                        ToolTip.Tip="{Binding Description}"
-                                        FontWeight="SemiBold"
+                                        ToolTip.Tip="Swap Button 1 and Button 2 bindings." />
+                                <Button Content="Swap B2 ↔ B3"
+                                        Command="{Binding SwapPenButtons2And3Command}"
+                                        IsVisible="{Binding CanSwapPenButtons2And3}"
+                                        Theme="{StaticResource GhostButton}" Padding="10,4"
                                         FontSize="{DynamicResource TypeCaptionSize}"
-                                        Padding="10,6" />
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
+                                        ToolTip.Tip="Swap Button 2 and Button 3 bindings." />
+                            </StackPanel>
+                        </Grid>
+                        <ItemsControl ItemsSource="{Binding PenButtonAppTabs}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel ItemSpacing="5" LineSpacing="5" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Theme="{StaticResource PresetButton}"
+                                            Classes.selected="{Binding IsSelected}"
+                                            Command="{Binding PickCommand}" CommandParameter="{Binding}"
+                                            ctrl:ButtonIcon.Data="{Binding Key, Converter={x:Static otac:AppIconConverter.Instance}}"
+                                            Content="{Binding Name}"
+                                            FontWeight="SemiBold"
+                                            FontSize="{DynamicResource TypeCaptionSize}"
+                                            Padding="8,5" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Border Height="1" Background="{DynamicResource DividerBrush}" />
+                        <ItemsControl ItemsSource="{Binding PenButtonPresets}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <ctrl:DynamicColumnsPanel Columns="2" ColumnSpacing="8" RowSpacing="8" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Theme="{StaticResource PresetButton}"
+                                            Classes.selected="{Binding IsSelected}"
+                                            Command="{Binding PickCommand}" CommandParameter="{Binding}"
+                                            ToolTip.Tip="{Binding Description}"
+                                            HorizontalAlignment="Stretch"
+                                            Padding="10,7">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold"
+                                                       FontSize="{DynamicResource TypeCaptionSize}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Summary}"
+                                                       FontFamily="{DynamicResource MonoFontFamily}"
+                                                       FontSize="{DynamicResource TypeDetailSize}"
+                                                       Foreground="{DynamicResource AccentBrush}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
 
                 <StackPanel MaxWidth="620" HorizontalAlignment="Left" Spacing="6">
                     <TextBlock Text="ABOUT PEN BUTTONS" Classes="SectionLabel" />

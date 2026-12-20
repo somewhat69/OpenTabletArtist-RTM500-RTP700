@@ -437,6 +437,30 @@ public class WorkflowViewTests
                 .Where(b => b.DataContext is ButtonAppTabOption).ToList();
             Assert.NotEmpty(tabButtons);
             Assert.All(tabButtons, b => Assert.NotNull(ButtonIcon.GetData(b)));
+            var tabletPresetButtons = tabletView.GetVisualDescendants().OfType<Button>()
+                .Where(b => b.DataContext is TabletButtonPresetOption).ToList();
+            Assert.NotEmpty(tabletPresetButtons);
+            window.Close();
+        }
+
+        using (var errors = BindingErrors.Capture())
+        {
+            var penView = new PenDetailView { DataContext = tabletVm };
+            var window = HarnessTests.Show(penView);
+            penView.FindControl<RadioButton>("ButtonsTab")!.IsChecked = true;
+            Dispatcher.UIThread.RunJobs();
+            window.Measure(new Avalonia.Size(1000, 700));
+            window.Arrange(new Avalonia.Rect(0, 0, 1000, 700));
+            Dispatcher.UIThread.RunJobs();
+            errors.AssertNone($"{nameof(PenDetailView)}.ButtonsTabPresets");
+
+            var penTabButtons = penView.GetVisualDescendants().OfType<Button>()
+                .Where(b => b.DataContext is ButtonAppTabOption).ToList();
+            Assert.NotEmpty(penTabButtons);
+            Assert.All(penTabButtons, b => Assert.NotNull(ButtonIcon.GetData(b)));
+            var penPresetButtons = penView.GetVisualDescendants().OfType<Button>()
+                .Where(b => b.DataContext is PenButtonPresetOption).ToList();
+            Assert.NotEmpty(penPresetButtons);
             window.Close();
         }
 

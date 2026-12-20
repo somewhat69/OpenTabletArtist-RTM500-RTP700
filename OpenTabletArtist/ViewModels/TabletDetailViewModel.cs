@@ -2484,6 +2484,7 @@ public sealed partial class TabletButtonPresetOption : ObservableObject
 {
     public TabletButtonPreset Preset { get; }
     public string Title => Preset.Title;
+    public string Summary { get; }
     public string Description { get; }
     public IAsyncRelayCommand<TabletButtonPresetOption?> PickCommand { get; }
 
@@ -2496,6 +2497,7 @@ public sealed partial class TabletButtonPresetOption : ObservableObject
     {
         Preset = preset;
         PickCommand = pickCommand;
+        Summary = ButtonPresets.SummarizeTabletPreset(preset, buttonCount);
         Description = ButtonPresets.DescribeTabletPreset(preset, buttonCount);
     }
 }
@@ -2505,6 +2507,7 @@ public sealed partial class PenButtonPresetOption : ObservableObject
 {
     public PenButtonPreset Preset { get; }
     public string Title => Preset.Title;
+    public string Summary { get; }
     public string Description { get; }
     public IAsyncRelayCommand<PenButtonPresetOption?> PickCommand { get; }
 
@@ -2517,6 +2520,7 @@ public sealed partial class PenButtonPresetOption : ObservableObject
     {
         Preset = preset;
         PickCommand = pickCommand;
+        Summary = ButtonPresets.SummarizePenPreset(preset, buttonCount);
         Description = ButtonPresets.DescribePenPreset(preset, buttonCount);
     }
 }

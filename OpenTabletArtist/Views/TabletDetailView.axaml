@@ -863,54 +863,72 @@
                 </ItemsControl>
 
                 <!-- Default preset packs by app for tablet buttons, plus Clear All. -->
-                <StackPanel Margin="0,16,0,0" Spacing="8"
-                            IsVisible="{Binding ShowAuxControls}"
-                            IsEnabled="{Binding AuxButtonsEnabled}">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                        <TextBlock Grid.Column="0" Text="DEFAULT PRESETS" Classes="SectionLabel"
-                                   VerticalAlignment="Center" />
-                        <Button Grid.Column="1" Content="Clear All"
-                                Command="{Binding ClearAllAuxButtonsCommand}"
-                                Theme="{StaticResource GhostButton}" Padding="10,4"
-                                FontSize="{DynamicResource TypeCaptionSize}"
-                                VerticalAlignment="Center"
-                                ToolTip.Tip="Unbind all tablet express keys." />
-                    </Grid>
-                    <ItemsControl ItemsSource="{Binding TabletButtonAppTabs}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate><WrapPanel ItemSpacing="6" LineSpacing="6" /></ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Theme="{StaticResource PresetButton}"
-                                        Classes.selected="{Binding IsSelected}"
-                                        Command="{Binding PickCommand}" CommandParameter="{Binding}"
-                                        ctrl:ButtonIcon.Data="{Binding Key, Converter={x:Static otac:AppIconConverter.Instance}}"
-                                        Content="{Binding Name}"
-                                        FontWeight="SemiBold"
-                                        FontSize="{DynamicResource TypeCaptionSize}"
-                                        Padding="9,5" />
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <ItemsControl ItemsSource="{Binding TabletButtonPresets}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate><WrapPanel ItemSpacing="6" LineSpacing="6" /></ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Theme="{StaticResource PresetButton}"
-                                        Classes.selected="{Binding IsSelected}"
-                                        Command="{Binding PickCommand}" CommandParameter="{Binding}"
-                                        Content="{Binding Title}"
-                                        ToolTip.Tip="{Binding Description}"
-                                        FontWeight="SemiBold"
-                                        FontSize="{DynamicResource TypeCaptionSize}"
-                                        Padding="10,6" />
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
+                <Border Margin="0,16,0,0"
+                        Padding="14,12"
+                        Background="{DynamicResource GlassBgBrush}"
+                        BorderBrush="{DynamicResource DividerBrush}"
+                        BorderThickness="1"
+                        IsVisible="{Binding ShowAuxControls}"
+                        IsEnabled="{Binding AuxButtonsEnabled}">
+                    <StackPanel Spacing="10">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                            <TextBlock Grid.Column="0" Text="DEFAULT PRESETS" Classes="SectionLabel"
+                                       VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Content="Clear All"
+                                    Command="{Binding ClearAllAuxButtonsCommand}"
+                                    Theme="{StaticResource GhostButton}" Padding="10,4"
+                                    FontSize="{DynamicResource TypeCaptionSize}"
+                                    VerticalAlignment="Center"
+                                    ToolTip.Tip="Unbind all tablet express keys." />
+                        </Grid>
+                        <ItemsControl ItemsSource="{Binding TabletButtonAppTabs}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel ItemSpacing="5" LineSpacing="5" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Theme="{StaticResource PresetButton}"
+                                            Classes.selected="{Binding IsSelected}"
+                                            Command="{Binding PickCommand}" CommandParameter="{Binding}"
+                                            ctrl:ButtonIcon.Data="{Binding Key, Converter={x:Static otac:AppIconConverter.Instance}}"
+                                            Content="{Binding Name}"
+                                            FontWeight="SemiBold"
+                                            FontSize="{DynamicResource TypeCaptionSize}"
+                                            Padding="8,5" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Border Height="1" Background="{DynamicResource DividerBrush}" />
+                        <ItemsControl ItemsSource="{Binding TabletButtonPresets}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <ctrl:DynamicColumnsPanel Columns="2" ColumnSpacing="8" RowSpacing="8" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Theme="{StaticResource PresetButton}"
+                                            Classes.selected="{Binding IsSelected}"
+                                            Command="{Binding PickCommand}" CommandParameter="{Binding}"
+                                            ToolTip.Tip="{Binding Description}"
+                                            HorizontalAlignment="Stretch"
+                                            Padding="10,7">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold"
+                                                       FontSize="{DynamicResource TypeCaptionSize}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Summary}"
+                                                       FontFamily="{DynamicResource MonoFontFamily}"
+                                                       FontSize="{DynamicResource TypeDetailSize}"
+                                                       Foreground="{DynamicResource AccentBrush}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
 
                 <!-- Empty state when the tablet has no auxiliary buttons. -->
                 <ctrl:Section IsVisible="{Binding NoAuxButtons}">

@@ -196,18 +196,18 @@ public class SettingsFooterTests
     }
 
     /// <summary>
-    /// The two are icons, not words: a floppy disk and the undo arrow. Each still says what it does in
-    /// its tooltip and accessible name.
+    /// Save and Revert show their label alongside their icon (floppy disk and undo arrow), matching OTD,
+    /// while keeping detailed tooltips and accessible names.
     /// </summary>
     [AvaloniaFact]
-    public void TheActionsAreIcons_EachNamedInItsTooltipAndAccessibleName()
+    public void TheActionsShowTextAndIcons_EachNamedInItsTooltipAndAccessibleName()
     {
         var (window, _, buttons) = Footer(canEdit: true);
 
-        Assert.All(buttons, b => Assert.IsType<OpenTabletArtist.Controls.IconButton>(b));
-        Assert.All(buttons, b => Assert.Empty(b.GetVisualDescendants().OfType<TextBlock>()));
+        Assert.Equal(new[] { "Save", "Revert" }, buttons.Select(b => b.Content));
         Assert.Equal(new[] { "IconContentSave", "IconUndo" }.Select(Resource),
-            buttons.Select(b => (object?)((OpenTabletArtist.Controls.IconButton)b).Icon));
+            buttons.Select(b => (object?)b.GetVisualDescendants().OfType<PathIcon>().Single().Data));
+        Assert.All(buttons, b => Assert.Single(b.GetVisualDescendants().OfType<TextBlock>()));
         Assert.All(buttons, b => Assert.False(string.IsNullOrEmpty(ToolTip.GetTip(b) as string)));
         Assert.Contains("Revert to saved", (string)ToolTip.GetTip(Named(buttons, "Revert to saved"))!);
         window.Close();

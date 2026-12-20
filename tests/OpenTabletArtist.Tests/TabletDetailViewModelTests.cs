@@ -718,14 +718,19 @@ public class TabletDetailViewModelTests
 
         Assert.True(krita.IsSelected);
         Assert.Equal(4, vm.AuxButtons.Count);
+        Assert.Equal("E · Shift+I · Ctrl+Z · Space", krita.Summary);
         Assert.Contains("B4:", krita.Description);
         Assert.DoesNotContain("B5:", krita.Description);
         Assert.DoesNotContain("B6:", krita.Description);
         Assert.Equal("E", vm.AuxButtons[0].Summary);
         Assert.Equal("Shift + I", vm.AuxButtons[1].Summary);
 
-        // Pen presets also scope their tooltip to the pen's actual barrel button count (2 on RTM-500).
+        var brushPicker = vm.TabletButtonPresets.First(p => p.Preset.Id == "tab-krita-brush");
+        Assert.Equal("[ · ] · P · E", brushPicker.Summary);
+
+        // Pen presets also scope their summary & tooltip to the pen's actual barrel button count (2 on RTM-500).
         var penFirst = vm.PenButtonPresets.First(p => p.Preset.Id == "pen-krita-erase-color");
+        Assert.Equal("B1: E · B2: Shift+I", penFirst.Summary);
         Assert.Contains("B2:", penFirst.Description);
         Assert.DoesNotContain("B3:", penFirst.Description);
 
@@ -854,6 +859,7 @@ public class TabletDetailViewModelTests
 
         Assert.Equal(6, vm.AuxButtons.Count);
         var krita = vm.TabletButtonPresets.First(p => p.Preset.Id == "tab-krita-color");
+        Assert.Equal("E · Shift+I · Ctrl+Z · Space · [ · ]", krita.Summary);
         Assert.Contains("B5:", krita.Description);
         Assert.Contains("B6:", krita.Description);
         Assert.All(ButtonPresets.TabletPresets, p =>
