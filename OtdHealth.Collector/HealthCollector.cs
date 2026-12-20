@@ -101,7 +101,7 @@ public static class HealthCollector
         }, !profilesKnown || hasDetected);
         var overrides = await Run(ProbeId.ConfigurationOverrides, async ct =>
             FileProbes.ConfigurationOverrides(await source.ConfigurationDirectory(ct).ConfigureAwait(false)), !profilesKnown || hasDetected);
-        bool usePenPointer = WindowsPenOutput.IsWindowsArm64;
+        bool usePenPointer = policy.PreferPenPointer ?? WindowsPenOutput.IsWindowsArm64;
         var ink = await Run(ProbeId.WindowsInk, async ct =>
             FileProbes.PenOutputPlugin(await source.PluginDirectory(ct).ConfigureAwait(false), policy.ExpectedOtdVersion,
                 WindowsPenOutput.DefaultPluginName(usePenPointer)),

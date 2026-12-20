@@ -61,7 +61,7 @@ public class CollectorTests
         {
             Platform = HealthPlatform.Windows,
             VMulti = _ => release.Task,
-        }, options: new() { Coverage = [ProbeId.VMulti], ProbeTimeout = TimeSpan.FromMilliseconds(80) }, cancellationToken: TestContext.Current.CancellationToken);
+        }, policy: new() { PreferPenPointer = false }, options: new() { Coverage = [ProbeId.VMulti], ProbeTimeout = TimeSpan.FromMilliseconds(80) }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(3));
         Assert.False(report.IsComplete);
         Assert.Null(report.Snapshot.VMultiInstalled);

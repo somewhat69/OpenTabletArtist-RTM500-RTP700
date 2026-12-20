@@ -156,7 +156,7 @@ public class VMultiInspectorTests
         {
             Platform = HealthPlatform.Windows,
             VMulti = _ => Task.FromResult(obs),
-        }, options: new() { Coverage = [ProbeId.VMulti] }, cancellationToken: TestContext.Current.CancellationToken);
+        }, policy: new() { PreferPenPointer = false }, options: new() { Coverage = [ProbeId.VMulti] }, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.True(report.Snapshot.VMultiInstalled);
         Assert.Same(obs.Details, report.Probes.Single(p => p.Id == ProbeId.VMulti).Details);
@@ -172,7 +172,7 @@ public class VMultiInspectorTests
         async Task<HealthAnalysisReport> Run(VMultiObservation o) => await HealthCollector.CollectAsync(new()
         {
             Platform = HealthPlatform.Windows, VMulti = _ => Task.FromResult(o),
-        }, options: new() { Coverage = [ProbeId.VMulti] }, cancellationToken: TestContext.Current.CancellationToken);
+        }, policy: new() { PreferPenPointer = false }, options: new() { Coverage = [ProbeId.VMulti] }, cancellationToken: TestContext.Current.CancellationToken);
 
         var a = await Run(bare);
         var b = await Run(rich);

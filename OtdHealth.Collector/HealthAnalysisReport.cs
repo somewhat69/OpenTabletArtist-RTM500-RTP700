@@ -62,6 +62,7 @@ public sealed record HealthPolicy
     public bool DaemonSourceUnknown { get; init; }
     public string? RequiredDynamicsFilter { get; init; }
     public IReadOnlySet<string> WinInkOptedOutProfileIds { get; init; } = new HashSet<string>();
+    public bool? PreferPenPointer { get; init; }
 }
 
 /// <summary>A known limitation or unavailable prerequisite, as distinct from an unexpected exception.</summary>
