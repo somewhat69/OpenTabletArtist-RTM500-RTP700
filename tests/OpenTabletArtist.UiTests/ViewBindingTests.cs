@@ -174,11 +174,11 @@ public class ViewBindingTests
 
         using (var errors = BindingErrors.Capture())
         {
-            var penBtns = new PenButtonsView { DataContext = vm };
+            var penBtns = new PenPartsView { Shown = Controls.PenPartsShown.Buttons, DataContext = vm };
             var penBtnsWin = HarnessTests.Show(penBtns);
             Assert.NotEmpty(vm.PenButtonAppTabs);
             Assert.NotEmpty(vm.PenButtonPresets);
-            errors.AssertNone($"{nameof(PenButtonsView)}.Presets");
+            errors.AssertNone($"{nameof(PenPartsView)}.Buttons");
             penBtnsWin.Close();
         }
     }

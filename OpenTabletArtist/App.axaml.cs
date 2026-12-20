@@ -172,6 +172,12 @@ public partial class App : Application
     }
 
     internal static void AttachMainWindow(
+        IClassicDesktopStyleApplicationLifetime desktop,
+        Window window,
+        bool background) =>
+        AttachMainWindow(window, w => desktop.MainWindow = w, () => desktop.MainWindow, background);
+
+    internal static void AttachMainWindow(
         Window window,
         Action<Window> assignMainWindow,
         Func<Window?> getMainWindow,

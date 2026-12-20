@@ -133,11 +133,11 @@ public class TabletAboutInfoTests
 
         var stripInfo = TabletAboutInfo.From(stripTablet, "Huion RTP-700")!;
         Assert.True(stripInfo.UsesTouchStrip);
-        Assert.Contains(new TabletFact("Touch strip", "Yes"), TabletAboutFacts.BuildFeatures(stripInfo));
-        Assert.DoesNotContain(TabletAboutFacts.BuildFeatures(stripInfo), f => f.Label == "Wheels");
+        Assert.Contains(new TabletFact("Touch strip", "Yes"), TabletAboutFacts.BuildFeatures(stripInfo, MeasurementUnits.Metric));
+        Assert.DoesNotContain(TabletAboutFacts.BuildFeatures(stripInfo, MeasurementUnits.Metric), f => f.Label == "Wheels");
 
         var wheelInfo = TabletAboutInfo.From(Tablets("Wacom Intuos Pro M"), "Wacom Intuos Pro M")!;
         Assert.False(wheelInfo.UsesTouchStrip);
-        Assert.Contains(new TabletFact("Wheels", "Yes"), TabletAboutFacts.BuildFeatures(wheelInfo));
+        Assert.Contains(new TabletFact("Wheels", "Yes"), TabletAboutFacts.BuildFeatures(wheelInfo, MeasurementUnits.Metric));
     }
 }

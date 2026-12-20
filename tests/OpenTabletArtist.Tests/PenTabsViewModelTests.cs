@@ -278,8 +278,8 @@ public class PenTabsViewModelTests
         Assert.Equal("The output mode is set to Windows Ink. Only Windows Pen Pointer supports rotation.",
             TabletDetailViewModel.RotationNoteFor(OtdHealth.PenOutputBackend.VMultiWindowsInk, onWindows: true));
         Assert.Equal("The output mode is set to make the pen press like a mouse. Only Windows Pen Pointer supports rotation.",
-            TabletDetailViewModel.RotationNoteFor(null, onWindows: true));
-        Assert.Equal("", TabletDetailViewModel.RotationNoteFor(null, onWindows: false));
+            TabletDetailViewModel.RotationNoteFor((OtdHealth.PenOutputBackend?)null, onWindows: true));
+        Assert.Equal("", TabletDetailViewModel.RotationNoteFor((OtdHealth.PenOutputBackend?)null, onWindows: false));
     }
 
     [Theory]

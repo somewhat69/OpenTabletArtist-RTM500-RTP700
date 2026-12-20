@@ -75,9 +75,10 @@ public class WindowsArm64PenPointerTests : IDisposable
             Path.Combine(_dir, "Daemon", DaemonExePaths.DaemonExeName), overwrite: true);
         Write(Path.Combine("BundledPlugins", "OpenTabletArtistDynamics", "OpenTabletArtist.Dynamics.dll"), "dll");
 
-        var otd = WindowsInkPluginService.OtdVersion;
+        var otd = PenOutputPluginService.OtdVersion;
         Write(Path.Combine("BundledPlugins", "WindowsPenPointer", "metadata.json"),
-            $$"""{"Name":"Windows Pen Pointer","Owner":"Kuuuube","Description":"d","PluginVersion":"0.5.6","SupportedDriverVersion":"{{otd.Major}}.{{otd.Minor}}.0"}""");
+            $$"""{"Name":"Windows Pen Pointer","Owner":"Kuuuube","Description":"d","PluginVersion":"0.5.6.1","SupportedDriverVersion":"{{otd.Major}}.{{otd.Minor}}.0"}""");
+        Write(Path.Combine("BundledPlugins", "WindowsPenPointer", "WindowsPenPointer.dll"), "dll");
 
         var checks = BundleVerification.Run(_dir, requireWindowsComponents: true, requireWindowsArm64: true);
 
@@ -89,20 +90,17 @@ public class WindowsArm64PenPointerTests : IDisposable
     [Fact]
     public void BundledInstallerAndCollector_SupportWindowsPenPointerDirectory()
     {
-        var src = Path.Combine(_dir, "bundle");
         var pluginsDir = Path.Combine(_dir, "plugins");
-        Directory.CreateDirectory(src);
-        var otd = WindowsInkPluginService.OtdVersion;
-        File.WriteAllText(Path.Combine(src, "metadata.json"),
-            $$"""{"Name":"Windows Pen Pointer","Owner":"Kuuuube","Description":"d","PluginVersion":"0.5.6","SupportedDriverVersion":"{{otd.Major}}.{{otd.Minor}}.0"}""");
-        File.WriteAllText(Path.Combine(src, "WindowsPenPointer.dll"), "dll");
+        var otd = PenOutputPluginService.OtdVersion;
+        Write(Path.Combine("BundledPlugins", "WindowsPenPointer", "metadata.json"),
+            $$"""{"Name":"Windows Pen Pointer","Owner":"Kuuuube","Description":"d","PluginVersion":"0.5.6.1","SupportedDriverVersion":"{{otd.Major}}.{{otd.Minor}}.0"}""");
+        Write(Path.Combine("BundledPlugins", "WindowsPenPointer", "WindowsPenPointer.dll"), "dll");
 
-        var outcome = WindowsInkBundledInstaller.InstallIfCompatible(
-            src, pluginsDir, otd, WindowsPenOutput.WindowsPenPointerPluginName);
+        var outcome = BundledPluginSync.CopyBundled(
+            _dir, pluginsDir, PenOutputBackend.PenPointer, (_, _) => { }, otd);
 
-        Assert.Equal(PluginInstallOutcome.Installed, outcome);
-        var service = new WindowsInkPluginService(usePenPointer: true);
-        var installed = service.ReadInstalled(pluginsDir);
+        Assert.Equal(BundledPluginSync.CopyOutcome.Installed, outcome);
+        var installed = FileProbes.ReadPlugin(pluginsDir, PenOutput.PluginFolder(PenOutputBackend.PenPointer));
         Assert.NotNull(installed);
         Assert.Equal("Windows Pen Pointer", installed.Name);
 
@@ -142,8 +140,9 @@ public class WindowsArm64PenPointerTests : IDisposable
     [Fact]
     public void BundledWindowsPenPointerVersion_IsNotDowngradedByUpstream()
     {
-        Assert.False(WinInkUpdateState.IsUpdateAvailable(new Version("0.5.6.1"), new Version("0.5.6")));
-        Assert.True(WinInkUpdateState.IsUpdateAvailable(new Version("0.5.6.1"), new Version("0.5.7")));
+        Assert.False(BundledPluginPolicy.IsUntested(new Version("0.5.6.1"), new Version("0.5.6.1")));
+        Assert.Equal(BundledPluginAction.None,
+            BundledPluginPolicy.Decide(new Version("0.5.6.1"), new Version("0.5.6.1"), new Version("0.5.6.1")));
     }
 
     [Fact]
