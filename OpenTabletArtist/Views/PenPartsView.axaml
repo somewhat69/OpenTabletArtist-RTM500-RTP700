@@ -29,6 +29,9 @@
             <Setter Property="Margin" Value="0,0,0,-1" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
         </Style>
+        <Style Selector="ItemsControl.compact StackPanel.choices > RadioButton.segment /template/ Border#Bd">
+            <Setter Property="Padding" Value="8,4" />
+        </Style>
     </UserControl.Styles>
 
     <StackPanel>

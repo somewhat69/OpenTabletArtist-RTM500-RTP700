@@ -34,7 +34,7 @@
     </UserControl.Styles>
 
     <c:Section HorizontalAlignment="Stretch">
-        <StackPanel Spacing="10">
+        <StackPanel Spacing="6">
 
             <!-- The number is the one drawn on the pen picture. -->
             <TextBlock Text="{Binding Heading}" Classes="Display section" />
