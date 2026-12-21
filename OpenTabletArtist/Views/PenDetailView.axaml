@@ -107,7 +107,7 @@
                         <ItemsControl ItemsSource="{Binding PenButtonPresets}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
-                                    <ctrl:DynamicColumnsPanel Columns="2" ColumnSpacing="8" RowSpacing="8" />
+                                    <ctrl:DynamicColumnsPanel Columns="3" ColumnSpacing="8" RowSpacing="8" />
                                 </ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>

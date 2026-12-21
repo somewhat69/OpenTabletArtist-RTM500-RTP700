@@ -461,6 +461,9 @@ public class WorkflowViewTests
             var penPresetButtons = penView.GetVisualDescendants().OfType<Button>()
                 .Where(b => b.DataContext is PenButtonPresetOption).ToList();
             Assert.NotEmpty(penPresetButtons);
+            var penPresetsPanel = penView.GetVisualDescendants().OfType<DynamicColumnsPanel>()
+                .FirstOrDefault(p => p.Columns == 3);
+            Assert.NotNull(penPresetsPanel);
             window.Close();
         }
 
