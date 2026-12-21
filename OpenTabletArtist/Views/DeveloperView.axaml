@@ -27,7 +27,7 @@
 
         <!-- WARNINGS: force each real catalog warning with its true copy. Synthetic and non-persisted —
              nothing on disk changes, the warning is simply asserted onto the Health page. -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+        <ScrollViewer Grid.Row="1" Classes="edge" VerticalScrollBarVisibility="Auto"
                       IsVisible="{Binding #WarningsSubtab.IsChecked}">
             <c:Section MaxWidth="640" HorizontalAlignment="Left" Title="Trigger health warnings"
                        Description="Each toggle makes the real catalog warning appear on the Health page with its true text and Fix button. Turn it off to remove it.">
@@ -106,7 +106,7 @@
         <!-- CONFIG ERRORS: the opposite of WARNINGS — these write a REAL, persisted change to the active
              tablet, so the matching warning appears for genuine bad state rather than being asserted.
              Undo each from the tablet's own tabs. -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+        <ScrollViewer Grid.Row="1" Classes="edge" VerticalScrollBarVisibility="Auto"
                       IsVisible="{Binding #ConfigErrorsSubtab.IsChecked}">
             <c:Section MaxWidth="640" HorizontalAlignment="Left" Title="Introduce config errors"
                        Description="These make a real, persisted settings change, so the matching warning appears for genuine bad state. Undo each from the tablet's own tabs.">
@@ -224,7 +224,7 @@
 
         <!-- TABLETS: force a supported tablet into Home's list (#force-tablet) — a real, saved but
              not-detected profile, so its row can be exercised without the hardware. -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+        <ScrollViewer Grid.Row="1" Classes="edge" VerticalScrollBarVisibility="Auto"
                       IsVisible="{Binding #TabletsSubtab.IsChecked}">
             <c:Section MaxWidth="640" HorizontalAlignment="Left" Title="Force a tablet in the list"
                        Description="Add a saved (remembered, not-detected) profile for any tablet OpenTabletDriver supports, so it shows in Home's tablet list without the hardware — handy for exercising the row, its mapped-display line, and navigation. It's a real profile: remove it with the row's trash icon, or Clear here. Adding a tablet replaces the one previously forced this session.">
@@ -249,7 +249,7 @@
 
         <!-- INTERFACE: two columns — tablet-page extras (hidden tabs / controls) on the left, the
              force-window-size presets on the right. Both tweak how the app's own UI is shown. -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+        <ScrollViewer Grid.Row="1" Classes="edge" VerticalScrollBarVisibility="Auto"
                       IsVisible="{Binding #InterfaceSubtab.IsChecked}">
             <Grid ColumnDefinitions="*,32,*" MaxWidth="1040" HorizontalAlignment="Left">
 
@@ -309,7 +309,7 @@
         <!-- SCREENSHOTS: its own tab rather than a column of INTERFACE. It was folded in there when an
              older Screenshot tab was retired, but it is a capture tool, not a way of showing the UI, and
              it had outgrown sharing a column with the window-size presets. -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+        <ScrollViewer Grid.Row="1" Classes="edge" VerticalScrollBarVisibility="Auto"
                       IsVisible="{Binding #ScreenshotsSubtab.IsChecked}">
             <!-- Capture the live app UI to a PNG via RenderTargetBitmap (#437). Renders the actual
                  controls, so it's pixel-perfect and free of the window-focus / occlusion / DPI issues that

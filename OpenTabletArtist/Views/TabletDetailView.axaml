@@ -255,14 +255,14 @@
         </Border>
 
         <!-- Basics tab content: the tablet's setup and what it is. First tab, shown by default. -->
-        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto"
+        <ScrollViewer Grid.Row="2" Classes="edge" VerticalScrollBarVisibility="Auto"
                       IsVisible="{Binding #BasicsTab.IsChecked}">
             <views:TabletBasicsView />
         </ScrollViewer>
 
         <!-- Display Mapping tab content: pick a display + see the tablet's active area and the live
              pen, all in one diagram (#250/#252). -->
-        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto"
+        <ScrollViewer Grid.Row="2" Classes="edge" VerticalScrollBarVisibility="Auto"
                       IsVisible="{Binding #MappingTab.IsChecked}">
             <!-- One card, two columns: the tablet's active area on the left, the display it maps onto on
                  the right. They're two halves of the same question ("what maps where"), so they read
@@ -476,7 +476,7 @@
              strip, along it to reorder, or a frame back down to take it out; pressing a card adds it. Saved immediately (an OTA preference, not OTD settings), so Save/Revert are not
              involved. With one display there is nothing to arrange: both are greyed out, not hidden, so the
              page does not jump when a second display is plugged in. -->
-        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto"
+        <ScrollViewer Grid.Row="2" Classes="edge" VerticalScrollBarVisibility="Auto"
                       IsVisible="{Binding #DisplayToggleTab.IsChecked}">
             <!-- The words keep the 600 px reading column; the strip and tray take the tab's whole width, so
                  the frames are as large as the window allows. -->
@@ -751,7 +751,7 @@
 
                 <!-- The right column: the figures first, then what changes the drawing, then the key. It
                      scrolls on its own in a short window, so the drawing never has to. -->
-                <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                <ScrollViewer Grid.Column="2" Classes="edge" VerticalScrollBarVisibility="Auto">
                     <StackPanel Spacing="14" x:Name="CalibrationResultsColumn">
                         <TextBlock Classes="SectionLabel" Text="CALIBRATION RESULTS" />
                         <!-- The figures, all in one form: label and value, each label saying exactly what it
@@ -820,7 +820,7 @@
         </Grid>
 
         <!-- Buttons tab: the tablet's auxiliary (express-key) buttons. -->
-        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto"
+        <ScrollViewer Grid.Row="2" Classes="edge" VerticalScrollBarVisibility="Auto"
                       IsVisible="{Binding #ButtonsTab.IsChecked}">
             <!-- A definite-width block in a WrapPanel, the layout the rest of the app uses: the list
                  stops stretching the full window (which put a row's "…" most of a screen from the label
@@ -1349,7 +1349,7 @@
         </Grid>
 
         <!-- Hover tab content (#188) -->
-        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto"
+        <ScrollViewer Grid.Row="2" Classes="edge" VerticalScrollBarVisibility="Auto"
                       IsVisible="{Binding #HoverTab.IsChecked}">
             <StackPanel x:Name="HoverPanel" DataContext="{Binding HoverLimit}" IsEnabled="{Binding CanEditHover}">
                 <!-- Master On/Off header row. -->
@@ -1397,14 +1397,14 @@
         </ScrollViewer>
 
         <!-- Filters tab content -->
-        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto"
+        <ScrollViewer Grid.Row="2" Classes="edge" VerticalScrollBarVisibility="Auto"
                       IsVisible="{Binding #FiltersTab.IsChecked}">
             <views:FiltersView />
         </ScrollViewer>
 
         <!-- Diagnostics tab content. The stream follows the active tablet, which is always a connected one, so a
              tablet that isn't connected gets a line instead of another tablet's reports. -->
-        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto"
+        <ScrollViewer Grid.Row="2" Classes="edge" VerticalScrollBarVisibility="Auto"
                       IsVisible="{Binding #DiagnosticsTab.IsChecked}">
             <Panel>
                 <Panel IsVisible="{Binding IsTabletDetected}">

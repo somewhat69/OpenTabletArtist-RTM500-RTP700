@@ -1166,6 +1166,12 @@
     <Style Selector="ScrollViewer">
         <Setter Property="AllowAutoHide" Value="False" />
     </Style>
+    <!-- Pushes inner page ScrollViewers into PageHost's 24px right padding so the vertical
+         scrollbar hugs the right window edge while keeping content comfortably clear of it. -->
+    <Style Selector="ScrollViewer.edge">
+        <Setter Property="Margin" Value="0,0,-22,0" />
+        <Setter Property="Padding" Value="0,0,12,0" />
+    </Style>
     <Style Selector="ScrollBar">
         <Setter Property="AllowAutoHide" Value="False" />
         <Setter Property="Background" Value="Transparent" />

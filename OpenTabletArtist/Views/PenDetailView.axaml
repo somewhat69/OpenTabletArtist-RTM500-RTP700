@@ -44,7 +44,7 @@
         </Border>
 
         <!-- TIP (& ERASER), and BUTTONS — the pen with a line from each part to what it does. -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+        <ScrollViewer Grid.Row="1" Classes="edge" VerticalScrollBarVisibility="Auto"
                       IsVisible="{Binding #EndsTab.IsChecked}">
             <StackPanel Margin="0,12,0,0" Spacing="24">
                 <views:PenPartsView Shown="Ends" />
@@ -57,7 +57,7 @@
                 </StackPanel>
             </StackPanel>
         </ScrollViewer>
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+        <ScrollViewer Grid.Row="1" Classes="edge" VerticalScrollBarVisibility="Auto"
                       IsVisible="{Binding #ButtonsTab.IsChecked}">
             <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,320" ColumnSpacing="24" RowSpacing="10" Margin="0,6,0,8">
                 <StackPanel Grid.Row="0" Grid.Column="0" MinWidth="0">
@@ -279,13 +279,13 @@
         </Grid>
 
         <!-- PRESSURE — the switch, the curve and the pressure smoothing, with a canvas to try them on. -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+        <ScrollViewer Grid.Row="1" Classes="edge" VerticalScrollBarVisibility="Auto"
                       IsVisible="{Binding #PressureTab.IsChecked}">
             <views:DynamicsView />
         </ScrollViewer>
 
         <!-- SMOOTHING — of the position: how much the line is steadied, with a canvas that shows it. -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+        <ScrollViewer Grid.Row="1" Classes="edge" VerticalScrollBarVisibility="Auto"
                       IsVisible="{Binding #SmoothingTab.IsChecked}">
             <views:SmoothingView />
         </ScrollViewer>
