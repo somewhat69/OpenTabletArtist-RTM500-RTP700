@@ -1159,18 +1159,128 @@
     <!-- (The Border.attentionCard.* health-card tints moved onto the Alert control's Severity tiers with
          the card-roles refactor (#574).) -->
 
-    <!-- Always-visible, full-size scrollbars. The default Fluent scrollbars (a) auto-hide and
-         (b) sit as a thin line until hovered (the thumb is scaled down by a RenderTransform in the
-         collapsed state). Disable auto-hide AND clear the thumb's shrink transform so the bar is
-         always the full, easy-to-grab width. -->
+    <!-- Slim, flat, theme-matched scrollbars (replaces Fluent's chunky grey chevron bars).
+         Uses AccentBrush at low opacity so every theme (Light, Dark, Sakura, Dark Sakura, Custom)
+         stays cohesive and recolors live when a custom accent is chosen. No auto-hide so the bar
+         always sits cleanly in its own slim gutter without overlapping content. -->
     <Style Selector="ScrollViewer">
         <Setter Property="AllowAutoHide" Value="False" />
     </Style>
     <Style Selector="ScrollBar">
         <Setter Property="AllowAutoHide" Value="False" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Cursor" Value="Arrow" />
     </Style>
-    <Style Selector="ScrollBar /template/ Thumb">
+    <Style Selector="ScrollBar /template/ Border#ScrollTrack">
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ScrollBar:pointerover /template/ Border#ScrollTrack">
+        <Setter Property="Background" Value="{DynamicResource DividerBrush}" />
+    </Style>
+    <Style Selector="ScrollBar /template/ Thumb#PART_Thumb">
         <Setter Property="RenderTransform" Value="none" />
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Opacity" Value="0.35" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="{TemplateBinding Background}" CornerRadius="0" />
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="ScrollBar:pointerover /template/ Thumb#PART_Thumb">
+        <Setter Property="Opacity" Value="0.65" />
+    </Style>
+    <Style Selector="ScrollBar /template/ Thumb#PART_Thumb:pressed">
+        <Setter Property="Opacity" Value="0.95" />
+    </Style>
+    <Style Selector="ScrollBar:vertical">
+        <Setter Property="Width" Value="10" />
+        <Setter Property="MinWidth" Value="10" />
+        <Setter Property="Margin" Value="2,0,0,0" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border x:Name="ScrollTrack" Padding="2,2">
+                    <Track x:Name="PART_Track"
+                           Minimum="{TemplateBinding Minimum}"
+                           Maximum="{TemplateBinding Maximum}"
+                           Value="{TemplateBinding Value, Mode=TwoWay}"
+                           ViewportSize="{TemplateBinding ViewportSize}"
+                           DeferThumbDrag="{TemplateBinding ScrollViewer.IsDeferredScrollingEnabled}"
+                           Orientation="Vertical"
+                           IsDirectionReversed="True">
+                        <Track.DecreaseButton>
+                            <RepeatButton x:Name="PART_DecreaseButton" Focusable="False"
+                                          HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                                <RepeatButton.Template>
+                                    <ControlTemplate>
+                                        <Border Background="Transparent" />
+                                    </ControlTemplate>
+                                </RepeatButton.Template>
+                            </RepeatButton>
+                        </Track.DecreaseButton>
+                        <Track.IncreaseButton>
+                            <RepeatButton x:Name="PART_IncreaseButton" Focusable="False"
+                                          HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                                <RepeatButton.Template>
+                                    <ControlTemplate>
+                                        <Border Background="Transparent" />
+                                    </ControlTemplate>
+                                </RepeatButton.Template>
+                            </RepeatButton>
+                        </Track.IncreaseButton>
+                        <Thumb x:Name="PART_Thumb" MinHeight="28" Width="4" HorizontalAlignment="Center" />
+                    </Track>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="ScrollBar:vertical:pointerover /template/ Thumb#PART_Thumb">
+        <Setter Property="Width" Value="6" />
+    </Style>
+    <Style Selector="ScrollBar:horizontal">
+        <Setter Property="Height" Value="10" />
+        <Setter Property="MinHeight" Value="10" />
+        <Setter Property="Margin" Value="0,2,0,0" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border x:Name="ScrollTrack" Padding="2,2">
+                    <Track x:Name="PART_Track"
+                           Minimum="{TemplateBinding Minimum}"
+                           Maximum="{TemplateBinding Maximum}"
+                           Value="{TemplateBinding Value, Mode=TwoWay}"
+                           ViewportSize="{TemplateBinding ViewportSize}"
+                           DeferThumbDrag="{TemplateBinding ScrollViewer.IsDeferredScrollingEnabled}"
+                           Orientation="Horizontal"
+                           IsDirectionReversed="False">
+                        <Track.DecreaseButton>
+                            <RepeatButton x:Name="PART_DecreaseButton" Focusable="False"
+                                          HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                                <RepeatButton.Template>
+                                    <ControlTemplate>
+                                        <Border Background="Transparent" />
+                                    </ControlTemplate>
+                                </RepeatButton.Template>
+                            </RepeatButton>
+                        </Track.DecreaseButton>
+                        <Track.IncreaseButton>
+                            <RepeatButton x:Name="PART_IncreaseButton" Focusable="False"
+                                          HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                                <RepeatButton.Template>
+                                    <ControlTemplate>
+                                        <Border Background="Transparent" />
+                                    </ControlTemplate>
+                                </RepeatButton.Template>
+                            </RepeatButton>
+                        </Track.IncreaseButton>
+                        <Thumb x:Name="PART_Thumb" MinWidth="28" Height="4" VerticalAlignment="Center" />
+                    </Track>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="ScrollBar:horizontal:pointerover /template/ Thumb#PART_Thumb">
+        <Setter Property="Height" Value="6" />
     </Style>
 
     <!-- Slimmer slider thumb (#160). The Fluent thumb knob is ~20px; replace its template with a
