@@ -216,7 +216,7 @@
              code-behind reads the x:Names for live-input, deep-links and the screenshot sweep. Shown
              only when this view is embedded in the TABLET page (!ShowHeader) — the tray dialog uses the
              ComplexHeader above instead. -->
-        <Border Grid.Row="1" Classes="tabRow">
+        <Border Grid.Row="1" Classes="tabRow" Margin="0,0,22,0">
             <!-- Tabs only. The tablet switcher is in the shell's page menu (#switcher-in-shell): it selects the
                  app-wide active tablet, so it is chrome rather than page content, and the tabs get the full
                  width. -->
@@ -877,7 +877,7 @@
                             <Button Grid.Column="1" Content="Clear All"
                                     Command="{Binding ClearAllAuxButtonsCommand}"
                                     Theme="{StaticResource GhostButton}" Padding="10,4"
-                                    FontSize="{DynamicResource TypeCaptionSize}"
+                                    FontSize="{DynamicResource TypeDetailSize}"
                                     VerticalAlignment="Center"
                                     ToolTip.Tip="Unbind all tablet express keys." />
                         </Grid>
@@ -893,7 +893,7 @@
                                             ctrl:ButtonIcon.Data="{Binding Key, Converter={x:Static otac:AppIconConverter.Instance}}"
                                             Content="{Binding Name}"
                                             FontWeight="SemiBold"
-                                            FontSize="{DynamicResource TypeCaptionSize}"
+                                            FontSize="{DynamicResource TypeDetailSize}"
                                             Padding="8,5" />
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
@@ -915,7 +915,7 @@
                                             Padding="10,7">
                                         <StackPanel Spacing="2">
                                             <TextBlock Text="{Binding Title}" FontWeight="SemiBold"
-                                                       FontSize="{DynamicResource TypeCaptionSize}"
+                                                       FontSize="{DynamicResource ContentFontSize}"
                                                        TextTrimming="CharacterEllipsis" />
                                             <TextBlock Text="{Binding Summary}"
                                                        FontFamily="{DynamicResource MonoFontFamily}"
@@ -961,7 +961,7 @@
         <!-- Wheels / Touch Strip tab: left vertical rail segments Bindings, App Presets, Motion & Tuning,
              and Mode Cycling; the right side hosts a full-height live slider visualization with the Swap
              button anchored directly between the Up and Down strip ends. -->
-        <Grid Grid.Row="2" ColumnDefinitions="Auto,*,360" IsVisible="{Binding #WheelsTab.IsChecked}">
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,*,360" Margin="0,0,22,0" IsVisible="{Binding #WheelsTab.IsChecked}">
 
             <!-- Left sub-tab rail: flat accent-bar tabs without circular radio buttons. -->
             <Border Grid.Column="0" Margin="0,0,18,0" BorderThickness="0,0,1,0"
@@ -1416,7 +1416,7 @@
         </ScrollViewer>
 
         <!-- JSON tab content -->
-        <ctrl:Section Grid.Row="2"
+        <ctrl:Section Grid.Row="2" Margin="0,0,22,0"
                 IsVisible="{Binding #JsonTab.IsChecked}">
             <TextBox Text="{Binding RawJson, Mode=OneWay}" IsReadOnly="True"
                      FontFamily="{DynamicResource MonoFontFamily}"

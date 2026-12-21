@@ -16,7 +16,7 @@
 
          L/R/bottom padding stays above the Sakura cards' glow extent (16px blur, see CardShadow) so the soft
          glow isn't clipped by the scroll viewport on those edges. -->
-    <Border Padding="24,0,24,18">
+    <Border Padding="{Binding ContentPadding}">
         <Grid RowDefinitions="Auto,*">
             <!-- A pause stops editing everywhere, so it is announced above the page it stopped rather than in
                  the footer alone (#920). Hidden the rest of the time, when its row is zero tall. -->

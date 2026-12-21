@@ -389,20 +389,20 @@ public static class ButtonPresets
     {
         AuxKind.Mouse => binding.MouseButton switch
         {
-            "Left" => "Left click",
-            "Right" => "Right click",
-            "Middle" => "Middle click",
+            "Left" => "LMB",
+            "Right" => "RMB",
+            "Middle" => "MMB",
             "Backward" => "Back",
-            "Forward" => "Forward",
+            "Forward" => "Fwd",
             _ => binding.MouseButton,
         },
         AuxKind.Scroll => binding.Scroll switch
         {
-            "Up" => "Scroll ↑",
-            "Down" => "Scroll ↓",
-            "Left" => "Scroll ←",
-            "Right" => "Scroll →",
-            _ => $"Scroll {binding.Scroll}",
+            "Up" => "Scr ↑",
+            "Down" => "Scr ↓",
+            "Left" => "Scr ←",
+            "Right" => "Scr →",
+            _ => $"Scr {binding.Scroll}",
         },
         AuxKind.Keyboard => FormatCompactCombo(binding.Combo),
         _ => "Unbound",

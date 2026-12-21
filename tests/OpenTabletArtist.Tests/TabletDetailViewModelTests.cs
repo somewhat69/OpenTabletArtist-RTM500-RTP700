@@ -883,6 +883,7 @@ public class TabletDetailViewModelTests
         var genTab = vm.TabletButtonAppTabs.First(t => t.Key == "general");
         genTab.PickCommand.Execute(genTab);
         var scrollMouse = vm.TabletButtonPresets.First(p => p.Preset.Id == "tab-scroll-mouse");
+        Assert.Equal("Scr ↑ · Scr ↓ · RMB · MMB · Back · Fwd", scrollMouse.Summary);
         await scrollMouse.PickCommand.ExecuteAsync(scrollMouse);
         Assert.True(scrollMouse.IsSelected);
         Assert.Equal("Back button", vm.AuxButtons[4].Summary);

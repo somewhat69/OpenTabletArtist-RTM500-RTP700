@@ -16,7 +16,7 @@
     <Grid RowDefinitions="Auto,*">
 
         <!-- The tabs. -->
-        <Border Grid.Row="0" Classes="tabRow">
+        <Border Grid.Row="0" Classes="tabRow" Margin="0,0,22,0">
             <!-- Pivots only; the switcher moved to the shell top bar (#switcher-in-shell). -->
             <Grid>
                 <!-- RadioButtons switched by ElementName; content gates on #XTab.IsChecked. Named for what they hold:
@@ -95,13 +95,13 @@
                                 <Button Content="Swap B1 ↔ B2"
                                         Command="{Binding SwapPenButtons1And2Command}"
                                         Theme="{StaticResource GhostButton}" Padding="10,3"
-                                        FontSize="{DynamicResource TypeCaptionSize}"
+                                        FontSize="{DynamicResource TypeDetailSize}"
                                         ToolTip.Tip="Swap Button 1 and Button 2 bindings." />
                                 <Button Content="Swap B2 ↔ B3"
                                         Command="{Binding SwapPenButtons2And3Command}"
                                         IsVisible="{Binding CanSwapPenButtons2And3}"
                                         Theme="{StaticResource GhostButton}" Padding="10,3"
-                                        FontSize="{DynamicResource TypeCaptionSize}"
+                                        FontSize="{DynamicResource TypeDetailSize}"
                                         ToolTip.Tip="Swap Button 2 and Button 3 bindings." />
                             </StackPanel>
                         </Grid>
@@ -117,7 +117,7 @@
                                             ctrl:ButtonIcon.Data="{Binding Key, Converter={x:Static otac:AppIconConverter.Instance}}"
                                             Content="{Binding Name}"
                                             FontWeight="SemiBold"
-                                            FontSize="{DynamicResource TypeCaptionSize}"
+                                            FontSize="{DynamicResource TypeDetailSize}"
                                             Padding="8,4" />
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
@@ -139,7 +139,7 @@
                                             Padding="9,5">
                                         <StackPanel Spacing="1">
                                             <TextBlock Text="{Binding Title}" FontWeight="SemiBold"
-                                                       FontSize="{DynamicResource TypeCaptionSize}"
+                                                       FontSize="{DynamicResource ContentFontSize}"
                                                        TextTrimming="CharacterEllipsis" />
                                             <TextBlock Text="{Binding Summary}"
                                                        FontFamily="{DynamicResource MonoFontFamily}"
@@ -161,7 +161,7 @@
             </Grid>
         </ScrollViewer>
 
-        <Grid Grid.Row="1" ColumnDefinitions="270,*" ColumnSpacing="32" Margin="0,12,0,0"
+        <Grid Grid.Row="1" ColumnDefinitions="270,*" ColumnSpacing="32" Margin="0,12,22,0"
               IsVisible="{Binding #OrientationTab.IsChecked}">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel Spacing="32">

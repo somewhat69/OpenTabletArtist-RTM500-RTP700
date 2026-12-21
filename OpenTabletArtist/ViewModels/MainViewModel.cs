@@ -162,6 +162,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// (see <see cref="PageLayout"/>). Bound by the page host.</summary>
     public Avalonia.Layout.VerticalAlignment ContentVerticalAlignment => PageLayout.VerticalAlignmentFor(CurrentPage);
 
+    /// <summary>PageHost padding: self-scrolling pages drop the right inset so their inner scrollbars sit
+    /// flush near the window edge without being clipped by TransitioningContentControl.</summary>
+    public Avalonia.Thickness ContentPadding =>
+        PageLayout.ScrollsItself(CurrentPage)
+            ? new Avalonia.Thickness(24, 0, 2, 18)
+            : new Avalonia.Thickness(24, 0, 24, 18);
+
     /// <summary>The whole page menu as one ordered, data-driven list (Zune Phase 0.2): HOME ·
     /// TABLET · PEN · SCRIBBLE · PRESETS · DRIVER · APP · HEALTH. Each entry has a label, its target page, a selection
     /// flag the page menu highlights (synced in <see cref="OnCurrentPageChanged"/>), and a visibility flag.
@@ -331,6 +338,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             {
                 OnPropertyChanged(nameof(ContentScrollBarVisibility));
                 OnPropertyChanged(nameof(ContentVerticalAlignment));
+                OnPropertyChanged(nameof(ContentPadding));
             }
         };
         // The APP page: this app's own preferences.
@@ -766,6 +774,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             section.IsSelected = ReferenceEquals(CurrentPage, section.Page);
         OnPropertyChanged(nameof(ContentScrollBarVisibility));
         OnPropertyChanged(nameof(ContentVerticalAlignment));
+        OnPropertyChanged(nameof(ContentPadding));
         OnPropertyChanged(nameof(Scope));
         OnPropertyChanged(nameof(Footer));
         OnPropertyChanged(nameof(PageInputEnabled));
