@@ -83,7 +83,7 @@ public class PenTabsTests
 
         Assert.Equal(new[] { "Tip", "Eraser" }, Headings());
         Select(view, "ButtonsTab");
-        Assert.Equal(new[] { "Button 1", "Button 2", "Button 3" }, Headings());
+        Assert.Equal(new[] { "Button 1", "Button 2", "Button 3", "About Pen Buttons" }, Headings());
         window.Close();
     }
 
