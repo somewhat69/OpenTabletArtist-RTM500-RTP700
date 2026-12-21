@@ -164,10 +164,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>PageHost padding: self-scrolling pages drop the right inset so their inner scrollbars sit
     /// flush near the window edge without being clipped by TransitioningContentControl.</summary>
-    public Avalonia.Thickness ContentPadding =>
-        PageLayout.ScrollsItself(CurrentPage)
-            ? new Avalonia.Thickness(24, 0, 2, 18)
-            : new Avalonia.Thickness(24, 0, 24, 18);
+    public Avalonia.Thickness ContentPadding => PageLayout.PaddingFor(CurrentPage);
 
     /// <summary>The whole page menu as one ordered, data-driven list (Zune Phase 0.2): HOME ·
     /// TABLET · PEN · SCRIBBLE · PRESETS · DRIVER · APP · HEALTH. Each entry has a label, its target page, a selection

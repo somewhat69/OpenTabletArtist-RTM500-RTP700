@@ -37,6 +37,7 @@ public class SelfScrollingPagesFillTheWindowTests
         public object CurrentPage { get; } = view;
         public bool PageInputEnabled => true;
         public VerticalAlignment ContentVerticalAlignment { get; } = PageLayout.VerticalAlignmentFor(viewModel);
+        public Thickness ContentPadding { get; } = PageLayout.PaddingFor(viewModel);
         public SessionState SettingsSession { get; } = new();
     }
 

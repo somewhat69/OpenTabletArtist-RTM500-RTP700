@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Layout;
 
 namespace OpenTabletArtist.ViewModels;
@@ -31,4 +32,9 @@ public static class PageLayout
 
     public static VerticalAlignment VerticalAlignmentFor(object? page) =>
         FillsHeight(page) ? VerticalAlignment.Stretch : VerticalAlignment.Top;
+
+    /// <summary>PageHost padding: self-scrolling pages drop the right inset so their inner scrollbars sit
+    /// flush near the window edge without being clipped by TransitioningContentControl.</summary>
+    public static Thickness PaddingFor(object? page) =>
+        ScrollsItself(page) ? new Thickness(24, 0, 2, 18) : new Thickness(24, 0, 24, 18);
 }
