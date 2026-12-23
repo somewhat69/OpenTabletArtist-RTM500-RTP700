@@ -141,8 +141,9 @@ public partial class MappingEditor : ObservableObject, IDisposable
         var display = Displays.FirstOrDefault(d => d.Number == SelectedDisplayNumber);
         if (display == null) return;
 
-        // Same mapping the tray's "Switch display" uses — aspect-locked when LockAspectRatio is on (#187).
-        await _applyChange(p => DisplayMappingApplier.ApplyToProfile(p, Digitizer, display, Displays, respectExistingLock: true));
+        // Same mapping the tray's "Switch display" uses — aspect-locked, full-monitor (#187).
+        // Clicking a display always resets to a clean, undistorted 1:1 fit.
+        await _applyChange(p => DisplayMappingApplier.ApplyToProfile(p, Digitizer, display, Displays));
     }
 
     /// <summary>Read the connected displays without touching the pick: the tablet editor's first read, before
