@@ -61,7 +61,7 @@ public static class DisplayMappingApplier
     /// <returns>true if a full mapping was written; false if the profile has no Absolute settings or
     /// the dimensions are degenerate (in which case only the display area may have been set).</returns>
     public static bool ApplyToProfile(Profile profile, (float Width, float Height)? digitizer,
-        DisplayInfo display, IReadOnlyList<DisplayInfo> displays)
+        DisplayInfo display, IReadOnlyList<DisplayInfo> displays, bool respectExistingLock = false)
     {
         var abs = profile.AbsoluteModeSettings;
         if (abs == null) return false;
@@ -72,6 +72,11 @@ public static class DisplayMappingApplier
         abs.Display.Height = display.Height;
         abs.Display.X = cx;
         abs.Display.Y = cy;
+
+        // When the artist explicitly unlocked aspect ratio, switching displays moves the output area
+        // without overwriting their custom unlocked tablet dimensions.
+        if (respectExistingLock && !abs.LockAspectRatio)
+            return true;
 
         // Start from the full tablet digitizer area (fall back to the profile's stored area).
         float fullWidth = digitizer?.Width ?? abs.Tablet.Width;
@@ -97,7 +102,7 @@ public static class DisplayMappingApplier
     /// The angle goes to the relative (Mouse-like) settings too: OTD keeps a separate rotation there, and the
     /// Mapping tab has one control for both (#1117).</summary>
     public static bool ApplyRotation(Profile profile, (float Width, float Height)? digitizer,
-        int rotationDeg, IReadOnlyList<DisplayInfo> displays)
+        int rotationDeg, IReadOnlyList<DisplayInfo> displays, bool respectExistingLock = false)
     {
         var abs = profile.AbsoluteModeSettings;
         if (abs?.Tablet == null) return false;
@@ -107,6 +112,21 @@ public static class DisplayMappingApplier
 
         float fullWidth = digitizer?.Width ?? abs.Tablet.Width;
         float fullHeight = digitizer?.Height ?? abs.Tablet.Height;
+        if (respectExistingLock && !abs.LockAspectRatio)
+        {
+            if (fullWidth > 0 && fullHeight > 0 && abs.Tablet.Width > 0 && abs.Tablet.Height > 0)
+            {
+                var clamped = AreaMappingCalculator.ClampAreaFree(
+                    abs.Tablet.Width, abs.Tablet.Height, abs.Tablet.X, abs.Tablet.Y,
+                    rotationDeg, fullWidth, fullHeight, minSize: 2f);
+                abs.Tablet.Width = clamped.Width;
+                abs.Tablet.Height = clamped.Height;
+                abs.Tablet.X = clamped.X;
+                abs.Tablet.Y = clamped.Y;
+            }
+            return true;
+        }
+
         var display = CurrentlyMapped(profile, displays);
         if (display == null || fullWidth <= 0 || fullHeight <= 0 || display.Width <= 0 || display.Height <= 0)
             return true; // rotation applied; no clean single-display mapping to re-fit against

@@ -30,11 +30,15 @@ public sealed class ActiveAreaDiagram : Control
         AvaloniaProperty.Register<ActiveAreaDiagram, IBrush?>(nameof(AccentBrush));
     public static readonly StyledProperty<bool> EditableProperty =
         AvaloniaProperty.Register<ActiveAreaDiagram, bool>(nameof(Editable));
+    public static readonly StyledProperty<bool> LockAspectRatioProperty =
+        AvaloniaProperty.Register<ActiveAreaDiagram, bool>(nameof(LockAspectRatio), defaultValue: true);
 
     public TabletAreaInfo? Area { get => GetValue(AreaProperty); set => SetValue(AreaProperty, value); }
     public IBrush? AccentBrush { get => GetValue(AccentBrushProperty); set => SetValue(AccentBrushProperty, value); }
     /// <summary>Allow dragging to move / corner-dragging to resize the effective area (#199).</summary>
     public bool Editable { get => GetValue(EditableProperty); set => SetValue(EditableProperty, value); }
+    /// <summary>Keep the display's aspect ratio locked while resizing corners. When false, width and height drag independently.</summary>
+    public bool LockAspectRatio { get => GetValue(LockAspectRatioProperty); set => SetValue(LockAspectRatioProperty, value); }
 
     /// <summary>Raised on drag release with the new area (tablet mm), for the view model to persist.</summary>
     public event EventHandler<ActiveAreaEdit>? AreaCommitted;
@@ -189,7 +193,7 @@ public sealed class ActiveAreaDiagram : Control
             float cy = (float)(_grabY + (now.Y - _grabTablet.Y));
             result = AreaMappingCalculator.ClampArea((float)_grabW, (float)_grabH, cx, cy, rot, fullW, fullH, MinAreaWidth(a, rot));
         }
-        else
+        else if (LockAspectRatio)
         {
             double aspect = DisplayAspect(a);
             double rawW = Math.Abs(p.X - _anchorScreen.X), rawH = Math.Abs(p.Y - _anchorScreen.Y);
@@ -200,6 +204,16 @@ public sealed class ActiveAreaDiagram : Control
             var tc = ScreenToTablet(l, centerScreen);
             result = AreaMappingCalculator.ClampArea((float)(w / l.Scale), (float)(h / l.Scale),
                 (float)tc.X, (float)tc.Y, rot, fullW, fullH, MinAreaWidth(a, rot));
+        }
+        else
+        {
+            double w = Math.Abs(p.X - _anchorScreen.X), h = Math.Abs(p.Y - _anchorScreen.Y);
+            var moving = new Point(_anchorScreen.X + _dirX * w, _anchorScreen.Y + _dirY * h);
+            var centerScreen = new Point((_anchorScreen.X + moving.X) / 2, (_anchorScreen.Y + moving.Y) / 2);
+            var tc = ScreenToTablet(l, centerScreen);
+            float minDim = Math.Max(2f, Math.Min(fullW, fullH) * 0.05f);
+            result = AreaMappingCalculator.ClampAreaFree((float)(w / l.Scale), (float)(h / l.Scale),
+                (float)tc.X, (float)tc.Y, rot, fullW, fullH, minDim);
         }
 
         _preview = new ActiveAreaEdit(result.Width, result.Height, result.X, result.Y);

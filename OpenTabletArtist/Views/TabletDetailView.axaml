@@ -277,6 +277,7 @@
                         <StackPanel IsVisible="{Binding Mapping.TabletArea, Converter={x:Static conv:ObjectConverters.IsNotNull}}">
                             <ctrl:ActiveAreaDiagram x:Name="ActiveAreaDiagramControl"
                                                     Area="{Binding Mapping.TabletArea}"
+                                                    LockAspectRatio="{Binding Mapping.LockAspectRatio}"
                                                     AccentBrush="{DynamicResource AccentBrush}"
                                                     Editable="True" />
 
@@ -321,14 +322,29 @@
                                  area 180°, and the two ticks say what else turns with it. They are fixed
                                  while the mode is on, because "off" undoes exactly what "on" did. -->
                             <StackPanel Margin="0,12,0,0" Spacing="6">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <TextBlock Text="Left-handed mode" VerticalAlignment="Center"
-                                               Foreground="{DynamicResource TextSecondaryBrush}" />
-                                    <ToggleSwitch IsChecked="{Binding LeftHanded}" OnContent="" OffContent=""
-                                                  MinWidth="0" VerticalAlignment="Center"
-                                                  IsEnabled="{Binding CanToggleLeftHanded}"
-                                                  ToolTip.Tip="Turn the tablet round so the express keys sit under your other hand. Turns the active area 180° and, if ticked below, flips the express-key order and the touch strip direction with it. Switch it off to put everything back." />
-                                </StackPanel>
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
+                                        <TextBlock Text="Left-handed mode" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        <ToggleSwitch IsChecked="{Binding LeftHanded}" OnContent="" OffContent=""
+                                                      MinWidth="0" VerticalAlignment="Center"
+                                                      IsEnabled="{Binding CanToggleLeftHanded}"
+                                                      ToolTip.Tip="Turn the tablet round so the express keys sit under your other hand. Turns the active area 180° and, if ticked below, flips the express-key order and the touch strip direction with it. Switch it off to put everything back." />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" x:Name="AspectRatioLockButton"
+                                            Command="{Binding Mapping.ToggleAspectRatioLockCommand}"
+                                            ToolTip.Tip="{Binding Mapping.AspectRatioLockToolTip}"
+                                            Theme="{StaticResource GhostButton}" Padding="10,5"
+                                            VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <PathIcon Data="{StaticResource IconLink}" Width="14" Height="14"
+                                                      IsVisible="{Binding Mapping.LockAspectRatio}" />
+                                            <PathIcon Data="{StaticResource IconLinkOff}" Width="14" Height="14"
+                                                      IsVisible="{Binding !Mapping.LockAspectRatio}" />
+                                            <TextBlock Text="{Binding Mapping.AspectRatioLockButtonText}" />
+                                        </StackPanel>
+                                    </Button>
+                                </Grid>
                                 <WrapPanel ItemSpacing="18" LineSpacing="4" IsEnabled="{Binding CanEditLeftHandedOptions}">
                                     <CheckBox Content="Reverse express key order"
                                               IsChecked="{Binding LeftHandedReverseKeys}"
@@ -1114,9 +1130,9 @@
                                             <TextBlock Text="{Binding Title}" Classes="SectionLabel"
                                                        IsVisible="{Binding ShowTitle}" />
                                             <TextBlock Text="ACTIVATION THRESHOLDS" Classes="SectionLabel" />
-                                            <TextBlock TextWrapping="Wrap"
+                                            <TextBlock Classes="Detail" TextWrapping="Wrap"
                                                        Foreground="{DynamicResource TextSecondaryBrush}"
-                                                       Text="Controls how far you must slide along the strip before Slide Down or Slide Up triggers another step." />
+                                                       Text="Controls step distance sensitivity — how far you must slide along the strip before Slide Down or Slide Up triggers another step. Huion touch strips only report discrete zones, not finger pressure or capacitive sensitivity." />
                                             <ctrl:LabeledSlider Label="Slide Down Threshold" LabelWidth="148"
                                                                 Minimum="{Binding ThresholdMin}"
                                                                 Maximum="{Binding ThresholdMax}"

@@ -244,4 +244,55 @@ public class DisplayMappingApplierTests
         Assert.Equal(960f, screen.X, Precision);
         Assert.Equal(540f, screen.Y, Precision);
     }
+
+    [Fact]
+    public void ApplyToProfile_RespectsUnlockedAspectRatio_WhenRequested()
+    {
+        var displays = TwoMonitors();
+        var p = ProfileWithAbsolute();
+        p.AbsoluteModeSettings!.LockAspectRatio = false;
+        p.AbsoluteModeSettings.Tablet.Width = 120f;
+        p.AbsoluteModeSettings.Tablet.Height = 90f;
+        p.AbsoluteModeSettings.Tablet.X = 76f;
+        p.AbsoluteModeSettings.Tablet.Y = 47.5f;
+
+        var ok = DisplayMappingApplier.ApplyToProfile(p, (152f, 95f), displays[1], displays, respectExistingLock: true);
+
+        Assert.True(ok);
+        Assert.False(p.AbsoluteModeSettings.LockAspectRatio);
+        Assert.Equal(120f, p.AbsoluteModeSettings.Tablet.Width, Precision);
+        Assert.Equal(90f, p.AbsoluteModeSettings.Tablet.Height, Precision);
+        Assert.Equal(2560f, p.AbsoluteModeSettings.Display.Width, Precision);
+    }
+
+    [Fact]
+    public void ApplyRotation_RespectsUnlockedAspectRatio_WhenRequested()
+    {
+        var displays = TwoMonitors();
+        var p = ProfileWithAbsolute();
+        DisplayMappingApplier.ApplyToProfile(p, (200f, 100f), displays[0], displays);
+        p.AbsoluteModeSettings!.LockAspectRatio = false;
+        p.AbsoluteModeSettings.Tablet.Width = 160f;
+        p.AbsoluteModeSettings.Tablet.Height = 80f;
+
+        var ok = DisplayMappingApplier.ApplyRotation(p, (200f, 100f), 90, displays, respectExistingLock: true);
+
+        Assert.True(ok);
+        Assert.False(p.AbsoluteModeSettings.LockAspectRatio);
+        Assert.Equal(90f, p.AbsoluteModeSettings.Tablet.Rotation, Precision);
+        // Rotated 90° on a 200×100 tablet: max unrotated width is 100 (fits height 100), height stays 80.
+        Assert.Equal(100f, p.AbsoluteModeSettings.Tablet.Width, Precision);
+        Assert.Equal(80f, p.AbsoluteModeSettings.Tablet.Height, Precision);
+    }
+
+    [Fact]
+    public void ClampAreaFree_AllowsIndependentWidthAndHeight_AndClampsToTablet()
+    {
+        var area = AreaMappingCalculator.ClampAreaFree(250f, 60f, 190f, 10f, 0, 200f, 100f, 5f);
+
+        Assert.Equal(200f, area.Width, Precision);
+        Assert.Equal(60f, area.Height, Precision);
+        Assert.Equal(100f, area.X, Precision);
+        Assert.Equal(30f, area.Y, Precision);
+    }
 }

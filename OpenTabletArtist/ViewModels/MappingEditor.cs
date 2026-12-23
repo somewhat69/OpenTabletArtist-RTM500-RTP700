@@ -141,8 +141,8 @@ public partial class MappingEditor : ObservableObject, IDisposable
         var display = Displays.FirstOrDefault(d => d.Number == SelectedDisplayNumber);
         if (display == null) return;
 
-        // Same mapping the tray's "Switch display" uses — aspect-locked, full-monitor (#187).
-        await _applyChange(p => DisplayMappingApplier.ApplyToProfile(p, Digitizer, display, Displays));
+        // Same mapping the tray's "Switch display" uses — aspect-locked when LockAspectRatio is on (#187).
+        await _applyChange(p => DisplayMappingApplier.ApplyToProfile(p, Digitizer, display, Displays, respectExistingLock: true));
     }
 
     /// <summary>Read the connected displays without touching the pick: the tablet editor's first read, before
@@ -193,6 +193,45 @@ public partial class MappingEditor : ObservableObject, IDisposable
     /// <summary>Active-area diagram geometry (full + effective area + mapped display), or null when
     /// the tablet has no absolute mapping / digitizer specs. (#250/#252)</summary>
     [ObservableProperty] private TabletAreaInfo? _tabletArea;
+
+    /// <summary>Whether the active area's aspect ratio stays locked to the mapped display.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AspectRatioLockButtonText), nameof(AspectRatioLockToolTip))]
+    private bool _lockAspectRatio = true;
+
+    public string AspectRatioLockButtonText => LockAspectRatio ? "Unlock aspect ratio" : "Lock aspect ratio";
+
+    public string AspectRatioLockToolTip => LockAspectRatio
+        ? "Unlock aspect ratio so active area width and height can be dragged independently."
+        : "Lock aspect ratio and fit the active area back to the mapped display's proportions.";
+
+    [RelayCommand]
+    private async Task ToggleAspectRatioLockAsync()
+    {
+        bool next = !LockAspectRatio;
+        LockAspectRatio = next;
+        var display = MappedDisplay;
+        var dig = Digitizer;
+        await _applyChange(p =>
+        {
+            var abs = p.AbsoluteModeSettings;
+            if (abs?.Tablet is not { } t) return;
+            abs.LockAspectRatio = next;
+            if (next && display != null && dig is { } d && d.Width > 0 && d.Height > 0)
+            {
+                int rot = (((int)Math.Round(t.Rotation) % 360) + 360) % 360;
+                var max = AreaMappingCalculator.FitForRotation(d.Width, d.Height, display.Width, display.Height, rot);
+                float aspect = max.Height > 0 ? max.Width / max.Height : 1f;
+                float targetW = Math.Clamp(t.Width > 0 ? t.Width : max.Width, max.Width * 0.1f, max.Width);
+                float targetH = targetW / aspect;
+                var clamped = AreaMappingCalculator.ClampArea(targetW, targetH, t.X, t.Y, rot, d.Width, d.Height, max.Width * 0.1f);
+                t.Width = clamped.Width;
+                t.Height = clamped.Height;
+                t.X = clamped.X;
+                t.Y = clamped.Y;
+            }
+        });
+    }
 
     // ── Active-area rotation (#199) ──────────────────────────────────────────────────────────────
     // Rotating the tablet's active area to match physically turning the tablet. OTD applies the TABLET
@@ -255,7 +294,7 @@ public partial class MappingEditor : ObservableObject, IDisposable
         try
         {
             var dig = Digitizer;
-            await _applyChange(p => DisplayMappingApplier.ApplyRotation(p, dig, deg, Displays));
+            await _applyChange(p => DisplayMappingApplier.ApplyRotation(p, dig, deg, Displays, respectExistingLock: true));
         }
         finally
         {
@@ -267,6 +306,7 @@ public partial class MappingEditor : ObservableObject, IDisposable
     public void Refresh()
     {
         var t = Profile.AbsoluteModeSettings?.Tablet;
+        LockAspectRatio = Profile.AbsoluteModeSettings?.LockAspectRatio ?? true;
         TabletRotation = t != null ? (((int)Math.Round(t.Rotation)) % 360 + 360) % 360 : 0;
         var dig = Digitizer;
         if (t != null && dig is { } d && d.Width > 0 && d.Height > 0)
@@ -346,7 +386,24 @@ public partial class MappingEditor : ObservableObject, IDisposable
         float frac = (float)Math.Clamp(ActiveAreaSizePercent / 100.0, 0.1, 1.0);
         var cur = Profile.AbsoluteModeSettings?.Tablet;
         float cx = cur?.X ?? d.Width / 2f, cy = cur?.Y ?? d.Height / 2f;
-        var clamped = AreaMappingCalculator.ClampArea(max.Width * frac, max.Height * frac, cx, cy,
+        float targetW, targetH;
+        if (!LockAspectRatio && cur is { Width: > 0, Height: > 0 })
+        {
+            double curAspect = (double)cur.Width / cur.Height;
+            bool perp = (((TabletRotation % 360) + 360) % 360) % 180 != 0;
+            float fitW = perp ? d.Height : d.Width;
+            float fitH = perp ? d.Width : d.Height;
+            float maxFreeW = (float)Math.Min(fitW, fitH * curAspect);
+            float maxFreeH = (float)(maxFreeW / curAspect);
+            targetW = maxFreeW * frac;
+            targetH = maxFreeH * frac;
+        }
+        else
+        {
+            targetW = max.Width * frac;
+            targetH = max.Height * frac;
+        }
+        var clamped = AreaMappingCalculator.ClampArea(targetW, targetH, cx, cy,
             TabletRotation, d.Width, d.Height, max.Width * 0.1f);
         // Clear the guard just before committing: CommitActiveArea mutates the profile synchronously (before
         // its first await), so from here every write-back reads the new value and is safe to apply.
@@ -363,9 +420,18 @@ public partial class MappingEditor : ObservableObject, IDisposable
         var display = MappedDisplay;
         if (t == null || dig is not { } d || display == null) return;
         var max = AreaMappingCalculator.FitForRotation(d.Width, d.Height, display.Width, display.Height, TabletRotation);
-        if (max.Width <= 0) return;
+        double maxW = max.Width;
+        if (!LockAspectRatio && t is { Width: > 0, Height: > 0 })
+        {
+            double curAspect = (double)t.Width / t.Height;
+            bool perp = (((TabletRotation % 360) + 360) % 360) % 180 != 0;
+            float fitW = perp ? d.Height : d.Width;
+            float fitH = perp ? d.Width : d.Height;
+            maxW = Math.Min(fitW, fitH * curAspect);
+        }
+        if (maxW <= 0) return;
         _syncingSize = true;
-        ActiveAreaSizePercent = Math.Round(Math.Clamp(t.Width / max.Width * 100.0, 10, 100));
+        ActiveAreaSizePercent = Math.Round(Math.Clamp(t.Width / maxW * 100.0, 10, 100));
         _syncingSize = false;
     }
 

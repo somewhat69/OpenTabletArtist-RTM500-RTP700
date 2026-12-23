@@ -111,4 +111,28 @@ public static class AreaMappingCalculator
     // and Math.Clamp throws when min > max. A footprint that fills the tablet is simply centred on it.
     private static float ClampCentre(float centre, float foot, float full) =>
         Math.Clamp(centre, Math.Min(foot / 2f, full / 2f), Math.Max(full - foot / 2f, full / 2f));
+
+    /// <summary>
+    /// Clamp an unlocked active area so width and height can be resized independently while its
+    /// rotation-aware footprint stays fully within the tablet and neither side drops below
+    /// <paramref name="minSize"/>.
+    /// </summary>
+    public static TabletArea ClampAreaFree(float width, float height, float centerX, float centerY,
+        int rotationDeg, float fullWidth, float fullHeight, float minSize)
+    {
+        bool perp = ((((rotationDeg % 360) + 360) % 360) % 180) != 0;
+        float maxW = perp ? fullHeight : fullWidth;
+        float maxH = perp ? fullWidth : fullHeight;
+        float minW = Math.Min(Math.Max(1e-3f, minSize), maxW);
+        float minH = Math.Min(Math.Max(1e-3f, minSize), maxH);
+
+        width = Math.Clamp(width, minW, maxW);
+        height = Math.Clamp(height, minH, maxH);
+
+        float footW = perp ? height : width;
+        float footH = perp ? width : height;
+        centerX = ClampCentre(centerX, footW, fullWidth);
+        centerY = ClampCentre(centerY, footH, fullHeight);
+        return new TabletArea(width, height, centerX, centerY);
+    }
 }

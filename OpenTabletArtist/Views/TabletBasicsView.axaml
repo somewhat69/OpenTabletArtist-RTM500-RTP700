@@ -252,5 +252,60 @@
                 </StackPanel>
             </StackPanel>
         </Grid>
+
+        <!-- Mouse-like (Relative) mode sensitivity: shown right below Configuration whenever the pen moves like a mouse. -->
+        <StackPanel x:Name="RelativeSensitivitySection"
+                    Margin="0,24,0,0" Spacing="10" MaxWidth="680" HorizontalAlignment="Left"
+                    IsVisible="{Binding IsRelativeOutputMode}">
+            <TextBlock Text="Mouse-like Sensitivity" Classes="Display section" Margin="0,0,0,0" />
+            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"
+                       Text="Controls cursor speed in Mouse-like (Relative) mode (px/mm). Pick a preset or tune X and Y separately." />
+            <ItemsControl ItemsSource="{Binding RelativeSensitivityPresets}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><WrapPanel ItemSpacing="6" LineSpacing="6" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Button Theme="{StaticResource PresetButton}"
+                                Classes.selected="{Binding IsSelected}"
+                                Command="{Binding PickCommand}" CommandParameter="{Binding}"
+                                ToolTip.Tip="{Binding Description}"
+                                Padding="10,6">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold"
+                                           FontSize="{DynamicResource TypeCaptionSize}" />
+                                <TextBlock Text="{Binding ValueLabel}"
+                                           FontFamily="{DynamicResource MonoFontFamily}"
+                                           FontSize="{DynamicResource TypeCaptionSize}"
+                                           Foreground="{DynamicResource AccentBrush}" />
+                            </StackPanel>
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <CheckBox Content="Link X and Y sensitivity"
+                      IsChecked="{Binding LinkRelativeSensitivity}"
+                      ToolTip.Tip="Keep horizontal and vertical mouse speed identical while adjusting either slider." />
+            <ctrl:LabeledSlider Label="X Sensitivity" LabelWidth="110"
+                                Minimum="{Binding RelativeSensitivityMin}"
+                                Maximum="{Binding RelativeSensitivityMax}"
+                                SmallChange="0.5" LargeChange="5"
+                                TickFrequency="0.5" IsSnapToTickEnabled="True"
+                                Value="{Binding RelativeXSensitivity}"
+                                DefaultValue="{Binding RelativeSensitivityDefault}"
+                                ValueTextOverride="{Binding RelativeXSensitivityText}"
+                                Monospace="True" ValueWidth="96"
+                                ToolTip.Tip="Horizontal cursor speed in Mouse-like (Relative) mode." />
+            <ctrl:LabeledSlider Label="Y Sensitivity" LabelWidth="110"
+                                Minimum="{Binding RelativeSensitivityMin}"
+                                Maximum="{Binding RelativeSensitivityMax}"
+                                SmallChange="0.5" LargeChange="5"
+                                TickFrequency="0.5" IsSnapToTickEnabled="True"
+                                Value="{Binding RelativeYSensitivity}"
+                                DefaultValue="{Binding RelativeSensitivityDefault}"
+                                ValueTextOverride="{Binding RelativeYSensitivityText}"
+                                Monospace="True" ValueWidth="96"
+                                ToolTip.Tip="Vertical cursor speed in Mouse-like (Relative) mode." />
+        </StackPanel>
     </StackPanel>
 </UserControl>

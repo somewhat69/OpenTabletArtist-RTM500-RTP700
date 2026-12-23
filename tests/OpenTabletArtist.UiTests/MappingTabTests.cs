@@ -172,4 +172,24 @@ public class MappingTabTests
 
         Assert.True(box.IsEffectivelyEnabled);
     }
+
+    [AvaloniaFact]
+    public async Task AspectRatioLockButton_TogglesLockState_AndPersists()
+    {
+        var settings = Mapped("T");
+        settings.Profiles.First().AbsoluteModeSettings!.LockAspectRatio = true;
+        var (_, view, vm) = MappingTab(settings, _ => Task.FromResult(SettingsApplyOutcome.Live));
+
+        var button = view.FindControl<Button>("AspectRatioLockButton")!;
+        Assert.True(vm.Mapping.LockAspectRatio);
+        Assert.Equal("Unlock aspect ratio", vm.Mapping.AspectRatioLockButtonText);
+
+        await vm.Mapping.ToggleAspectRatioLockCommand.ExecuteAsync(null);
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.False(vm.Mapping.LockAspectRatio);
+        Assert.False(settings.Profiles.First().AbsoluteModeSettings!.LockAspectRatio);
+        Assert.Equal("Lock aspect ratio", vm.Mapping.AspectRatioLockButtonText);
+        Assert.True(button.IsEffectivelyVisible);
+    }
 }
