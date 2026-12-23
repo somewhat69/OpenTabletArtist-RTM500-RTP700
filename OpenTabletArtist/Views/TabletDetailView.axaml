@@ -227,9 +227,6 @@
                 <RadioButton Content="mapping" x:Name="MappingTab"
                              Theme="{StaticResource PivotTab}"
                              IsVisible="{Binding HasAreaMapping}" />
-                <RadioButton Content="mouse" x:Name="MouseTab"
-                             Theme="{StaticResource PivotTab}"
-                             IsVisible="{Binding IsRelativeOutputMode}" />
                 <!-- Which stops the display toggle (the hotkey) steps through for this tablet. -->
                 <RadioButton Content="display toggle" x:Name="DisplayToggleTab"
                              Theme="{StaticResource PivotTab}"
@@ -237,6 +234,9 @@
                 <RadioButton Content="calibration" x:Name="CalibrationTab"
                              Theme="{StaticResource PivotTab}"
                              IsVisible="{Binding HasAreaMapping}" />
+                <RadioButton Content="mouse" x:Name="MouseTab"
+                             Theme="{StaticResource PivotTab}"
+                             IsVisible="{Binding IsRelativeOutputMode}" />
                 <RadioButton Content="buttons" x:Name="ButtonsTab"
                              Theme="{StaticResource PivotTab}" />
                 <RadioButton Content="{Binding WheelTabTitle}" x:Name="WheelsTab"
