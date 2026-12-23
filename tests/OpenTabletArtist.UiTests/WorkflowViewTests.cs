@@ -260,12 +260,39 @@ public class WorkflowViewTests
         Assert.True(reverse.IsEffectivelyVisible);
         Assert.True(reverse.IsChecked);
         Assert.True(reverse.IsEffectivelyEnabled);
+        Assert.Contains("Only applied", vm.LeftHandedOptionsHint);
 
         vm.LeftHanded = true;
         Dispatcher.UIThread.RunJobs();
 
         Assert.Equal(180, profile.AbsoluteModeSettings.Tablet.Rotation);
         Assert.False(reverse.IsEffectivelyEnabled); // what "on" did is what "off" must undo
+        Assert.Contains("Active", vm.LeftHandedOptionsHint);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void MouseTab_VisibleOnlyInMouseLikeMode_AndShowsSensitivityControls()
+    {
+        var prefs = new Dictionary<string, string>();
+        var (vm, _) = TabletWithAStrip(prefs);
+
+        using var errors = BindingErrors.Capture();
+        var view = new TabletDetailView { DataContext = vm };
+        var window = HarnessTests.Show(view);
+        errors.AssertNone(nameof(TabletDetailView));
+
+        var mouseTab = view.FindControl<RadioButton>("MouseTab")!;
+        Assert.False(mouseTab.IsVisible);
+
+        vm.SelectMovementCommand.Execute("relative");
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(mouseTab.IsVisible);
+
+        vm.RequestTab(TabletDetailTab.Mouse);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(mouseTab.IsChecked);
+        Assert.True(view.FindControl<Grid>("MouseSensitivityPanel")!.IsEffectivelyVisible);
         window.Close();
     }
 

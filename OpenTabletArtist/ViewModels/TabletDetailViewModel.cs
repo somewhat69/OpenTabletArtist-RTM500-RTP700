@@ -27,6 +27,8 @@ public enum TabletDetailTab
     /// <summary>tablet › basics: movement, pressing, the pen-output method, and what the tablet is.</summary>
     Basics,
     DisplayMapping,
+    /// <summary>tablet › mouse: cursor sensitivity and presets for Mouse-like (Relative) mode.</summary>
+    Mouse,
     // The pen page's tabs, targeted by the artist-pen-behavior health links (#artist-pen-health).
     /// <summary>pen › tip &amp; eraser.</summary>
     PenEnds,
@@ -246,6 +248,9 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
 
     [RelayCommand]
     private void OpenMappingTab() => RequestTab(TabletDetailTab.DisplayMapping);
+
+    [RelayCommand]
+    private void OpenMouseTab() => RequestTab(TabletDetailTab.Mouse);
 
     /// <summary>Which display the calibration overlay opens on — the tablet's currently-mapped display —
     /// so the user knows which screen to watch. Recomputed whenever the mapping/displays change (via
@@ -2285,6 +2290,7 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
 
     public string RelativeXSensitivityText => $"{RelativeXSensitivity:0.#} px/mm";
     public string RelativeYSensitivityText => $"{RelativeYSensitivity:0.#} px/mm";
+    public string RelativeLinkStateText => LinkRelativeSensitivity ? "Linked (X = Y)" : "Independent X / Y";
 
     private IReadOnlyList<RelativeSensitivityPresetOption>? _relativeSensitivityPresets;
 
@@ -2383,6 +2389,7 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
 
     partial void OnLinkRelativeSensitivityChanged(bool value)
     {
+        OnPropertyChanged(nameof(RelativeLinkStateText));
         if (_skipRelativePersist || !value) return;
         if (Math.Abs(RelativeYSensitivity - RelativeXSensitivity) > 0.05)
             RelativeYSensitivity = RelativeXSensitivity;

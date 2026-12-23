@@ -33,8 +33,12 @@ public partial class TabletDetailViewModel
 
     /// <summary>Left-handed mode is on for this tablet.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanEditLeftHandedOptions))]
+    [NotifyPropertyChangedFor(nameof(CanEditLeftHandedOptions), nameof(LeftHandedOptionsHint))]
     private bool _leftHanded;
+
+    public string LeftHandedOptionsHint => LeftHanded
+        ? "Active — turn Left-handed mode off to undo these changes."
+        : "Only applied when you turn Left-handed mode on:";
 
     /// <summary>Flip the express-key order with the area. Applies the next time the mode is switched on.</summary>
     [ObservableProperty] private bool _leftHandedReverseKeys = true;

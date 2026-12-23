@@ -227,6 +227,9 @@
                 <RadioButton Content="mapping" x:Name="MappingTab"
                              Theme="{StaticResource PivotTab}"
                              IsVisible="{Binding HasAreaMapping}" />
+                <RadioButton Content="mouse" x:Name="MouseTab"
+                             Theme="{StaticResource PivotTab}"
+                             IsVisible="{Binding IsRelativeOutputMode}" />
                 <!-- Which stops the display toggle (the hotkey) steps through for this tablet. -->
                 <RadioButton Content="display toggle" x:Name="DisplayToggleTab"
                              Theme="{StaticResource PivotTab}"
@@ -322,8 +325,8 @@
                                  area 180°, and the two ticks say what else turns with it. They are fixed
                                  while the mode is on, because "off" undoes exactly what "on" did. -->
                             <StackPanel Margin="0,12,0,0" Spacing="6">
-                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
+                                <WrapPanel ItemSpacing="12" LineSpacing="8">
+                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                         <TextBlock Text="Left-handed mode" VerticalAlignment="Center"
                                                    Foreground="{DynamicResource TextSecondaryBrush}" />
                                         <ToggleSwitch IsChecked="{Binding LeftHanded}" OnContent="" OffContent=""
@@ -331,10 +334,10 @@
                                                       IsEnabled="{Binding CanToggleLeftHanded}"
                                                       ToolTip.Tip="Turn the tablet round so the express keys sit under your other hand. Turns the active area 180° and, if ticked below, flips the express-key order and the touch strip direction with it. Switch it off to put everything back." />
                                     </StackPanel>
-                                    <Button Grid.Column="1" x:Name="AspectRatioLockButton"
+                                    <Button x:Name="AspectRatioLockButton"
                                             Command="{Binding Mapping.ToggleAspectRatioLockCommand}"
                                             ToolTip.Tip="{Binding Mapping.AspectRatioLockToolTip}"
-                                            Theme="{StaticResource GhostButton}" Padding="10,5"
+                                            Theme="{StaticResource GhostButton}" Padding="9,5"
                                             VerticalAlignment="Center">
                                         <StackPanel Orientation="Horizontal" Spacing="6">
                                             <PathIcon Data="{StaticResource IconLink}" Width="14" Height="14"
@@ -344,15 +347,24 @@
                                             <TextBlock Text="{Binding Mapping.AspectRatioLockButtonText}" />
                                         </StackPanel>
                                     </Button>
-                                </Grid>
-                                <WrapPanel ItemSpacing="18" LineSpacing="4" IsEnabled="{Binding CanEditLeftHandedOptions}">
-                                    <CheckBox Content="Reverse express key order"
-                                              IsChecked="{Binding LeftHandedReverseKeys}"
-                                              ToolTip.Tip="B1 takes what the last key had, and so on, so the key nearest your thumb keeps its action." />
-                                    <CheckBox Content="Invert touch strip"
-                                              IsChecked="{Binding LeftHandedInvertStrip}"
-                                              ToolTip.Tip="Slide Up and Slide Down trade places, so sliding away from you still does what it did." />
                                 </WrapPanel>
+                                <Border BorderThickness="2,0,0,0" BorderBrush="{DynamicResource DividerBrush}"
+                                        Padding="10,3,0,3" Margin="2,0,0,0">
+                                    <StackPanel Spacing="5">
+                                        <TextBlock Text="{Binding LeftHandedOptionsHint}"
+                                                   FontSize="{DynamicResource TypeCaptionSize}"
+                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                   TextWrapping="Wrap" />
+                                        <WrapPanel ItemSpacing="18" LineSpacing="4" IsEnabled="{Binding CanEditLeftHandedOptions}">
+                                            <CheckBox Content="Reverse express key order"
+                                                      IsChecked="{Binding LeftHandedReverseKeys}"
+                                                      ToolTip.Tip="Only runs when Left-handed mode flips the tablet 180°: B1 takes what the last key had, and so on, so the key nearest your thumb keeps its action." />
+                                            <CheckBox Content="Invert touch strip on flip"
+                                                      IsChecked="{Binding LeftHandedInvertStrip}"
+                                                      ToolTip.Tip="Only runs when Left-handed mode flips the tablet 180°. To swap Slide Up and Slide Down right now, use Swap on the Touch Strip tab." />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
                             <!-- Full-tablet vs. active-area comparison table (#area-table): a row per metric,
                                  a TABLET column (the whole digitizer) and an ACTIVE AREA column (the effective
@@ -485,6 +497,100 @@
                 </StackPanel>
                 </Grid>
             </ctrl:Section>
+        </ScrollViewer>
+
+        <!-- Mouse-like (Relative) mode tab: clean 2-column layout matching Buttons and Mapping. -->
+        <ScrollViewer Grid.Row="2" Classes="edge" VerticalScrollBarVisibility="Auto"
+                      IsVisible="{Binding #MouseTab.IsChecked}">
+            <Grid x:Name="MouseSensitivityPanel" ColumnDefinitions="*,320" ColumnSpacing="32" Margin="0,4,0,0">
+                <ctrl:Section Grid.Column="0">
+                    <StackPanel Spacing="14">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="CURSOR SPEED" Classes="SectionLabel" />
+                            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Text="Controls how far the cursor moves for each millimetre of pen travel (px/mm)." />
+                        </StackPanel>
+
+                        <StackPanel Spacing="10">
+                            <CheckBox Content="Link X and Y sensitivity"
+                                      IsChecked="{Binding LinkRelativeSensitivity}"
+                                      ToolTip.Tip="Keep horizontal and vertical mouse speed identical while adjusting either slider." />
+                            <ctrl:LabeledSlider Label="X Sensitivity" LabelWidth="112"
+                                                Minimum="{Binding RelativeSensitivityMin}"
+                                                Maximum="{Binding RelativeSensitivityMax}"
+                                                SmallChange="0.5" LargeChange="5"
+                                                TickFrequency="0.5" IsSnapToTickEnabled="True"
+                                                Value="{Binding RelativeXSensitivity}"
+                                                DefaultValue="{Binding RelativeSensitivityDefault}"
+                                                ValueTextOverride="{Binding RelativeXSensitivityText}"
+                                                Monospace="True" ValueWidth="96"
+                                                ToolTip.Tip="Horizontal cursor speed in Mouse-like (Relative) mode." />
+                            <ctrl:LabeledSlider Label="Y Sensitivity" LabelWidth="112"
+                                                Minimum="{Binding RelativeSensitivityMin}"
+                                                Maximum="{Binding RelativeSensitivityMax}"
+                                                SmallChange="0.5" LargeChange="5"
+                                                TickFrequency="0.5" IsSnapToTickEnabled="True"
+                                                Value="{Binding RelativeYSensitivity}"
+                                                DefaultValue="{Binding RelativeSensitivityDefault}"
+                                                ValueTextOverride="{Binding RelativeYSensitivityText}"
+                                                Monospace="True" ValueWidth="96"
+                                                ToolTip.Tip="Vertical cursor speed in Mouse-like (Relative) mode." />
+                        </StackPanel>
+
+                        <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="0,2" />
+
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="SPEED PRESETS" Classes="SectionLabel" />
+                            <ItemsControl ItemsSource="{Binding RelativeSensitivityPresets}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <ctrl:DynamicColumnsPanel Columns="3" ColumnSpacing="8" RowSpacing="8" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Theme="{StaticResource PresetButton}"
+                                                Classes.selected="{Binding IsSelected}"
+                                                Command="{Binding PickCommand}" CommandParameter="{Binding}"
+                                                ToolTip.Tip="{Binding Description}"
+                                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                Padding="12,10">
+                                            <StackPanel Spacing="3">
+                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold"
+                                                           FontSize="{DynamicResource ContentFontSize}" />
+                                                <TextBlock Text="{Binding ValueLabel}"
+                                                           FontFamily="{DynamicResource MonoFontFamily}"
+                                                           FontSize="{DynamicResource TypeDetailSize}"
+                                                           Foreground="{DynamicResource AccentBrush}" />
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </StackPanel>
+                </ctrl:Section>
+
+                <StackPanel Grid.Column="1" Spacing="10" Margin="0,4,0,0">
+                    <TextBlock Classes="Display section" Text="About Mouse-like Mode" Margin="0,0,0,4" />
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"
+                               Text="Moves the cursor like a mouse or trackpad instead of mapping 1:1 to a single display. Lifting the pen lets you reposition and continue moving across any monitor." />
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"
+                               Text="Higher px/mm moves the cursor farther per millimetre of pen motion. Keep X and Y linked for uniform feel, or unlink them for wide multi-monitor setups." />
+                    <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="0,4" />
+                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="14" RowSpacing="6">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="X speed" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding RelativeXSensitivityText}" FontWeight="SemiBold"
+                                   FontFamily="{DynamicResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Y speed" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding RelativeYSensitivityText}" FontWeight="SemiBold"
+                                   FontFamily="{DynamicResource MonoFontFamily}" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Axis link" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding RelativeLinkStateText}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                    </Grid>
+                </StackPanel>
+            </Grid>
         </ScrollViewer>
 
         <!-- Display toggle tab: the cycle the hotkey steps through, arranged directly (#1084). The filmstrip is

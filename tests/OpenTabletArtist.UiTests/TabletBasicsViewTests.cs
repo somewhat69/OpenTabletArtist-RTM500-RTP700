@@ -418,17 +418,17 @@ public class TabletBasicsViewTests
     }
 
     [AvaloniaFact]
-    public void RelativeSensitivitySection_VisibleOnlyInMouseLikeMode()
+    public void TuneMouseSpeedLink_VisibleOnlyInMouseLikeMode()
     {
         if (!OperatingSystem.IsWindows()) return;
         var (window, view) = Show(Vm(PenOutput.WinInkAbsoluteModePath));
-        var section = view.FindControl<StackPanel>("RelativeSensitivitySection")!;
-        Assert.False(section.IsEffectivelyVisible);
+        var link = view.FindControl<Button>("TuneMouseSpeedLink")!;
+        Assert.False(link.IsEffectivelyVisible);
 
         Pick(window, view, "MouseLikeMovementCard");
         Dispatcher.UIThread.RunJobs();
 
-        Assert.True(section.IsEffectivelyVisible);
+        Assert.True(link.IsEffectivelyVisible);
         window.Close();
     }
 }

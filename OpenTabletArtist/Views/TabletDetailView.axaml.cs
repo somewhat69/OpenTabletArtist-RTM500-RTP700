@@ -184,6 +184,7 @@ public partial class TabletDetailView : UserControl, ITabbedContent
         switch (tab)
         {
             case TabletDetailTab.DisplayMapping: MappingTab.IsChecked = true; break;
+            case TabletDetailTab.Mouse: MouseTab.IsChecked = true; break;
             case TabletDetailTab.Basics: BasicsTab.IsChecked = true; break;
             // The other tabs are the pen page's, and handled there.
         }
