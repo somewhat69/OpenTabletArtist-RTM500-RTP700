@@ -37,19 +37,19 @@ public partial class TabletDetailViewModel
     private bool _leftHanded;
 
     public string LeftHandedOptionsHint => LeftHanded
-        ? "Active — turn Left-handed mode off to undo these changes."
-        : "Only applied when you turn Left-handed mode on:";
+        ? "Active — toggle these anytime. Turn Left-handed mode off to undo active changes."
+        : "Optional changes applied with Left-handed mode (you can toggle them live while it's on):";
 
-    /// <summary>Flip the express-key order with the area. Applies the next time the mode is switched on.</summary>
-    [ObservableProperty] private bool _leftHandedReverseKeys = true;
+    /// <summary>Flip the express-key order with the area. Off by default; toggleable before or during Left-handed mode.</summary>
+    [ObservableProperty] private bool _leftHandedReverseKeys;
 
-    /// <summary>Swap Slide Up and Slide Down with the area. Applies the next time the mode is switched on.</summary>
+    /// <summary>Swap Slide Up and Slide Down with the area. Toggleable before or during Left-handed mode.</summary>
     [ObservableProperty] private bool _leftHandedInvertStrip = true;
 
     /// <summary>True while a flip is being applied; the switch is unavailable until it lands, for the
     /// reason the rotation dropdown is (see <see cref="RotationApplyRunning"/>).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanToggleLeftHanded))]
+    [NotifyPropertyChangedFor(nameof(CanToggleLeftHanded), nameof(CanEditLeftHandedOptions))]
     private bool _leftHandedApplyRunning;
 
     /// <summary>Whether the switch can be used: this host can edit, the tablet has an area to turn, and
@@ -57,18 +57,23 @@ public partial class TabletDetailViewModel
     public bool CanToggleLeftHanded =>
         _applyAction != null && _profile.AbsoluteModeSettings?.Tablet != null && !LeftHandedApplyRunning;
 
-    /// <summary>The two options describe what switching the mode on will do, so they are fixed while it
-    /// is on: changing them then would make "off" undo something other than what "on" did.</summary>
-    public bool CanEditLeftHandedOptions => !LeftHanded;
+    /// <summary>The two options can be changed anytime (except while a flip is running or on a read-only
+    /// host while Left-handed mode is active). Toggling them while Left-handed mode is on applies or undoes
+    /// that part immediately and updates the recorded flip state.</summary>
+    public bool CanEditLeftHandedOptions => !LeftHandedApplyRunning && (!LeftHanded || _applyAction != null);
 
     partial void OnLeftHandedReverseKeysChanged(bool value)
     {
-        if (!_suppressLeftHandedApply) _writePreference(LeftHandedReverseKeysKey, value ? "true" : "false");
+        if (_suppressLeftHandedApply) return;
+        _writePreference(LeftHandedReverseKeysKey, value ? "true" : "false");
+        if (LeftHanded) _ = ToggleLeftHandedOptionAsync(isKeys: true, value);
     }
 
     partial void OnLeftHandedInvertStripChanged(bool value)
     {
-        if (!_suppressLeftHandedApply) _writePreference(LeftHandedInvertStripKey, value ? "true" : "false");
+        if (_suppressLeftHandedApply) return;
+        _writePreference(LeftHandedInvertStripKey, value ? "true" : "false");
+        if (LeftHanded) _ = ToggleLeftHandedOptionAsync(isKeys: false, value);
     }
 
     partial void OnLeftHandedChanged(bool value)
@@ -95,11 +100,12 @@ public partial class TabletDetailViewModel
 
         _suppressLeftHandedApply = true;
         LeftHanded = state is not null;
-        // While the mode is on the boxes show what it did; otherwise, what it will do.
-        LeftHandedReverseKeys = state?.KeysReversed ?? _readPreference(LeftHandedReverseKeysKey) != "false";
+        // While the mode is on the boxes show what is currently applied; otherwise, what it will do next.
+        LeftHandedReverseKeys = state?.KeysReversed ?? _readPreference(LeftHandedReverseKeysKey) == "true";
         LeftHandedInvertStrip = state?.StripInverted ?? _readPreference(LeftHandedInvertStripKey) != "false";
         _suppressLeftHandedApply = false;
         OnPropertyChanged(nameof(CanToggleLeftHanded));
+        OnPropertyChanged(nameof(CanEditLeftHandedOptions));
     }
 
     private async Task SetLeftHandedAsync(bool on)
@@ -112,10 +118,14 @@ public partial class TabletDetailViewModel
         }
 
         var key = LeftHandedFlip.StateKey(_profile.Tablet);
-        // Off undoes what on recorded; on does what the two options say.
+        // Off undoes what is recorded; on keeps 180° if the tablet is already at 180°, otherwise flips 180°.
         var recorded = LeftHandedFlip.ParseState(_readPreference(key));
+        bool rotateArea = on
+            ? LeftHandedFlip.ShouldFlipOnEnable(area.Rotation)
+            : recorded?.RotationFlipped ?? true;
         bool keys = on ? LeftHandedReverseKeys : recorded?.KeysReversed ?? false;
         bool strip = on ? LeftHandedInvertStrip : recorded?.StripInverted ?? false;
+        int targetRotation = rotateArea ? LeftHandedFlip.Flipped(area.Rotation) : LeftHandedFlip.Normalize(area.Rotation);
 
         LeftHandedApplyRunning = true;
         try
@@ -123,17 +133,62 @@ public partial class TabletDetailViewModel
             // Written before the apply: the refresh that follows it reads this to decide what the switch
             // shows, and checks it against the rotation the apply leaves behind.
             _writePreference(key, on
-                ? LeftHandedFlip.FormatState(new LeftHandedFlip.State(LeftHandedFlip.Flipped(area.Rotation), keys, strip))
+                ? LeftHandedFlip.FormatState(new LeftHandedFlip.State(targetRotation, keys, strip, rotateArea))
                 : "");
 
-            // Buttons or a strip that are switched off keep their bindings in a stash, with empty ones in
-            // the profile. Flipping the empties would do nothing; the stash is what comes back later.
-            if (keys && !AuxButtonsEnabled) FlipStash<PluginSettingStoreCollection>(AuxBackupKey, LeftHandedFlip.ReverseKeys);
-            if (strip && !WheelEnabled) FlipStash<List<WheelBindingSettings>>(WheelBindings.BackupKey, LeftHandedFlip.InvertStrips);
+            if (rotateArea || keys || strip)
+            {
+                // Buttons or a strip that are switched off keep their bindings in a stash, with empty ones in
+                // the profile. Flipping the empties would do nothing; the stash is what comes back later.
+                if (keys && !AuxButtonsEnabled) FlipStash<PluginSettingStoreCollection>(AuxBackupKey, LeftHandedFlip.ReverseKeys);
+                if (strip && !WheelEnabled) FlipStash<List<WheelBindingSettings>>(WheelBindings.BackupKey, LeftHandedFlip.InvertStrips);
+
+                var digitizer = _deviceData?.GetTabletDigitizer(_profile.Tablet ?? "") ?? _tabletDigitizer;
+                await ApplySettingsChange(p => LeftHandedFlip.Apply(p, digitizer, keys, strip, rotateArea));
+            }
+            ActionHud.Show(on ? "Left-handed mode on" : "Left-handed mode off");
+        }
+        finally
+        {
+            LeftHandedApplyRunning = false;
+            RefreshLeftHanded();
+        }
+    }
+
+    private async Task ToggleLeftHandedOptionAsync(bool isKeys, bool value)
+    {
+        var area = _profile.AbsoluteModeSettings?.Tablet;
+        var key = LeftHandedFlip.StateKey(_profile.Tablet);
+        var recorded = LeftHandedFlip.ParseState(_readPreference(key));
+        if (_applyAction == null || area == null || recorded == null || LeftHandedApplyRunning)
+        {
+            RefreshLeftHanded();
+            return;
+        }
+
+        bool alreadyApplied = isKeys ? recorded.KeysReversed : recorded.StripInverted;
+        if (alreadyApplied == value)
+        {
+            RefreshLeftHanded();
+            return;
+        }
+
+        LeftHandedApplyRunning = true;
+        try
+        {
+            var updated = isKeys
+                ? recorded with { KeysReversed = value }
+                : recorded with { StripInverted = value };
+            _writePreference(key, LeftHandedFlip.FormatState(updated));
+
+            if (isKeys && !AuxButtonsEnabled) FlipStash<PluginSettingStoreCollection>(AuxBackupKey, LeftHandedFlip.ReverseKeys);
+            if (!isKeys && !WheelEnabled) FlipStash<List<WheelBindingSettings>>(WheelBindings.BackupKey, LeftHandedFlip.InvertStrips);
 
             var digitizer = _deviceData?.GetTabletDigitizer(_profile.Tablet ?? "") ?? _tabletDigitizer;
-            await ApplySettingsChange(p => LeftHandedFlip.Apply(p, digitizer, keys, strip));
-            ActionHud.Show(on ? "Left-handed mode on" : "Left-handed mode off");
+            await ApplySettingsChange(p => LeftHandedFlip.Apply(p, digitizer, reverseKeys: isKeys, invertStrip: !isKeys, rotateArea: false));
+            ActionHud.Show(isKeys
+                ? (value ? "Express key order reversed" : "Express key order restored")
+                : (value ? "Touch strip inverted" : "Touch strip restored"));
         }
         finally
         {

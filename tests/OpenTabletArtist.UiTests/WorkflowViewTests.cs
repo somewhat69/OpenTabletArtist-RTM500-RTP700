@@ -243,7 +243,7 @@ public class WorkflowViewTests
     }
 
     [AvaloniaFact]
-    public void MappingTab_LeftHandedSwitch_FlipsTheTablet_AndLocksItsOptions()
+    public void MappingTab_LeftHandedSwitch_FlipsTheTablet_AndKeepsOptionsEditableLive()
     {
         var prefs = new Dictionary<string, string>();
         var (vm, profile) = TabletWithAStrip(prefs);
@@ -258,15 +258,15 @@ public class WorkflowViewTests
             .Single(c => c.Content is string s && s.Contains("express key", StringComparison.OrdinalIgnoreCase)
                          && s.Contains("revers", StringComparison.OrdinalIgnoreCase));
         Assert.True(reverse.IsEffectivelyVisible);
-        Assert.True(reverse.IsChecked);
+        Assert.False(reverse.IsChecked);
         Assert.True(reverse.IsEffectivelyEnabled);
-        Assert.Contains("Only applied", vm.LeftHandedOptionsHint);
+        Assert.Contains("Optional changes", vm.LeftHandedOptionsHint);
 
         vm.LeftHanded = true;
         Dispatcher.UIThread.RunJobs();
 
         Assert.Equal(180, profile.AbsoluteModeSettings.Tablet.Rotation);
-        Assert.False(reverse.IsEffectivelyEnabled); // what "on" did is what "off" must undo
+        Assert.True(reverse.IsEffectivelyEnabled); // toggleable live while Left-handed mode is on
         Assert.Contains("Active", vm.LeftHandedOptionsHint);
         window.Close();
     }

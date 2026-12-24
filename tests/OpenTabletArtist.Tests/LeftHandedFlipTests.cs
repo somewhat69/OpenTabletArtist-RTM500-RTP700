@@ -136,12 +136,40 @@ public class LeftHandedFlipTests
     }
 
     [Fact]
+    public void Apply_WithoutRotating_LeavesAreaAndCenterAlone()
+    {
+        var profile = NewProfile(180, x: 120, y: 75, "A", "B", "C", "D");
+
+        Assert.True(LeftHandedFlip.Apply(profile, (160f, 100f), reverseKeys: true, invertStrip: false, rotateArea: false));
+
+        Assert.Equal(180, profile.AbsoluteModeSettings.Tablet.Rotation);
+        Assert.Equal(120, profile.AbsoluteModeSettings.Tablet.X);
+        Assert.Equal(75, profile.AbsoluteModeSettings.Tablet.Y);
+        Assert.Equal(new[] { "D", "C", "B", "A" }, profile.BindingSettings.AuxButtons.Select(KeyOf));
+        Assert.Equal("RightBracket", KeyOf(profile.BindingSettings.WheelBindings[0].CounterClockwiseRotation));
+    }
+
+    [Fact]
+    public void ShouldFlipOnEnable_Keeps180_AndFlipsOtherRotations()
+    {
+        Assert.True(LeftHandedFlip.ShouldFlipOnEnable(0f));
+        Assert.False(LeftHandedFlip.ShouldFlipOnEnable(180f));
+        Assert.True(LeftHandedFlip.ShouldFlipOnEnable(90f));
+        Assert.True(LeftHandedFlip.ShouldFlipOnEnable(270f));
+    }
+
+    [Fact]
     public void State_RoundTrips_AndRejectsNonsense()
     {
         var state = new LeftHandedFlip.State(270, KeysReversed: true, StripInverted: false);
 
         Assert.Equal("270|1|0", LeftHandedFlip.FormatState(state));
         Assert.Equal(state, LeftHandedFlip.ParseState("270|1|0"));
+
+        var kept180 = new LeftHandedFlip.State(180, KeysReversed: false, StripInverted: true, RotationFlipped: false);
+        Assert.Equal("180|0|1|0", LeftHandedFlip.FormatState(kept180));
+        Assert.Equal(kept180, LeftHandedFlip.ParseState("180|0|1|0"));
+
         Assert.Null(LeftHandedFlip.ParseState(null));
         Assert.Null(LeftHandedFlip.ParseState("true"));
         Assert.Null(LeftHandedFlip.ParseState("half|1|1"));

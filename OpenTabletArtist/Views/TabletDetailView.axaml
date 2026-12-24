@@ -332,7 +332,7 @@
                                         <ToggleSwitch IsChecked="{Binding LeftHanded}" OnContent="" OffContent=""
                                                       MinWidth="0" VerticalAlignment="Center"
                                                       IsEnabled="{Binding CanToggleLeftHanded}"
-                                                      ToolTip.Tip="Turn the tablet round so the express keys sit under your other hand. Turns the active area 180° and, if ticked below, flips the express-key order and the touch strip direction with it. Switch it off to put everything back." />
+                                                      ToolTip.Tip="Turn the tablet round so the express keys sit under your other hand. Rotates the active area 180° (or keeps 180° if already set) and applies any ticked options below. Switch it off to undo active changes." />
                                     </StackPanel>
                                     <Button x:Name="AspectRatioLockButton"
                                             Command="{Binding Mapping.ToggleAspectRatioLockCommand}"
@@ -358,10 +358,10 @@
                                         <WrapPanel ItemSpacing="18" LineSpacing="4" IsEnabled="{Binding CanEditLeftHandedOptions}">
                                             <CheckBox Content="Reverse express key order"
                                                       IsChecked="{Binding LeftHandedReverseKeys}"
-                                                      ToolTip.Tip="Only runs when Left-handed mode flips the tablet 180°: B1 takes what the last key had, and so on, so the key nearest your thumb keeps its action." />
+                                                      ToolTip.Tip="Optional (off by default). Reverses express key order (B1 takes what the last key had, and so on) so the key nearest your thumb keeps its action. You can toggle this anytime while Left-handed mode is active." />
                                             <CheckBox Content="Invert touch strip on flip"
                                                       IsChecked="{Binding LeftHandedInvertStrip}"
-                                                      ToolTip.Tip="Only runs when Left-handed mode flips the tablet 180°. To swap Slide Up and Slide Down right now, use Swap on the Touch Strip tab." />
+                                                      ToolTip.Tip="Swaps Slide Up and Slide Down while Left-handed mode is active. You can toggle this anytime while Left-handed mode is on, or use Swap on the Touch Strip tab." />
                                         </WrapPanel>
                                     </StackPanel>
                                 </Border>

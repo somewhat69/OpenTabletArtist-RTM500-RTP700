@@ -80,28 +80,49 @@ public class TabletDetailWorkflowTests
     // ── Left-handed mode ─────────────────────────────────────────────────────────────────────────
 
     [Fact]
-    public void SwitchingOn_TurnsTheArea_ReversesTheKeys_AndInvertsTheStrip()
+    public void SwitchingOn_TurnsTheArea_LeavesKeysUntouchedByDefault_AndInvertsTheStrip()
     {
         var f = Open();
         Assert.False(f.Vm.LeftHanded);
+        Assert.False(f.Vm.LeftHandedReverseKeys);
         Assert.True(f.Vm.CanToggleLeftHanded);
 
         f.Vm.LeftHanded = true;
 
         Assert.Equal(180, f.Profile.AbsoluteModeSettings.Tablet.Rotation);
-        Assert.Equal(new[] { "D", "C", "B", "A" }, f.Keys);
+        Assert.Equal(new[] { "A", "B", "C", "D" }, f.Keys);
         Assert.Equal("LeftBracket", KeyOf(f.Strip.CounterClockwiseRotation));
         Assert.Equal("RightBracket", KeyOf(f.Strip.ClockwiseRotation));
         Assert.Equal(1, f.Applies);
         Assert.True(f.Vm.LeftHanded);
-        Assert.Equal("180|1|1", f.Prefs[LeftHandedFlip.StateKey(Tablet)]);
+        Assert.Equal("180|0|1", f.Prefs[LeftHandedFlip.StateKey(Tablet)]);
+    }
+
+    [Fact]
+    public void SwitchingOn_From180_Keeps180_InsteadOfFlippingToNone()
+    {
+        var f = Open(rotation: 180);
+
+        f.Vm.LeftHanded = true;
+
+        Assert.Equal(180, f.Profile.AbsoluteModeSettings.Tablet.Rotation);
+        Assert.True(f.Vm.LeftHanded);
+        Assert.Equal("180|0|1|0", f.Prefs[LeftHandedFlip.StateKey(Tablet)]);
+
+        f.Vm.LeftHanded = false;
+
+        Assert.Equal(180, f.Profile.AbsoluteModeSettings.Tablet.Rotation);
+        Assert.False(f.Vm.LeftHanded);
+        Assert.Equal("", f.Prefs[LeftHandedFlip.StateKey(Tablet)]);
     }
 
     [Fact]
     public void SwitchingOff_PutsEverythingBack()
     {
         var f = Open();
+        f.Vm.LeftHandedReverseKeys = true;
         f.Vm.LeftHanded = true;
+        Assert.Equal(new[] { "D", "C", "B", "A" }, f.Keys);
 
         f.Vm.LeftHanded = false;
 
@@ -130,22 +151,33 @@ public class TabletDetailWorkflowTests
         Assert.Equal("false", f.Prefs[TabletDetailViewModel.LeftHandedInvertStripKey]);
     }
 
-    /// <summary>The options say what "on" will do, so they are fixed while it is on; and "off" undoes
-    /// what was done, not what the boxes say now.</summary>
+    /// <summary>Both options can be toggled live while Left-handed mode is on, updating the recorded
+    /// state so switching the mode off restores the original profile.</summary>
     [Fact]
-    public void SwitchingOff_UndoesWhatWasDone_NotWhatTheOptionsSayNow()
+    public void Options_CanBeToggledLive_WhileLeftHandedModeIsOn()
     {
         var f = Open();
         f.Vm.LeftHandedInvertStrip = false;
         f.Vm.LeftHanded = true;
-        Assert.False(f.Vm.CanEditLeftHandedOptions);
-        f.Prefs[TabletDetailViewModel.LeftHandedInvertStripKey] = "true"; // changed elsewhere since
+        Assert.True(f.Vm.CanEditLeftHandedOptions);
+        Assert.Equal(new[] { "A", "B", "C", "D" }, f.Keys);
+
+        f.Vm.LeftHandedReverseKeys = true;
+        Assert.Equal(new[] { "D", "C", "B", "A" }, f.Keys);
+        Assert.Equal("180|1|0", f.Prefs[LeftHandedFlip.StateKey(Tablet)]);
+
+        f.Vm.LeftHandedReverseKeys = false;
+        Assert.Equal(new[] { "A", "B", "C", "D" }, f.Keys);
+        Assert.Equal("180|0|0", f.Prefs[LeftHandedFlip.StateKey(Tablet)]);
+
+        f.Vm.LeftHandedInvertStrip = true;
+        Assert.Equal("LeftBracket", KeyOf(f.Strip.CounterClockwiseRotation));
+        Assert.Equal("180|0|1", f.Prefs[LeftHandedFlip.StateKey(Tablet)]);
 
         f.Vm.LeftHanded = false;
-
+        Assert.Equal(0, f.Profile.AbsoluteModeSettings.Tablet.Rotation);
         Assert.Equal(new[] { "A", "B", "C", "D" }, f.Keys);
-        Assert.Equal("RightBracket", KeyOf(f.Strip.CounterClockwiseRotation)); // never inverted, so not inverted back
-        Assert.True(f.Vm.CanEditLeftHandedOptions);
+        Assert.Equal("RightBracket", KeyOf(f.Strip.CounterClockwiseRotation));
     }
 
     /// <summary>A preset loaded since, or a rotation chosen by hand: the tablet is no longer in the state
@@ -174,6 +206,7 @@ public class TabletDetailWorkflowTests
         });
         Assert.False(f.Vm.AuxButtonsEnabled);
 
+        f.Vm.LeftHandedReverseKeys = true;
         f.Vm.LeftHanded = true;
 
         var flipped = JsonConvert.DeserializeObject<PluginSettingStoreCollection>(f.Prefs[$"AuxBackup:{Tablet}"])!;
