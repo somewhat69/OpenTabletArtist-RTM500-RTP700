@@ -139,6 +139,7 @@ public class TabletDetailWorkflowTests
     public void TheTwoOptions_DecideWhatIsFlipped_AndAreRemembered()
     {
         var f = Open();
+        f.Vm.LeftHandedReverseKeys = true;
         f.Vm.LeftHandedReverseKeys = false;
         f.Vm.LeftHandedInvertStrip = false;
 
