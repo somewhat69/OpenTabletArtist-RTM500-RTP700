@@ -444,9 +444,16 @@ public static class ButtonPresets
     {
         int count = Math.Min(current.Count, preset.Buttons.Count);
         if (count == 0) return false;
+        return MatchesTabletPresetOrder(current, preset, count, reversed: false)
+            || MatchesTabletPresetOrder(current, preset, count, reversed: true);
+    }
+
+    private static bool MatchesTabletPresetOrder(IReadOnlyList<AuxBinding?> current, TabletButtonPreset preset, int count, bool reversed)
+    {
         for (int i = 0; i < count; i++)
         {
-            if (current[i] is not { } actual || !AppScrollPresets.Matches(actual, preset.Buttons[i]))
+            int presetIndex = reversed ? count - 1 - i : i;
+            if (current[i] is not { } actual || !AppScrollPresets.Matches(actual, preset.Buttons[presetIndex]))
                 return false;
         }
         return true;

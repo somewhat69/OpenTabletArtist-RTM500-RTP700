@@ -198,6 +198,22 @@ public class TabletDetailWorkflowTests
         Assert.Equal(new[] { "A", "B", "C", "D" }, f.Keys);
     }
 
+    [Fact]
+    public async Task ReverseAuxButtonsOrder_KeepsSelectedPresetChipHighlighted()
+    {
+        var f = Open(rotation: 0);
+        var brushPicker = f.Vm.TabletButtonPresets.First(p => p.Preset.Id == "tab-krita-brush");
+
+        await f.Vm.ApplyTabletButtonPresetCommand.ExecuteAsync(brushPicker);
+        Assert.True(brushPicker.IsSelected);
+
+        await f.Vm.ReverseAuxButtonsOrderCommand.ExecuteAsync(null);
+        Assert.True(brushPicker.IsSelected);
+
+        await f.Vm.ReverseAuxButtonsOrderCommand.ExecuteAsync(null);
+        Assert.True(brushPicker.IsSelected);
+    }
+
     /// <summary>A preset loaded since, or a rotation chosen by hand: the tablet is no longer in the state
     /// "off" would undo, so the switch reads off and the record goes.</summary>
     [Fact]
