@@ -1408,6 +1408,9 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         AuxButtons = newAuxButtons;
         NoAuxButtons = newAuxButtons.Count == 0;
         ShowAuxControls = newAuxButtons.Count > 0 && _applyAction != null;
+        OnPropertyChanged(nameof(CanReverseAuxButtons));
+        OnPropertyChanged(nameof(ReverseAuxButtonsLabel));
+        OnPropertyChanged(nameof(ReverseAuxButtonsToolTip));
         SyncTabletButtonPresets();
 
         // Wheel bindings — rotation (Slide down / Slide up) + strip buttons + thresholds + motion.
@@ -1731,6 +1734,33 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
             for (int i = 0; i < count; i++)
                 aux[i] = AuxKeyBinding.MakeBinding(option.Preset.Buttons[i])!;
         });
+    }
+
+    public bool CanReverseAuxButtons => AuxButtons.Count > 1;
+
+    public string ReverseAuxButtonsLabel => AuxButtons.Count > 1
+        ? $"Reverse order (B1 ↔ B{AuxButtons.Count})"
+        : "Reverse order";
+
+    public string ReverseAuxButtonsToolTip
+    {
+        get
+        {
+            int n = AuxButtons.Count;
+            if (n <= 1) return "Needs at least two express keys to reverse.";
+            var pairs = new List<string>();
+            for (int i = 0, j = n - 1; i < j; i++, j--)
+                pairs.Add($"B{i + 1} ↔ B{j + 1}");
+            return $"Reverses express key order immediately ({string.Join(", ", pairs)}). Works anytime, independent of rotation and Left-handed mode.";
+        }
+    }
+
+    [RelayCommand]
+    private async Task ReverseAuxButtonsOrder()
+    {
+        if (!AuxButtonsEnabled || AuxButtons.Count <= 1) return;
+        await ApplySettingsChange(p => LeftHandedFlip.ReverseKeys(p.BindingSettings.AuxButtons));
+        ActionHud.Show($"Express key order reversed (B1 ↔ B{AuxButtons.Count})");
     }
 
     [RelayCommand]

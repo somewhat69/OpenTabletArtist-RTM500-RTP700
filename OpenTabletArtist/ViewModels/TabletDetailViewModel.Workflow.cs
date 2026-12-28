@@ -18,13 +18,9 @@ namespace OpenTabletArtist.ViewModels;
 public partial class TabletDetailViewModel
 {
     // ── Left-handed mode ─────────────────────────────────────────────────────────────────────────
-    // One switch for turning the tablet round: the active area turns 180°, and (each optional) the
-    // express keys are renumbered from the other end and the touch strip's directions trade places.
-    // The rules are in LeftHandedFlip; this is the state, the stashes, and the apply.
-
-    /// <summary>Where "also reverse the express keys" is remembered. One choice for every tablet: it is
-    /// a statement about how the artist holds a tablet, not about one tablet.</summary>
-    public const string LeftHandedReverseKeysKey = "LeftHanded:ReverseKeys";
+    // One switch for turning the tablet round: the active area turns 180°, and (optional) the touch
+    // strip's directions trade places. Express key order is now completely independent and lives on
+    // the Buttons tab (ReverseAuxButtonsOrderCommand). The rules are in LeftHandedFlip.
 
     /// <summary>Where "also invert the touch strip" is remembered.</summary>
     public const string LeftHandedInvertStripKey = "LeftHanded:InvertStrip";
@@ -37,11 +33,8 @@ public partial class TabletDetailViewModel
     private bool _leftHanded;
 
     public string LeftHandedOptionsHint => LeftHanded
-        ? "Active — toggle these anytime. Turn Left-handed mode off to undo active changes."
-        : "Optional changes applied with Left-handed mode (you can toggle them live while it's on):";
-
-    /// <summary>Flip the express-key order with the area. Off by default; toggleable before or during Left-handed mode.</summary>
-    [ObservableProperty] private bool _leftHandedReverseKeys;
+        ? "Active — toggle this live. Turn Left-handed mode off to undo active changes."
+        : "Optional with Left-handed mode (express key order is on the Buttons tab):";
 
     /// <summary>Swap Slide Up and Slide Down with the area. Toggleable before or during Left-handed mode.</summary>
     [ObservableProperty] private bool _leftHandedInvertStrip = true;
@@ -57,23 +50,16 @@ public partial class TabletDetailViewModel
     public bool CanToggleLeftHanded =>
         _applyAction != null && _profile.AbsoluteModeSettings?.Tablet != null && !LeftHandedApplyRunning;
 
-    /// <summary>The two options can be changed anytime (except while a flip is running or on a read-only
-    /// host while Left-handed mode is active). Toggling them while Left-handed mode is on applies or undoes
-    /// that part immediately and updates the recorded flip state.</summary>
+    /// <summary>The strip option can be changed anytime (except while a flip is running or on a read-only
+    /// host while Left-handed mode is active). Toggling it while Left-handed mode is on applies or undoes
+    /// it immediately and updates the recorded flip state.</summary>
     public bool CanEditLeftHandedOptions => !LeftHandedApplyRunning && (!LeftHanded || _applyAction != null);
-
-    partial void OnLeftHandedReverseKeysChanged(bool value)
-    {
-        if (_suppressLeftHandedApply) return;
-        _writePreference(LeftHandedReverseKeysKey, value ? "true" : "false");
-        if (LeftHanded) _ = ToggleLeftHandedOptionAsync(isKeys: true, value);
-    }
 
     partial void OnLeftHandedInvertStripChanged(bool value)
     {
         if (_suppressLeftHandedApply) return;
         _writePreference(LeftHandedInvertStripKey, value ? "true" : "false");
-        if (LeftHanded) _ = ToggleLeftHandedOptionAsync(isKeys: false, value);
+        if (LeftHanded) _ = ToggleLeftHandedStripAsync(value);
     }
 
     partial void OnLeftHandedChanged(bool value)
@@ -100,8 +86,7 @@ public partial class TabletDetailViewModel
 
         _suppressLeftHandedApply = true;
         LeftHanded = state is not null;
-        // While the mode is on the boxes show what is currently applied; otherwise, what it will do next.
-        LeftHandedReverseKeys = state?.KeysReversed ?? _readPreference(LeftHandedReverseKeysKey) == "true";
+        // While the mode is on the box shows what is currently applied; otherwise, what it will do next.
         LeftHandedInvertStrip = state?.StripInverted ?? _readPreference(LeftHandedInvertStripKey) != "false";
         _suppressLeftHandedApply = false;
         OnPropertyChanged(nameof(CanToggleLeftHanded));
@@ -118,12 +103,13 @@ public partial class TabletDetailViewModel
         }
 
         var key = LeftHandedFlip.StateKey(_profile.Tablet);
-        // Off undoes what is recorded; on keeps 180° if the tablet is already at 180°, otherwise flips 180°.
+        // Off undoes what is recorded (including legacy KeysReversed records); on keeps 180° if already
+        // set, otherwise flips 180°, and never touches express keys.
         var recorded = LeftHandedFlip.ParseState(_readPreference(key));
         bool rotateArea = on
             ? LeftHandedFlip.ShouldFlipOnEnable(area.Rotation)
             : recorded?.RotationFlipped ?? true;
-        bool keys = on ? LeftHandedReverseKeys : recorded?.KeysReversed ?? false;
+        bool keys = !on && (recorded?.KeysReversed ?? false);
         bool strip = on ? LeftHandedInvertStrip : recorded?.StripInverted ?? false;
         int targetRotation = rotateArea ? LeftHandedFlip.Flipped(area.Rotation) : LeftHandedFlip.Normalize(area.Rotation);
 
@@ -133,7 +119,7 @@ public partial class TabletDetailViewModel
             // Written before the apply: the refresh that follows it reads this to decide what the switch
             // shows, and checks it against the rotation the apply leaves behind.
             _writePreference(key, on
-                ? LeftHandedFlip.FormatState(new LeftHandedFlip.State(targetRotation, keys, strip, rotateArea))
+                ? LeftHandedFlip.FormatState(new LeftHandedFlip.State(targetRotation, KeysReversed: false, strip, rotateArea))
                 : "");
 
             if (rotateArea || keys || strip)
@@ -155,7 +141,7 @@ public partial class TabletDetailViewModel
         }
     }
 
-    private async Task ToggleLeftHandedOptionAsync(bool isKeys, bool value)
+    private async Task ToggleLeftHandedStripAsync(bool value)
     {
         var area = _profile.AbsoluteModeSettings?.Tablet;
         var key = LeftHandedFlip.StateKey(_profile.Tablet);
@@ -166,8 +152,7 @@ public partial class TabletDetailViewModel
             return;
         }
 
-        bool alreadyApplied = isKeys ? recorded.KeysReversed : recorded.StripInverted;
-        if (alreadyApplied == value)
+        if (recorded.StripInverted == value)
         {
             RefreshLeftHanded();
             return;
@@ -176,19 +161,13 @@ public partial class TabletDetailViewModel
         LeftHandedApplyRunning = true;
         try
         {
-            var updated = isKeys
-                ? recorded with { KeysReversed = value }
-                : recorded with { StripInverted = value };
-            _writePreference(key, LeftHandedFlip.FormatState(updated));
+            _writePreference(key, LeftHandedFlip.FormatState(recorded with { StripInverted = value }));
 
-            if (isKeys && !AuxButtonsEnabled) FlipStash<PluginSettingStoreCollection>(AuxBackupKey, LeftHandedFlip.ReverseKeys);
-            if (!isKeys && !WheelEnabled) FlipStash<List<WheelBindingSettings>>(WheelBindings.BackupKey, LeftHandedFlip.InvertStrips);
+            if (!WheelEnabled) FlipStash<List<WheelBindingSettings>>(WheelBindings.BackupKey, LeftHandedFlip.InvertStrips);
 
             var digitizer = _deviceData?.GetTabletDigitizer(_profile.Tablet ?? "") ?? _tabletDigitizer;
-            await ApplySettingsChange(p => LeftHandedFlip.Apply(p, digitizer, reverseKeys: isKeys, invertStrip: !isKeys, rotateArea: false));
-            ActionHud.Show(isKeys
-                ? (value ? "Express key order reversed" : "Express key order restored")
-                : (value ? "Touch strip inverted" : "Touch strip restored"));
+            await ApplySettingsChange(p => LeftHandedFlip.Apply(p, digitizer, reverseKeys: false, invertStrip: true, rotateArea: false));
+            ActionHud.Show(value ? "Touch strip inverted" : "Touch strip restored");
         }
         finally
         {

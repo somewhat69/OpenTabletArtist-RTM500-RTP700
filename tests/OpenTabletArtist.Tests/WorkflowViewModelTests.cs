@@ -80,11 +80,10 @@ public class TabletDetailWorkflowTests
     // ── Left-handed mode ─────────────────────────────────────────────────────────────────────────
 
     [Fact]
-    public void SwitchingOn_TurnsTheArea_LeavesKeysUntouchedByDefault_AndInvertsTheStrip()
+    public void SwitchingOn_TurnsTheArea_NeverReversesKeys_AndInvertsTheStrip()
     {
         var f = Open();
         Assert.False(f.Vm.LeftHanded);
-        Assert.False(f.Vm.LeftHandedReverseKeys);
         Assert.True(f.Vm.CanToggleLeftHanded);
 
         f.Vm.LeftHanded = true;
@@ -120,9 +119,7 @@ public class TabletDetailWorkflowTests
     public void SwitchingOff_PutsEverythingBack()
     {
         var f = Open();
-        f.Vm.LeftHandedReverseKeys = true;
         f.Vm.LeftHanded = true;
-        Assert.Equal(new[] { "D", "C", "B", "A" }, f.Keys);
 
         f.Vm.LeftHanded = false;
 
@@ -133,14 +130,24 @@ public class TabletDetailWorkflowTests
         Assert.Equal("", f.Prefs[LeftHandedFlip.StateKey(Tablet)]);
     }
 
-    /// <summary>Each part is its own switch: an artist who has relabelled their keys by hand wants the
-    /// area turned and nothing else.</summary>
     [Fact]
-    public void TheTwoOptions_DecideWhatIsFlipped_AndAreRemembered()
+    public void SwitchingOff_StillRestoresLegacyReversedKeys()
+    {
+        var f = Open(new() { [LeftHandedFlip.StateKey(Tablet)] = "180|1|0" }, rotation: 180);
+        LeftHandedFlip.ReverseKeys(f.Profile.BindingSettings.AuxButtons);
+        Assert.Equal(new[] { "D", "C", "B", "A" }, f.Keys);
+
+        f.Vm.LeftHanded = false;
+
+        Assert.Equal(0, f.Profile.AbsoluteModeSettings.Tablet.Rotation);
+        Assert.Equal(new[] { "A", "B", "C", "D" }, f.Keys);
+        Assert.Equal("", f.Prefs[LeftHandedFlip.StateKey(Tablet)]);
+    }
+
+    [Fact]
+    public void StripOption_DecidesWhatIsFlipped_AndIsRemembered()
     {
         var f = Open();
-        f.Vm.LeftHandedReverseKeys = true;
-        f.Vm.LeftHandedReverseKeys = false;
         f.Vm.LeftHandedInvertStrip = false;
 
         f.Vm.LeftHanded = true;
@@ -148,28 +155,19 @@ public class TabletDetailWorkflowTests
         Assert.Equal(180, f.Profile.AbsoluteModeSettings.Tablet.Rotation);
         Assert.Equal(new[] { "A", "B", "C", "D" }, f.Keys);
         Assert.Equal("RightBracket", KeyOf(f.Strip.CounterClockwiseRotation));
-        Assert.Equal("false", f.Prefs[TabletDetailViewModel.LeftHandedReverseKeysKey]);
         Assert.Equal("false", f.Prefs[TabletDetailViewModel.LeftHandedInvertStripKey]);
     }
 
-    /// <summary>Both options can be toggled live while Left-handed mode is on, updating the recorded
-    /// state so switching the mode off restores the original profile.</summary>
+    /// <summary>The touch strip option can be toggled live while Left-handed mode is on, updating the
+    /// recorded state so switching the mode off restores the original profile.</summary>
     [Fact]
-    public void Options_CanBeToggledLive_WhileLeftHandedModeIsOn()
+    public void StripOption_CanBeToggledLive_WhileLeftHandedModeIsOn()
     {
         var f = Open();
         f.Vm.LeftHandedInvertStrip = false;
         f.Vm.LeftHanded = true;
         Assert.True(f.Vm.CanEditLeftHandedOptions);
-        Assert.Equal(new[] { "A", "B", "C", "D" }, f.Keys);
-
-        f.Vm.LeftHandedReverseKeys = true;
-        Assert.Equal(new[] { "D", "C", "B", "A" }, f.Keys);
-        Assert.Equal("180|1|0", f.Prefs[LeftHandedFlip.StateKey(Tablet)]);
-
-        f.Vm.LeftHandedReverseKeys = false;
-        Assert.Equal(new[] { "A", "B", "C", "D" }, f.Keys);
-        Assert.Equal("180|0|0", f.Prefs[LeftHandedFlip.StateKey(Tablet)]);
+        Assert.Equal("RightBracket", KeyOf(f.Strip.CounterClockwiseRotation));
 
         f.Vm.LeftHandedInvertStrip = true;
         Assert.Equal("LeftBracket", KeyOf(f.Strip.CounterClockwiseRotation));
@@ -179,6 +177,25 @@ public class TabletDetailWorkflowTests
         Assert.Equal(0, f.Profile.AbsoluteModeSettings.Tablet.Rotation);
         Assert.Equal(new[] { "A", "B", "C", "D" }, f.Keys);
         Assert.Equal("RightBracket", KeyOf(f.Strip.CounterClockwiseRotation));
+    }
+
+    [Fact]
+    public async Task ReverseAuxButtonsOrder_WorksAnytime_IndependentOfRotationAndLeftHanded()
+    {
+        var f = Open(rotation: 0);
+        Assert.False(f.Vm.LeftHanded);
+        Assert.True(f.Vm.CanReverseAuxButtons);
+        Assert.Equal("Reverse order (B1 ↔ B4)", f.Vm.ReverseAuxButtonsLabel);
+        Assert.Contains("B1 ↔ B4", f.Vm.ReverseAuxButtonsToolTip);
+        Assert.Contains("B2 ↔ B3", f.Vm.ReverseAuxButtonsToolTip);
+
+        await f.Vm.ReverseAuxButtonsOrderCommand.ExecuteAsync(null);
+        Assert.Equal(new[] { "D", "C", "B", "A" }, f.Keys);
+        Assert.Equal(0, f.Profile.AbsoluteModeSettings.Tablet.Rotation);
+        Assert.False(f.Vm.LeftHanded);
+
+        await f.Vm.ReverseAuxButtonsOrderCommand.ExecuteAsync(null);
+        Assert.Equal(new[] { "A", "B", "C", "D" }, f.Keys);
     }
 
     /// <summary>A preset loaded since, or a rotation chosen by hand: the tablet is no longer in the state
@@ -193,10 +210,9 @@ public class TabletDetailWorkflowTests
         Assert.Equal(0, f.Applies);
     }
 
-    /// <summary>Express keys that are switched off keep their bindings in a stash. That stash is what
-    /// comes back when they are switched on, so it is what has to be reversed.</summary>
+    /// <summary>Left-handed mode no longer touches express keys, even when switched off.</summary>
     [Fact]
-    public void SwitchingOn_ReversesStashedKeys_WhenExpressKeysAreSwitchedOff()
+    public void SwitchingOn_LeavesStashedKeysUntouched_WhenExpressKeysAreSwitchedOff()
     {
         var stash = new PluginSettingStoreCollection();
         foreach (var key in new[] { "A", "B", "C", "D" }) stash.Add(AuxKeyBinding.MakeBinding(Key(key)));
@@ -207,11 +223,10 @@ public class TabletDetailWorkflowTests
         });
         Assert.False(f.Vm.AuxButtonsEnabled);
 
-        f.Vm.LeftHandedReverseKeys = true;
         f.Vm.LeftHanded = true;
 
-        var flipped = JsonConvert.DeserializeObject<PluginSettingStoreCollection>(f.Prefs[$"AuxBackup:{Tablet}"])!;
-        Assert.Equal(new[] { "D", "C", "B", "A" }, flipped.Select(KeyOf));
+        var after = JsonConvert.DeserializeObject<PluginSettingStoreCollection>(f.Prefs[$"AuxBackup:{Tablet}"])!;
+        Assert.Equal(new[] { "A", "B", "C", "D" }, after.Select(KeyOf));
     }
 
     [Fact]

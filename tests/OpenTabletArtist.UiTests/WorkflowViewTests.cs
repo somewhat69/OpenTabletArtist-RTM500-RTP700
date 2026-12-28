@@ -243,7 +243,7 @@ public class WorkflowViewTests
     }
 
     [AvaloniaFact]
-    public void MappingTab_LeftHandedSwitch_FlipsTheTablet_AndKeepsOptionsEditableLive()
+    public void MappingTab_LeftHandedSwitch_FlipsAreaAndStripOnly_AndButtonsTabReversesKeys()
     {
         var prefs = new Dictionary<string, string>();
         var (vm, profile) = TabletWithAStrip(prefs);
@@ -254,20 +254,31 @@ public class WorkflowViewTests
         var window = HarnessTests.Show(view);
         errors.AssertNone(nameof(TabletDetailView));
 
-        var reverse = view.GetVisualDescendants().OfType<CheckBox>()
-            .Single(c => c.Content is string s && s.Contains("express key", StringComparison.OrdinalIgnoreCase)
-                         && s.Contains("revers", StringComparison.OrdinalIgnoreCase));
-        Assert.True(reverse.IsEffectivelyVisible);
-        Assert.False(reverse.IsChecked);
-        Assert.True(reverse.IsEffectivelyEnabled);
-        Assert.Contains("Optional changes", vm.LeftHandedOptionsHint);
+        // Reverse express key order is no longer on the Mapping tab.
+        Assert.DoesNotContain(view.GetVisualDescendants().OfType<CheckBox>(),
+            c => c.Content is string s && s.Contains("express key", StringComparison.OrdinalIgnoreCase));
+
+        var invertStrip = view.GetVisualDescendants().OfType<CheckBox>()
+            .Single(c => c.Content is string s && s.Contains("touch strip", StringComparison.OrdinalIgnoreCase));
+        Assert.True(invertStrip.IsEffectivelyVisible);
+        Assert.True(invertStrip.IsEffectivelyEnabled);
+        Assert.Contains("Buttons tab", vm.LeftHandedOptionsHint);
 
         vm.LeftHanded = true;
         Dispatcher.UIThread.RunJobs();
 
         Assert.Equal(180, profile.AbsoluteModeSettings.Tablet.Rotation);
-        Assert.True(reverse.IsEffectivelyEnabled); // toggleable live while Left-handed mode is on
+        Assert.True(invertStrip.IsEffectivelyEnabled); // toggleable live while Left-handed mode is on
         Assert.Contains("Active", vm.LeftHandedOptionsHint);
+
+        // Reverse express key order lives on the Buttons tab and works independently.
+        view.FindControl<RadioButton>("ButtonsTab")!.IsChecked = true;
+        Dispatcher.UIThread.RunJobs();
+
+        var reverseButton = view.FindControl<Button>("ReverseAuxButtonsButton")!;
+        Assert.True(reverseButton.IsEffectivelyVisible);
+        Assert.True(reverseButton.IsEffectivelyEnabled);
+        Assert.Contains("Reverse order", reverseButton.Content?.ToString());
         window.Close();
     }
 

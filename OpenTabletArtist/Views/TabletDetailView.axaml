@@ -322,8 +322,8 @@
                             </Grid>
 
                             <!-- Left-handed mode: one switch for turning the tablet round. It turns the
-                                 area 180°, and the two ticks say what else turns with it. They are fixed
-                                 while the mode is on, because "off" undoes exactly what "on" did. -->
+                                 area 180° (or keeps 180° if already set), and optionally swaps the touch
+                                 strip direction. Express key order is independent and lives on the Buttons tab. -->
                             <StackPanel Margin="0,12,0,0" Spacing="6">
                                 <WrapPanel ItemSpacing="12" LineSpacing="8">
                                     <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -332,7 +332,7 @@
                                         <ToggleSwitch IsChecked="{Binding LeftHanded}" OnContent="" OffContent=""
                                                       MinWidth="0" VerticalAlignment="Center"
                                                       IsEnabled="{Binding CanToggleLeftHanded}"
-                                                      ToolTip.Tip="Turn the tablet round so the express keys sit under your other hand. Rotates the active area 180° (or keeps 180° if already set) and applies any ticked options below. Switch it off to undo active changes." />
+                                                      ToolTip.Tip="Turn the tablet round so the express keys sit under your other hand. Rotates the active area 180° (or keeps 180° if already set) and, if ticked below, swaps the touch strip directions. Express key order is controlled separately on the Buttons tab. Switch off to undo active changes." />
                                     </StackPanel>
                                     <Button x:Name="AspectRatioLockButton"
                                             Command="{Binding Mapping.ToggleAspectRatioLockCommand}"
@@ -349,16 +349,14 @@
                                     </Button>
                                 </WrapPanel>
                                 <Border BorderThickness="2,0,0,0" BorderBrush="{DynamicResource DividerBrush}"
-                                        Padding="10,3,0,3" Margin="2,0,0,0">
+                                        Padding="10,3,0,3" Margin="2,0,0,0"
+                                        IsVisible="{Binding WheelBindings.HasWheels}">
                                     <StackPanel Spacing="5">
                                         <TextBlock Text="{Binding LeftHandedOptionsHint}"
                                                    FontSize="{DynamicResource TypeCaptionSize}"
                                                    Foreground="{DynamicResource TextMutedBrush}"
                                                    TextWrapping="Wrap" />
                                         <WrapPanel ItemSpacing="18" LineSpacing="4" IsEnabled="{Binding CanEditLeftHandedOptions}">
-                                            <CheckBox Content="Reverse express key order"
-                                                      IsChecked="{Binding LeftHandedReverseKeys}"
-                                                      ToolTip.Tip="Optional (off by default). Reverses express key order (B1 takes what the last key had, and so on) so the key nearest your thumb keeps its action. You can toggle this anytime while Left-handed mode is active." />
                                             <CheckBox Content="Invert touch strip on flip"
                                                       IsChecked="{Binding LeftHandedInvertStrip}"
                                                       ToolTip.Tip="Swaps Slide Up and Slide Down while Left-handed mode is active. You can toggle this anytime while Left-handed mode is on, or use Swap on the Touch Strip tab." />
@@ -960,14 +958,24 @@
                      back — a few pixels from a toggle whose whole point is that it is reversible. Every
                      row already carries Clear in its own "…", which is the same thing at a pace you can
                      stop halfway through. -->
-                <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,10"
-                            HorizontalAlignment="Left" IsVisible="{Binding ShowAuxControls}">
-                    <TextBlock Text="Enable buttons" VerticalAlignment="Center"
-                               Foreground="{DynamicResource TextSecondaryBrush}" />
-                    <ToggleSwitch IsChecked="{Binding AuxButtonsEnabled}" OnContent="" OffContent=""
-                                  MinWidth="0" VerticalAlignment="Center"
-                                  ToolTip.Tip="Turn all express keys on or off. Your mappings are kept and restored when you turn them back on." />
-                </StackPanel>
+                <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,10" IsVisible="{Binding ShowAuxControls}">
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <TextBlock Text="Enable buttons" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <ToggleSwitch IsChecked="{Binding AuxButtonsEnabled}" OnContent="" OffContent=""
+                                      MinWidth="0" VerticalAlignment="Center"
+                                      ToolTip.Tip="Turn all express keys on or off. Your mappings are kept and restored when you turn them back on." />
+                    </StackPanel>
+                    <Button Grid.Column="1" x:Name="ReverseAuxButtonsButton"
+                            Content="{Binding ReverseAuxButtonsLabel}"
+                            Command="{Binding ReverseAuxButtonsOrderCommand}"
+                            IsVisible="{Binding CanReverseAuxButtons}"
+                            IsEnabled="{Binding AuxButtonsEnabled}"
+                            Theme="{StaticResource GhostButton}" Padding="10,4"
+                            FontSize="{DynamicResource TypeDetailSize}"
+                            VerticalAlignment="Center"
+                            ToolTip.Tip="{Binding ReverseAuxButtonsToolTip}" />
+                </Grid>
 
                 <!-- Two columns of cards so a dozen keys stay on one screen; each row sizes dynamically
                      to its own content instead of stretching short rows to match a warning row. -->
@@ -1072,6 +1080,9 @@
                     <TextBlock TextWrapping="Wrap"
                                Foreground="{DynamicResource TextSecondaryBrush}"
                                Text="Enable buttons switches every key off without deleting anything, for when a button sits where your hand rests. Turn it back on to restore your mappings." />
+                    <TextBlock TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Text="Use Reverse order to flip which physical key runs which action (swapping the first and last key, and so on) anytime — independent of tablet rotation and Left-handed mode." />
                     <TextBlock TextWrapping="Wrap"
                                Foreground="{DynamicResource TextSecondaryBrush}"
                                Text="Use Default Presets below to load ready-made artist key layouts for popular drawing apps in one click, or Clear All to unbind every key." />
