@@ -44,6 +44,13 @@ public sealed record PenButtonPreset(
 /// <summary>Application tab metadata shared across Tablet Buttons and Pen Buttons preset bars.</summary>
 public sealed record ButtonPresetApp(string Key, string Name);
 
+public enum ButtonPresetOrder
+{
+    None,
+    Forward,
+    Reversed,
+}
+
 /// <summary>Curated per-app preset packs for tablet express keys and pen barrel buttons.</summary>
 public static class ButtonPresets
 {
@@ -349,7 +356,7 @@ public static class ButtonPresets
             [PenPresetSlot.Mouse("Right"), PenPresetSlot.Key("T", ctrl: true), PenPresetSlot.Key("W", ctrl: true)]),
     ];
 
-    public static string DescribeForButtonCount(string description, int maxSlots, int buttonCount)
+    public static string DescribeForButtonCount(string description, int maxSlots, int buttonCount, bool reversed = false)
     {
         if (string.IsNullOrEmpty(description) || buttonCount <= 0)
             return description;
@@ -359,30 +366,45 @@ public static class ButtonPresets
             return description;
 
         int limit = Math.Clamp(Math.Min(buttonCount, maxSlots), 1, parts.Length);
-        return string.Join(" · ", parts.Take(limit));
+        var slice = parts.Take(limit).ToArray();
+        if (!reversed)
+            return string.Join(" · ", slice);
+
+        var bodies = slice.Select(p =>
+        {
+            int colon = p.IndexOf(": ", StringComparison.Ordinal);
+            return colon > 0 && p[0] == 'B' && int.TryParse(p[1..colon], out _)
+                ? p[(colon + 2)..]
+                : p;
+        }).Reverse().ToArray();
+        return string.Join(" · ", bodies.Select((body, idx) => $"B{idx + 1}: {body}"));
     }
 
-    public static string DescribeTabletPreset(TabletButtonPreset preset, int buttonCount) =>
-        DescribeForButtonCount(preset.Description, preset.Buttons.Count, buttonCount);
+    public static string DescribeTabletPreset(TabletButtonPreset preset, int buttonCount, bool reversed = false) =>
+        DescribeForButtonCount(preset.Description, preset.Buttons.Count, buttonCount, reversed);
 
-    public static string DescribePenPreset(PenButtonPreset preset, int buttonCount) =>
-        DescribeForButtonCount(preset.Description, preset.Slots.Count, buttonCount);
+    public static string DescribePenPreset(PenButtonPreset preset, int buttonCount, bool reversed = false) =>
+        DescribeForButtonCount(preset.Description, preset.Slots.Count, buttonCount, reversed);
 
     /// <summary>Compact shortcut strip shown on Tablet › Buttons preset cards, trimmed to <paramref name="buttonCount"/>.</summary>
-    public static string SummarizeTabletPreset(TabletButtonPreset preset, int buttonCount)
+    public static string SummarizeTabletPreset(TabletButtonPreset preset, int buttonCount, bool reversed = false)
     {
         if (preset.Buttons.Count == 0) return string.Empty;
         int limit = buttonCount > 0 ? Math.Min(buttonCount, preset.Buttons.Count) : preset.Buttons.Count;
-        return string.Join(" · ", preset.Buttons.Take(limit).Select(FormatCompactBinding));
+        var items = preset.Buttons.Take(limit).Select(FormatCompactBinding);
+        if (reversed) items = items.Reverse();
+        return string.Join(" · ", items);
     }
 
     /// <summary>Compact shortcut strip shown on Pen › Buttons preset cards, trimmed to <paramref name="buttonCount"/>.</summary>
-    public static string SummarizePenPreset(PenButtonPreset preset, int buttonCount)
+    public static string SummarizePenPreset(PenButtonPreset preset, int buttonCount, bool reversed = false)
     {
         if (preset.Slots.Count == 0) return string.Empty;
         int limit = buttonCount > 0 ? Math.Min(buttonCount, preset.Slots.Count) : preset.Slots.Count;
-        return string.Join(" · ", preset.Slots.Take(limit).Select((slot, idx) =>
-            $"B{idx + 1}: {(slot.UseDefaultAction ? "Default" : FormatCompactBinding(slot.Shortcut!))}"));
+        var items = preset.Slots.Take(limit).Select(slot =>
+            slot.UseDefaultAction ? "Default" : FormatCompactBinding(slot.Shortcut!));
+        if (reversed) items = items.Reverse();
+        return string.Join(" · ", items.Select((text, idx) => $"B{idx + 1}: {text}"));
     }
 
     internal static string FormatCompactBinding(AuxBinding binding) => binding.Kind switch
@@ -440,13 +462,19 @@ public static class ButtonPresets
         _ => key,
     };
 
-    public static bool MatchesTabletPreset(IReadOnlyList<AuxBinding?> current, TabletButtonPreset preset)
+    public static ButtonPresetOrder MatchTabletPreset(IReadOnlyList<AuxBinding?> current, TabletButtonPreset preset)
     {
         int count = Math.Min(current.Count, preset.Buttons.Count);
-        if (count == 0) return false;
-        return MatchesTabletPresetOrder(current, preset, count, reversed: false)
-            || MatchesTabletPresetOrder(current, preset, count, reversed: true);
+        if (count == 0) return ButtonPresetOrder.None;
+        if (MatchesTabletPresetOrder(current, preset, count, reversed: false))
+            return ButtonPresetOrder.Forward;
+        if (MatchesTabletPresetOrder(current, preset, count, reversed: true))
+            return ButtonPresetOrder.Reversed;
+        return ButtonPresetOrder.None;
     }
+
+    public static bool MatchesTabletPreset(IReadOnlyList<AuxBinding?> current, TabletButtonPreset preset) =>
+        MatchTabletPreset(current, preset) != ButtonPresetOrder.None;
 
     private static bool MatchesTabletPresetOrder(IReadOnlyList<AuxBinding?> current, TabletButtonPreset preset, int count, bool reversed)
     {
@@ -470,14 +498,27 @@ public static class ButtonPresets
     public static string? DetectPenAppKey(IReadOnlyList<PluginSettingStore?> stores) =>
         PenPresets.FirstOrDefault(p => MatchesPenPreset(stores, p))?.AppKey;
 
-    public static bool MatchesPenPreset(IReadOnlyList<PluginSettingStore?> stores, PenButtonPreset preset)
+    public static ButtonPresetOrder MatchPenPreset(IReadOnlyList<PluginSettingStore?> stores, PenButtonPreset preset)
     {
         int count = Math.Min(stores.Count, preset.Slots.Count);
-        if (count == 0) return false;
+        if (count == 0) return ButtonPresetOrder.None;
+        if (MatchesPenPresetOrder(stores, preset, count, reversed: false))
+            return ButtonPresetOrder.Forward;
+        if (MatchesPenPresetOrder(stores, preset, count, reversed: true))
+            return ButtonPresetOrder.Reversed;
+        return ButtonPresetOrder.None;
+    }
+
+    public static bool MatchesPenPreset(IReadOnlyList<PluginSettingStore?> stores, PenButtonPreset preset) =>
+        MatchPenPreset(stores, preset) != ButtonPresetOrder.None;
+
+    private static bool MatchesPenPresetOrder(IReadOnlyList<PluginSettingStore?> stores, PenButtonPreset preset, int count, bool reversed)
+    {
         for (int i = 0; i < count; i++)
         {
+            int presetIndex = reversed ? count - 1 - i : i;
             var store = stores[i];
-            var slot = preset.Slots[i];
+            var slot = preset.Slots[presetIndex];
             if (slot.UseDefaultAction)
             {
                 if (PenSwitchBinding.DetectMode(store, PenSwitchKind.PenButton, i + 1) != PenSwitchBindingMode.Auto)

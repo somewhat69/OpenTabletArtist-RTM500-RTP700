@@ -1082,7 +1082,7 @@
                                Text="Enable buttons switches every key off without deleting anything, for when a button sits where your hand rests. Turn it back on to restore your mappings." />
                     <TextBlock TextWrapping="Wrap"
                                Foreground="{DynamicResource TextSecondaryBrush}"
-                               Text="Use Reverse order to flip which physical key runs which action (swapping the first and last key, and so on) anytime — independent of tablet rotation and Left-handed mode." />
+                               Text="Use Reverse order to flip which physical key runs which action (swapping the first and last key, and so on) anytime — independent of tablet rotation and Left-handed mode. Matching preset chips stay highlighted and show the reversed order." />
                     <TextBlock TextWrapping="Wrap"
                                Foreground="{DynamicResource TextSecondaryBrush}"
                                Text="Use Default Presets below to load ready-made artist key layouts for popular drawing apps in one click, or Clear All to unbind every key." />

@@ -1551,6 +1551,24 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private Task SwapPenButtons2And3() => SwapPenButtonSlotsAsync(2, 3);
 
+    [RelayCommand]
+    private async Task ReversePenButtonsOrder()
+    {
+        if (_applyAction == null || PenButtonRows.Count < 2) return;
+        await ApplySettingsChange(p =>
+        {
+            var pen = p.BindingSettings.PenButtons;
+            for (int i = 0, j = pen.Count - 1; i < j; i++, j--)
+            {
+                var firstStore = pen[i];
+                var secondStore = pen[j];
+                pen[i] = RemapPenSlotStoreForSwap(secondStore, j + 1, i + 1)!;
+                pen[j] = RemapPenSlotStoreForSwap(firstStore, i + 1, j + 1)!;
+            }
+        });
+        ActionHud.Show($"Pen button order reversed (B1 ↔ B{PenButtonRows.Count})");
+    }
+
     private async Task SwapPenButtonSlotsAsync(int firstButton, int secondButton)
     {
         if (_applyAction == null) return;
@@ -1711,7 +1729,11 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
             .ToList();
         var current = CurrentAuxBindings();
         foreach (var item in list)
-            item.IsSelected = AuxButtonsEnabled && ButtonPresets.MatchesTabletPreset(current, item.Preset);
+        {
+            var order = ButtonPresets.MatchTabletPreset(current, item.Preset);
+            item.IsSelected = AuxButtonsEnabled && order != ButtonPresetOrder.None;
+            item.IsReversed = AuxButtonsEnabled && order == ButtonPresetOrder.Reversed;
+        }
         return list;
     }
 
@@ -1786,7 +1808,11 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
         }
         var current = CurrentAuxBindings();
         foreach (var item in _tabletButtonPresets)
-            item.IsSelected = AuxButtonsEnabled && ButtonPresets.MatchesTabletPreset(current, item.Preset);
+        {
+            var order = ButtonPresets.MatchTabletPreset(current, item.Preset);
+            item.IsSelected = AuxButtonsEnabled && order != ButtonPresetOrder.None;
+            item.IsReversed = AuxButtonsEnabled && order == ButtonPresetOrder.Reversed;
+        }
     }
 
     private IReadOnlyList<ButtonAppTabOption>? _penButtonAppTabs;
@@ -1807,7 +1833,11 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
             .Select(p => new PenButtonPresetOption(p, ApplyPenButtonPresetCommand, buttonCount))
             .ToList();
         foreach (var item in list)
-            item.IsSelected = ButtonPresets.MatchesPenPreset(stores, item.Preset);
+        {
+            var order = ButtonPresets.MatchPenPreset(stores, item.Preset);
+            item.IsSelected = order != ButtonPresetOrder.None;
+            item.IsReversed = order == ButtonPresetOrder.Reversed;
+        }
         return list;
     }
 
@@ -1843,7 +1873,11 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
             return;
         }
         foreach (var item in _penButtonPresets)
-            item.IsSelected = ButtonPresets.MatchesPenPreset(stores, item.Preset);
+        {
+            var order = ButtonPresets.MatchPenPreset(stores, item.Preset);
+            item.IsSelected = order != ButtonPresetOrder.None;
+            item.IsReversed = order == ButtonPresetOrder.Reversed;
+        }
     }
 
     private static IReadOnlyList<ButtonAppTabOption> BuildButtonAppTabs(string selectedKey, IRelayCommand<ButtonAppTabOption?> command) =>
@@ -2055,6 +2089,9 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(CanEditPenButtonPresets))]
     [NotifyPropertyChangedFor(nameof(CanSwapPenButtons))]
     [NotifyPropertyChangedFor(nameof(CanSwapPenButtons2And3))]
+    [NotifyPropertyChangedFor(nameof(CanReversePenButtons))]
+    [NotifyPropertyChangedFor(nameof(ReversePenButtonsLabel))]
+    [NotifyPropertyChangedFor(nameof(ReversePenButtonsToolTip))]
     private IReadOnlyList<PenButtonRowViewModel> _penButtonRows = [];
 
     [ObservableProperty] private IReadOnlyList<int> _penSharedButtons = [];
@@ -2064,6 +2101,24 @@ public partial class TabletDetailViewModel : ObservableObject, IDisposable
     public bool CanEditPenButtonPresets => _applyAction != null && HasPenButtons;
     public bool CanSwapPenButtons => _applyAction != null && PenButtonRows.Count >= 2;
     public bool CanSwapPenButtons2And3 => _applyAction != null && PenButtonRows.Count >= 3;
+    public bool CanReversePenButtons => _applyAction != null && PenButtonRows.Count >= 2;
+
+    public string ReversePenButtonsLabel => PenButtonRows.Count >= 2
+        ? $"Reverse order (B1 ↔ B{PenButtonRows.Count})"
+        : "Reverse order";
+
+    public string ReversePenButtonsToolTip
+    {
+        get
+        {
+            int n = PenButtonRows.Count;
+            if (n < 2) return "Needs at least two pen buttons to reverse.";
+            var pairs = new List<string>();
+            for (int i = 0, j = n - 1; i < j; i++, j--)
+                pairs.Add($"B{i + 1} ↔ B{j + 1}");
+            return $"Reverses pen button order immediately ({string.Join(", ", pairs)}). Matching preset chips stay highlighted and show the reversed order.";
+        }
+    }
 
     /// <summary>The tip and the eraser, in that order: the columns of the pen page's first tab.</summary>
     [ObservableProperty] private IReadOnlyList<PenSwitchRowViewModel> _penEnds = [];
@@ -2519,13 +2574,18 @@ public sealed partial class ButtonAppTabOption : ObservableObject
 /// <summary>One default preset pack for a tablet's express keys (Button 1–4+).</summary>
 public sealed partial class TabletButtonPresetOption : ObservableObject
 {
+    private readonly int _buttonCount;
     public TabletButtonPreset Preset { get; }
     public string Title => Preset.Title;
-    public string Summary { get; }
-    public string Description { get; }
+    public string Summary => ButtonPresets.SummarizeTabletPreset(Preset, _buttonCount, IsReversed);
+    public string Description => ButtonPresets.DescribeTabletPreset(Preset, _buttonCount, IsReversed);
     public IAsyncRelayCommand<TabletButtonPresetOption?> PickCommand { get; }
 
     [ObservableProperty] private bool _isSelected;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Summary), nameof(Description))]
+    private bool _isReversed;
 
     public TabletButtonPresetOption(
         TabletButtonPreset preset,
@@ -2534,21 +2594,25 @@ public sealed partial class TabletButtonPresetOption : ObservableObject
     {
         Preset = preset;
         PickCommand = pickCommand;
-        Summary = ButtonPresets.SummarizeTabletPreset(preset, buttonCount);
-        Description = ButtonPresets.DescribeTabletPreset(preset, buttonCount);
+        _buttonCount = buttonCount;
     }
 }
 
 /// <summary>One default preset pack for pen barrel buttons.</summary>
 public sealed partial class PenButtonPresetOption : ObservableObject
 {
+    private readonly int _buttonCount;
     public PenButtonPreset Preset { get; }
     public string Title => Preset.Title;
-    public string Summary { get; }
-    public string Description { get; }
+    public string Summary => ButtonPresets.SummarizePenPreset(Preset, _buttonCount, IsReversed);
+    public string Description => ButtonPresets.DescribePenPreset(Preset, _buttonCount, IsReversed);
     public IAsyncRelayCommand<PenButtonPresetOption?> PickCommand { get; }
 
     [ObservableProperty] private bool _isSelected;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Summary), nameof(Description))]
+    private bool _isReversed;
 
     public PenButtonPresetOption(
         PenButtonPreset preset,
@@ -2557,7 +2621,6 @@ public sealed partial class PenButtonPresetOption : ObservableObject
     {
         Preset = preset;
         PickCommand = pickCommand;
-        Summary = ButtonPresets.SummarizePenPreset(preset, buttonCount);
-        Description = ButtonPresets.DescribePenPreset(preset, buttonCount);
+        _buttonCount = buttonCount;
     }
 }

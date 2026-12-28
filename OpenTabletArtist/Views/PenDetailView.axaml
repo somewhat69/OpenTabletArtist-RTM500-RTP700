@@ -76,7 +76,7 @@
                                    Text="Use Shortcut or mouse click to bind tools (like E for Eraser or Right click for hover palette/color picker). Bindings stay active while you hold the button." />
                         <TextBlock TextWrapping="Wrap"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
-                                   Text="Pick a Quick Preset below to load ready-made artist layouts in one click, or use Swap to flip button bindings." />
+                                   Text="Pick a Quick Preset below to load ready-made artist layouts in one click, or use Reverse order to flip button bindings — matching preset chips stay highlighted and show the reversed order." />
                     </StackPanel>
                 </StackPanel>
 
@@ -91,9 +91,16 @@
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                             <TextBlock Grid.Column="0" Text="QUICK PRESETS" Classes="SectionLabel" VerticalAlignment="Center" />
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
-                                        IsVisible="{Binding CanSwapPenButtons}">
+                                        IsVisible="{Binding CanReversePenButtons}">
+                                <Button x:Name="ReversePenButtonsButton"
+                                        Content="{Binding ReversePenButtonsLabel}"
+                                        Command="{Binding ReversePenButtonsOrderCommand}"
+                                        Theme="{StaticResource GhostButton}" Padding="10,3"
+                                        FontSize="{DynamicResource TypeDetailSize}"
+                                        ToolTip.Tip="{Binding ReversePenButtonsToolTip}" />
                                 <Button Content="Swap B1 ↔ B2"
                                         Command="{Binding SwapPenButtons1And2Command}"
+                                        IsVisible="{Binding CanSwapPenButtons2And3}"
                                         Theme="{StaticResource GhostButton}" Padding="10,3"
                                         FontSize="{DynamicResource TypeDetailSize}"
                                         ToolTip.Tip="Swap Button 1 and Button 2 bindings." />

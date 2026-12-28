@@ -199,19 +199,58 @@ public class TabletDetailWorkflowTests
     }
 
     [Fact]
-    public async Task ReverseAuxButtonsOrder_KeepsSelectedPresetChipHighlighted()
+    public async Task ReverseAuxButtonsOrder_KeepsSelectedPresetChipHighlighted_AndReversesText()
     {
         var f = Open(rotation: 0);
         var brushPicker = f.Vm.TabletButtonPresets.First(p => p.Preset.Id == "tab-krita-brush");
 
         await f.Vm.ApplyTabletButtonPresetCommand.ExecuteAsync(brushPicker);
         Assert.True(brushPicker.IsSelected);
+        Assert.False(brushPicker.IsReversed);
+        Assert.Equal("[ · ] · P · E", brushPicker.Summary);
+        Assert.StartsWith("B1: Brush Smaller ([)", brushPicker.Description);
 
         await f.Vm.ReverseAuxButtonsOrderCommand.ExecuteAsync(null);
         Assert.True(brushPicker.IsSelected);
+        Assert.True(brushPicker.IsReversed);
+        Assert.Equal("E · P · ] · [", brushPicker.Summary);
+        Assert.StartsWith("B1: Eraser (E)", brushPicker.Description);
+        Assert.EndsWith("B4: Brush Smaller ([)", brushPicker.Description);
 
         await f.Vm.ReverseAuxButtonsOrderCommand.ExecuteAsync(null);
         Assert.True(brushPicker.IsSelected);
+        Assert.False(brushPicker.IsReversed);
+        Assert.Equal("[ · ] · P · E", brushPicker.Summary);
+        Assert.StartsWith("B1: Brush Smaller ([)", brushPicker.Description);
+    }
+
+    [Fact]
+    public async Task ReversePenButtonsOrder_KeepsSelectedPresetChipHighlighted_AndReversesText()
+    {
+        var f = Open(rotation: 0);
+        Assert.True(f.Vm.CanReversePenButtons);
+        Assert.Equal("Reverse order (B1 ↔ B2)", f.Vm.ReversePenButtonsLabel);
+
+        var penPreset = f.Vm.PenButtonPresets.First(p => p.Preset.Id == "pen-krita-erase-color");
+        await f.Vm.ApplyPenButtonPresetCommand.ExecuteAsync(penPreset);
+        Assert.True(penPreset.IsSelected);
+        Assert.False(penPreset.IsReversed);
+        var forwardSummary = penPreset.Summary;
+        var forwardDesc = penPreset.Description;
+
+        await f.Vm.ReversePenButtonsOrderCommand.ExecuteAsync(null);
+        Assert.True(penPreset.IsSelected);
+        Assert.True(penPreset.IsReversed);
+        Assert.NotEqual(forwardSummary, penPreset.Summary);
+        Assert.NotEqual(forwardDesc, penPreset.Description);
+        Assert.StartsWith("B1: ", penPreset.Summary);
+        Assert.Contains("B2: ", penPreset.Summary);
+
+        await f.Vm.ReversePenButtonsOrderCommand.ExecuteAsync(null);
+        Assert.True(penPreset.IsSelected);
+        Assert.False(penPreset.IsReversed);
+        Assert.Equal(forwardSummary, penPreset.Summary);
+        Assert.Equal(forwardDesc, penPreset.Description);
     }
 
     /// <summary>A preset loaded since, or a rotation chosen by hand: the tablet is no longer in the state
