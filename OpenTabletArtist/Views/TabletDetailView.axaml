@@ -321,9 +321,9 @@
                                 </ComboBox>
                             </Grid>
 
-                            <!-- Left-handed mode: one switch for turning the tablet round. It turns the
-                                 area 180° (or keeps 180° if already set), and optionally swaps the touch
-                                 strip direction. Express key order is independent and lives on the Buttons tab. -->
+                            <!-- Left-handed mode: rotates the active area 180° (or keeps 180° if already
+                                 set). Express keys, pen buttons, and touch strip direction are inverted
+                                 independently on their own tabs. -->
                             <StackPanel Margin="0,12,0,0" Spacing="6">
                                 <WrapPanel ItemSpacing="12" LineSpacing="8">
                                     <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -332,7 +332,7 @@
                                         <ToggleSwitch IsChecked="{Binding LeftHanded}" OnContent="" OffContent=""
                                                       MinWidth="0" VerticalAlignment="Center"
                                                       IsEnabled="{Binding CanToggleLeftHanded}"
-                                                      ToolTip.Tip="Turn the tablet round so the express keys sit under your other hand. Rotates the active area 180° (or keeps 180° if already set) and, if ticked below, swaps the touch strip directions. Express key order is controlled separately on the Buttons tab. Switch off to undo active changes." />
+                                                      ToolTip.Tip="Rotates the active area 180° (or keeps 180° if already set). Express keys, pen buttons, and the touch strip are inverted separately on their own tabs." />
                                     </StackPanel>
                                     <Button x:Name="AspectRatioLockButton"
                                             Command="{Binding Mapping.ToggleAspectRatioLockCommand}"
@@ -363,26 +363,12 @@
                                                    TextWrapping="Wrap" />
                                     </Grid>
                                 </Border>
-                                <TextBlock Text="Reverse order for express keys and pen buttons are on their respective tabs (Tablet › Buttons and Pen › Buttons)."
+                                <TextBlock x:Name="LeftHandedInvertNoteText"
+                                           Text="{Binding LeftHandedInvertNote}"
                                            FontSize="{DynamicResource TypeCaptionSize}"
                                            Foreground="{DynamicResource TextMutedBrush}"
                                            TextWrapping="Wrap"
                                            IsVisible="{Binding !ShowLeftHanded180Warning}" />
-                                <Border BorderThickness="2,0,0,0" BorderBrush="{DynamicResource DividerBrush}"
-                                        Padding="10,3,0,3" Margin="2,0,0,0"
-                                        IsVisible="{Binding WheelBindings.HasWheels}">
-                                    <StackPanel Spacing="5">
-                                        <TextBlock Text="{Binding LeftHandedOptionsHint}"
-                                                   FontSize="{DynamicResource TypeCaptionSize}"
-                                                   Foreground="{DynamicResource TextMutedBrush}"
-                                                   TextWrapping="Wrap" />
-                                        <WrapPanel ItemSpacing="18" LineSpacing="4" IsEnabled="{Binding CanEditLeftHandedOptions}">
-                                            <CheckBox Content="Invert touch strip on flip"
-                                                      IsChecked="{Binding LeftHandedInvertStrip}"
-                                                      ToolTip.Tip="Swaps Slide Up and Slide Down while Left-handed mode is active. You can toggle this anytime while Left-handed mode is on, or use Swap on the Touch Strip tab." />
-                                        </WrapPanel>
-                                    </StackPanel>
-                                </Border>
                             </StackPanel>
                             <!-- Full-tablet vs. active-area comparison table (#area-table): a row per metric,
                                  a TABLET column (the whole digitizer) and an ACTIVE AREA column (the effective

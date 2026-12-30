@@ -254,23 +254,21 @@ public class WorkflowViewTests
         var window = HarnessTests.Show(view);
         errors.AssertNone(nameof(TabletDetailView));
 
-        // Reverse express key order is no longer on the Mapping tab.
+        // Neither Reverse express key order nor Invert touch strip checkbox lives on the Mapping tab.
         Assert.DoesNotContain(view.GetVisualDescendants().OfType<CheckBox>(),
-            c => c.Content is string s && s.Contains("express key", StringComparison.OrdinalIgnoreCase));
+            c => c.Content is string s && (s.Contains("express key", StringComparison.OrdinalIgnoreCase)
+                                           || s.Contains("touch strip", StringComparison.OrdinalIgnoreCase)));
 
-        var invertStrip = view.GetVisualDescendants().OfType<CheckBox>()
-            .Single(c => c.Content is string s && s.Contains("touch strip", StringComparison.OrdinalIgnoreCase));
-        Assert.True(invertStrip.IsEffectivelyVisible);
-        Assert.True(invertStrip.IsEffectivelyEnabled);
-        Assert.Contains("Buttons", vm.LeftHandedOptionsHint);
+        var note = view.FindControl<TextBlock>("LeftHandedInvertNoteText")!;
+        Assert.True(note.IsEffectivelyVisible);
+        Assert.Contains("Buttons", note.Text);
+        Assert.Contains("Touch Strip", note.Text);
         Assert.False(view.FindControl<Border>("LeftHanded180WarningBanner")!.IsEffectivelyVisible);
 
         vm.LeftHanded = true;
         Dispatcher.UIThread.RunJobs();
 
         Assert.Equal(180, profile.AbsoluteModeSettings.Tablet.Rotation);
-        Assert.True(invertStrip.IsEffectivelyEnabled); // toggleable live while Left-handed mode is on
-        Assert.Contains("Active", vm.LeftHandedOptionsHint);
         Assert.False(view.FindControl<Border>("LeftHanded180WarningBanner")!.IsEffectivelyVisible);
 
         // Reverse express key order lives on the Buttons tab and works independently.
