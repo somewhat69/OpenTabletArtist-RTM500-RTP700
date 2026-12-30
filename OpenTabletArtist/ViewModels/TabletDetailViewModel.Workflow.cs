@@ -26,15 +26,26 @@ public partial class TabletDetailViewModel
     public const string LeftHandedInvertStripKey = "LeftHanded:InvertStrip";
 
     private bool _suppressLeftHandedApply;
+    private bool _leftHandedFlippedRotation = true;
 
     /// <summary>Left-handed mode is on for this tablet.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanEditLeftHandedOptions), nameof(LeftHandedOptionsHint))]
+    [NotifyPropertyChangedFor(nameof(CanEditLeftHandedOptions), nameof(LeftHandedOptionsHint),
+        nameof(ShowLeftHanded180Warning), nameof(LeftHanded180WarningText))]
     private bool _leftHanded;
 
     public string LeftHandedOptionsHint => LeftHanded
         ? "Active — toggle this live. Turn Left-handed mode off to undo active changes."
-        : "Optional with Left-handed mode (express key order is on the Buttons tab):";
+        : "Optional with Left-handed mode (reverse order is on the Buttons and Pen › Buttons tabs):";
+
+    /// <summary>Show a warning when the tablet is already at 180° (either before enabling Left-handed mode,
+    /// or after enabling it from 180° without flipping back to None).</summary>
+    public bool ShowLeftHanded180Warning =>
+        Mapping.TabletRotation == 180 && (!LeftHanded || !_leftHandedFlippedRotation);
+
+    public string LeftHanded180WarningText => LeftHanded
+        ? "Rotation was already 180°, so Left-handed mode kept 180° instead of resetting to None. Reverse order for express keys and pen buttons are on their respective tabs (Tablet › Buttons and Pen › Buttons)."
+        : "Rotation is already set to 180°. Turning Left-handed mode on will keep 180° instead of resetting to None. Reverse order for express keys and pen buttons are on their respective tabs (Tablet › Buttons and Pen › Buttons).";
 
     /// <summary>Swap Slide Up and Slide Down with the area. Toggleable before or during Left-handed mode.</summary>
     [ObservableProperty] private bool _leftHandedInvertStrip = true;
@@ -85,12 +96,15 @@ public partial class TabletDetailViewModel
         }
 
         _suppressLeftHandedApply = true;
+        _leftHandedFlippedRotation = state?.RotationFlipped ?? true;
         LeftHanded = state is not null;
         // While the mode is on the box shows what is currently applied; otherwise, what it will do next.
         LeftHandedInvertStrip = state?.StripInverted ?? _readPreference(LeftHandedInvertStripKey) != "false";
         _suppressLeftHandedApply = false;
         OnPropertyChanged(nameof(CanToggleLeftHanded));
         OnPropertyChanged(nameof(CanEditLeftHandedOptions));
+        OnPropertyChanged(nameof(ShowLeftHanded180Warning));
+        OnPropertyChanged(nameof(LeftHanded180WarningText));
     }
 
     private async Task SetLeftHandedAsync(bool on)
@@ -132,7 +146,11 @@ public partial class TabletDetailViewModel
                 var digitizer = _deviceData?.GetTabletDigitizer(_profile.Tablet ?? "") ?? _tabletDigitizer;
                 await ApplySettingsChange(p => LeftHandedFlip.Apply(p, digitizer, keys, strip, rotateArea));
             }
-            ActionHud.Show(on ? "Left-handed mode on" : "Left-handed mode off");
+            ActionHud.Show(on
+                ? (rotateArea
+                    ? "Left-handed mode on"
+                    : "Left-handed mode on — kept 180° rotation. Reverse order is on the Buttons / Pen › Buttons tabs.")
+                : "Left-handed mode off");
         }
         finally
         {

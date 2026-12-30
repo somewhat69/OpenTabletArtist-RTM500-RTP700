@@ -262,7 +262,8 @@ public class WorkflowViewTests
             .Single(c => c.Content is string s && s.Contains("touch strip", StringComparison.OrdinalIgnoreCase));
         Assert.True(invertStrip.IsEffectivelyVisible);
         Assert.True(invertStrip.IsEffectivelyEnabled);
-        Assert.Contains("Buttons tab", vm.LeftHandedOptionsHint);
+        Assert.Contains("Buttons", vm.LeftHandedOptionsHint);
+        Assert.False(view.FindControl<Border>("LeftHanded180WarningBanner")!.IsEffectivelyVisible);
 
         vm.LeftHanded = true;
         Dispatcher.UIThread.RunJobs();
@@ -270,6 +271,7 @@ public class WorkflowViewTests
         Assert.Equal(180, profile.AbsoluteModeSettings.Tablet.Rotation);
         Assert.True(invertStrip.IsEffectivelyEnabled); // toggleable live while Left-handed mode is on
         Assert.Contains("Active", vm.LeftHandedOptionsHint);
+        Assert.False(view.FindControl<Border>("LeftHanded180WarningBanner")!.IsEffectivelyVisible);
 
         // Reverse express key order lives on the Buttons tab and works independently.
         view.FindControl<RadioButton>("ButtonsTab")!.IsChecked = true;

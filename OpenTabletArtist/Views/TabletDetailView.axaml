@@ -348,6 +348,26 @@
                                         </StackPanel>
                                     </Button>
                                 </WrapPanel>
+                                <Border x:Name="LeftHanded180WarningBanner"
+                                        Background="{DynamicResource WarningMutedBrush}"
+                                        BorderBrush="{DynamicResource WarningBrush}"
+                                        BorderThickness="1" CornerRadius="0" Padding="10,7"
+                                        IsVisible="{Binding ShowLeftHanded180Warning}">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                        <PathIcon Grid.Column="0" Data="{StaticResource IconAlert}" Width="14" Height="14"
+                                                  VerticalAlignment="Top" Margin="0,2,0,0"
+                                                  Foreground="{DynamicResource WarningBrush}" />
+                                        <TextBlock Grid.Column="1" Text="{Binding LeftHanded180WarningText}"
+                                                   FontSize="{DynamicResource TypeDetailSize}"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                   TextWrapping="Wrap" />
+                                    </Grid>
+                                </Border>
+                                <TextBlock Text="Reverse order for express keys and pen buttons are on their respective tabs (Tablet › Buttons and Pen › Buttons)."
+                                           FontSize="{DynamicResource TypeCaptionSize}"
+                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           TextWrapping="Wrap"
+                                           IsVisible="{Binding !ShowLeftHanded180Warning}" />
                                 <Border BorderThickness="2,0,0,0" BorderBrush="{DynamicResource DividerBrush}"
                                         Padding="10,3,0,3" Margin="2,0,0,0"
                                         IsVisible="{Binding WheelBindings.HasWheels}">

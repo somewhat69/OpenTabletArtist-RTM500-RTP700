@@ -101,17 +101,24 @@ public class TabletDetailWorkflowTests
     public void SwitchingOn_From180_Keeps180_InsteadOfFlippingToNone()
     {
         var f = Open(rotation: 180);
+        Assert.True(f.Vm.ShowLeftHanded180Warning);
+        Assert.Contains("respective tabs", f.Vm.LeftHanded180WarningText);
+        Assert.Contains("Buttons", f.Vm.LeftHanded180WarningText);
 
         f.Vm.LeftHanded = true;
 
         Assert.Equal(180, f.Profile.AbsoluteModeSettings.Tablet.Rotation);
         Assert.True(f.Vm.LeftHanded);
+        Assert.True(f.Vm.ShowLeftHanded180Warning);
+        Assert.Contains("kept 180°", f.Vm.LeftHanded180WarningText);
+        Assert.Contains("respective tabs", f.Vm.LeftHanded180WarningText);
         Assert.Equal("180|0|1|0", f.Prefs[LeftHandedFlip.StateKey(Tablet)]);
 
         f.Vm.LeftHanded = false;
 
         Assert.Equal(180, f.Profile.AbsoluteModeSettings.Tablet.Rotation);
         Assert.False(f.Vm.LeftHanded);
+        Assert.True(f.Vm.ShowLeftHanded180Warning);
         Assert.Equal("", f.Prefs[LeftHandedFlip.StateKey(Tablet)]);
     }
 
